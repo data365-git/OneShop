@@ -1,20 +1,29 @@
+import Link from "next/link";
 import { prisma } from "@/lib/prisma";
+import { getSession, hasPermission } from "@/lib/auth";
 import PageHeader from "@/components/page-header";
 import SectionTabs from "@/components/section-tabs";
-import { formatMoney, formatDate } from "@/lib/utils";
+import { cn, formatMoney, formatDate } from "@/lib/utils";
+import { roleLabel } from "@/lib/labels";
 import ListToolbar from "@/components/list-toolbar";
 import Pagination from "@/components/pagination";
+import { fmtDateTime } from "@/lib/date-format";
+import { parseWorkSchedule, summarizeWorkSchedule } from "@/lib/staff-core";
+import { STAFF_TABS } from "@/components/staff/staff-tabs";
 import AddCounterpartyButton from "../kontragentlar/add-counterparty-button";
 import type { Prisma } from "@prisma/client";
 
 export default async function EmployeesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; page?: string }>;
+  searchParams: Promise<{ q?: string; page?: string; holat?: string; hisob?: string }>;
 }) {
   const sp = await searchParams;
+  const session = await getSession();
+  const canPayroll = hasPermission(session, "payroll.read");
   const pageSize = 30;
   const pageNum = Math.max(1, Number(sp.page) || 1);
+  const holat = sp.holat === "ketgan" || sp.holat === "hammasi" ? sp.holat : "faol";
   function hrefWith(patch: Record<string, string | undefined>) {
     const params = new URLSearchParams();
     const merged: Record<string, string | undefined> = { ...sp, ...patch };
@@ -23,24 +32,34 @@ export default async function EmployeesPage({
     return qs ? `/xodimlar?${qs}` : "/xodimlar";
   }
 
+  const cpWhere: Prisma.CounterpartyWhereInput = {
+    deletedAt: null,
+    ...(holat === "faol" ? { status: { not: "inactive" } } : holat === "ketgan" ? { status: "inactive" } : {}),
+  };
   const where: Prisma.EmployeeWhereInput = {
-    ...(sp.q
-      ? {
-          OR: [
-            { position: { contains: sp.q, mode: "insensitive" } },
-            {
-              counterparty: {
-                is: {
-                  OR: [
-                    { name: { contains: sp.q, mode: "insensitive" } },
-                    { phone: { contains: sp.q, mode: "insensitive" } },
-                  ],
+    AND: [
+      { counterparty: { is: cpWhere } },
+      sp.hisob === "bor" ? { userId: { not: null } } : sp.hisob === "yoq" ? { userId: null } : {},
+      sp.q
+        ? {
+            OR: [
+              { position: { contains: sp.q, mode: "insensitive" } },
+              { user: { is: { username: { contains: sp.q, mode: "insensitive" } } } },
+              {
+                counterparty: {
+                  is: {
+                    OR: [
+                      { name: { contains: sp.q, mode: "insensitive" } },
+                      { phone: { contains: sp.q, mode: "insensitive" } },
+                      { telegram: { contains: sp.q, mode: "insensitive" } },
+                    ],
+                  },
                 },
               },
-            },
-          ],
-        }
-      : {}),
+            ],
+          }
+        : {},
+    ],
   };
 
   const [visible, totalCount] = await Promise.all([
@@ -48,93 +67,124 @@ export default async function EmployeesPage({
       where,
       include: {
         counterparty: true,
-        _count: { select: { attendance: true } },
+        user: { select: { username: true, role: true, isActive: true, mustChangePassword: true, lastLoginAt: true, customRole: { select: { label: true } } } },
       },
-      orderBy: { createdAt: "desc" },
+      orderBy: { counterparty: { name: "asc" } },
       skip: (pageNum - 1) * pageSize,
       take: pageSize,
     }),
     prisma.employee.count({ where }),
   ]);
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  const cols = canPayroll ? 7 : 6;
 
   return (
     <div>
       <PageHeader
         title="Xodimlar"
         subtitle={`${totalCount} ta xodim`}
-        actions={
-          <AddCounterpartyButton
-            defaultType="EMPLOYEE"
-            lockType
-            label="Xodim qo'shish"
-            title="Yangi xodim"
-          />
-        }
+        actions={<AddCounterpartyButton defaultType="EMPLOYEE" lockType label="Xodim qo'shish" title="Yangi xodim" />}
       />
-      <SectionTabs
-        tabs={[
-          { label: "Xodimlar", href: "/xodimlar" },
-          { label: "Oyliklar", href: "/xodimlar/oylik" },
+      <SectionTabs tabs={STAFF_TABS} />
+      <ListToolbar
+        searchPlaceholder="Ism, lavozim, telefon yoki login..."
+        selects={[
+          {
+            key: "holat",
+            label: "Holati",
+            options: [
+              { value: "", label: "Ishlayotganlar" },
+              { value: "ketgan", label: "Ishdan ketganlar" },
+              { value: "hammasi", label: "Hammasi" },
+            ],
+          },
+          {
+            key: "hisob",
+            label: "Tizimga kirish",
+            options: [
+              { value: "", label: "Barchasi" },
+              { value: "bor", label: "Hisobi bor" },
+              { value: "yoq", label: "Hisobi yo'q" },
+            ],
+          },
         ]}
       />
-      <ListToolbar searchPlaceholder="Ism, lavozim yoki telefon bo'yicha qidirish..." />
 
-      <div className="panel overflow-hidden">
+      <div className="panel overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
             <tr className="text-xs text-ink-soft uppercase border-b border-border bg-gray-50/50">
               <th className="text-left px-5 py-3">Ismi</th>
-              <th className="text-left px-5 py-3">Lavozimi</th>
               <th className="text-left px-5 py-3">Telefon</th>
-              <th className="text-right px-5 py-3">Oylik</th>
-              <th className="text-center px-5 py-3">Turi</th>
+              <th className="text-left px-5 py-3">Ish jadvali</th>
+              <th className="text-left px-5 py-3">Tizimga kirish</th>
+              {canPayroll && <th className="text-right px-5 py-3">Oylik</th>}
               <th className="text-left px-5 py-3">Boshlagan</th>
+              <th className="text-left px-5 py-3">Oxirgi kirish</th>
             </tr>
           </thead>
           <tbody>
-            {visible.map((e) => (
-              <tr key={e.counterpartyId} className="border-b border-border/50">
-                <td className="px-5 py-3 font-semibold">
-                  {e.counterparty.name}
-                </td>
-                <td className="px-5 py-3 text-ink-soft">{e.position ?? "—"}</td>
-                <td className="px-5 py-3 text-ink-soft">
-                  {e.counterparty.phone ?? "—"}
-                </td>
-                <td className="px-5 py-3 text-right font-semibold whitespace-nowrap">
-                  {formatMoney(e.baseSalary, e.salaryCurrency)}
-                </td>
-                <td className="px-5 py-3 text-center">
-                  <span className="chip bg-slate-100 text-slate-700">
-                    {e.salaryType === "FIXED"
-                      ? "Belgilangan"
-                      : e.salaryType === "KPI"
-                        ? `KPI ${e.kpiPercentage}%`
-                        : "Aralash"}
-                  </span>
-                </td>
-                <td className="px-5 py-3 text-ink-soft">
-                  {e.startDate ? formatDate(e.startDate) : "—"}
-                </td>
-              </tr>
-            ))}
+            {visible.map((e) => {
+              const href = `/xodimlar/${encodeURIComponent(e.counterpartyId)}`;
+              const schedule = summarizeWorkSchedule(parseWorkSchedule(e.workSchedule));
+              const inactive = e.counterparty.status === "inactive";
+              const u = e.user;
+              return (
+                <tr key={e.counterpartyId} className={cn("border-b border-border/50 hover:bg-primary/5", inactive && "opacity-60")}>
+                  <td className="px-5 py-3">
+                    <Link href={href} className="font-semibold hover:text-primary hover:underline">
+                      {e.counterparty.name}
+                    </Link>
+                    <div className="text-xs text-ink-soft">
+                      {e.position ?? ""}
+                      {inactive && <span className="ml-1 chip bg-slate-500/15 text-slate-600 dark:text-slate-300">Ishdan ketgan</span>}
+                    </div>
+                  </td>
+                  <td className="px-5 py-3 text-ink-soft whitespace-nowrap">{e.counterparty.phone ?? "-"}</td>
+                  <td className="px-5 py-3 text-ink-soft text-xs">
+                    {schedule.length ? schedule.map((l) => <div key={l}>{l}</div>) : "-"}
+                  </td>
+                  <td className="px-5 py-3">
+                    {u ? (
+                      <div className="flex flex-col items-start gap-0.5">
+                        <span className="font-mono text-xs">{u.username}</span>
+                        <span className="flex flex-wrap gap-1">
+                          <span className="chip bg-primary/10 text-primary">{u.customRole?.label ?? roleLabel[u.role]}</span>
+                          {!u.isActive && <span className="chip bg-rose-500/15 text-rose-700 dark:text-rose-300">Bloklangan</span>}
+                          {u.isActive && u.mustChangePassword && (
+                            <span className="chip bg-amber-500/15 text-amber-700 dark:text-amber-300">Vaqtinchalik parol</span>
+                          )}
+                        </span>
+                      </div>
+                    ) : (
+                      <span className="text-xs text-ink-soft">Hisob yo&apos;q</span>
+                    )}
+                  </td>
+                  {canPayroll && (
+                    <td className="px-5 py-3 text-right whitespace-nowrap">
+                      <div className="font-semibold">{formatMoney(e.baseSalary, e.salaryCurrency)}</div>
+                      <div className="text-xs text-ink-soft">
+                        {e.salaryType === "FIXED" ? "Belgilangan" : e.salaryType === "KPI" ? `KPI ${e.kpiPercentage}%` : `Aralash ${e.kpiPercentage}%`}
+                      </div>
+                    </td>
+                  )}
+                  <td className="px-5 py-3 text-ink-soft whitespace-nowrap">{e.startDate ? formatDate(e.startDate) : "-"}</td>
+                  <td className="px-5 py-3 text-ink-soft text-xs whitespace-nowrap">
+                    {u ? (u.lastLoginAt ? fmtDateTime(u.lastLoginAt.toISOString()) : "hali kirmagan") : "-"}
+                  </td>
+                </tr>
+              );
+            })}
             {visible.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-5 py-8 text-center text-ink-soft">
-                  Xodimlar yo'q. Yuqoridagi "Xodim qo'shish" tugmasini bosing.
+                <td colSpan={cols} className="px-5 py-8 text-center text-ink-soft">
+                  {sp.q || sp.hisob || holat !== "faol" ? "Mos xodim topilmadi" : "Xodimlar yo'q. Yuqoridagi \"Xodim qo'shish\" tugmasini bosing."}
                 </td>
               </tr>
             )}
           </tbody>
         </table>
-        <Pagination
-          page={pageNum}
-          totalPages={totalPages}
-          totalCount={totalCount}
-          pageSize={pageSize}
-          buildHref={(p) => hrefWith({ page: String(p) })}
-        />
+        <Pagination page={pageNum} totalPages={totalPages} totalCount={totalCount} pageSize={pageSize} buildHref={(p) => hrefWith({ page: String(p) })} />
       </div>
     </div>
   );

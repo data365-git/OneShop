@@ -7,6 +7,8 @@ import type { Role } from "@prisma/client";
 import { Plus, Pencil, Trash2, X, ShieldCheck } from "lucide-react";
 import { useDialog } from "@/components/use-dialog";
 import Select from "@/components/select";
+import { ResetPasswordButton, TempPasswordModal } from "@/components/staff/temp-password";
+import { fmtDateTime } from "@/components/tasks/task-ui";
 
 interface UserRow {
   id: string;
@@ -15,13 +17,14 @@ interface UserRow {
   role: Role;
   customRoleLabel: string | null;
   isActive: boolean;
+  mustChangePassword: boolean;
+  lastLoginAt: string | null;
 }
 interface Draft {
   id?: string;
   username: string;
   name: string;
   role: Role;
-  password: string;
   isActive: boolean;
 }
 
@@ -41,12 +44,12 @@ const EMPTY: Draft = {
   username: "",
   name: "",
   role: "SOTUVCHI",
-  password: "",
   isActive: true,
 };
 
-export default function UsersManager({ users }: { users: UserRow[] }) {
+export default function UsersManager({ users, meId }: { users: UserRow[]; meId: string }) {
   const router = useRouter();
+  const [created, setCreated] = useState<{ name: string; username: string; password: string } | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -77,7 +80,6 @@ export default function UsersManager({ users }: { users: UserRow[] }) {
     if (!draft) return;
     if (!draft.username.trim()) return setErr("Foydalanuvchi nomi kerak");
     if (!draft.name.trim()) return setErr("Ismi kerak");
-    if (!draft.id && !draft.password) return setErr("Parol kerak");
     setSaving(true);
     setErr(null);
     try {
@@ -94,6 +96,9 @@ export default function UsersManager({ users }: { users: UserRow[] }) {
           });
       const d = await res.json();
       if (!d.ok) return setErr(d.error?.message ?? "Xato");
+      if (d.data?.temporaryPassword) {
+        setCreated({ name: draft.name, username: draft.username, password: d.data.temporaryPassword });
+      }
       setDraft(null);
       router.refresh();
     } finally {
@@ -104,6 +109,9 @@ export default function UsersManager({ users }: { users: UserRow[] }) {
   return (
     <div>
       {Dialog}
+      {created && (
+        <TempPasswordModal name={created.name} username={created.username} password={created.password} onClose={() => setCreated(null)} />
+      )}
       <div className="flex justify-end mb-3">
         <button
           onClick={() => setDraft({ ...EMPTY })}
@@ -120,6 +128,7 @@ export default function UsersManager({ users }: { users: UserRow[] }) {
             <th className="text-left py-2">Ismi</th>
             <th className="text-left py-2">Rol</th>
             <th className="text-center py-2">Holat</th>
+            <th className="text-left py-2 hidden md:table-cell">Oxirgi kirish</th>
             <th className="text-right py-2">Amal</th>
           </tr>
         </thead>
@@ -142,8 +151,20 @@ export default function UsersManager({ users }: { users: UserRow[] }) {
                 ) : (
                   <span className="chip bg-rose-100 text-rose-700">Bloklangan</span>
                 )}
+                {u.isActive && u.mustChangePassword && (
+                  <span className="chip bg-amber-100 text-amber-800 mt-1" title="Hali vaqtinchalik parol bilan">Vaqtinchalik parol</span>
+                )}
               </td>
-              <td className="py-2 text-right">
+              <td className="py-2 text-xs text-ink-soft hidden md:table-cell whitespace-nowrap">
+                {u.lastLoginAt ? fmtDateTime(u.lastLoginAt) : "Kirmagan"}
+              </td>
+              <td className="py-2 text-right whitespace-nowrap">
+                <ResetPasswordButton
+                  userId={u.id}
+                  name={u.name}
+                  label=""
+                  className="p-1.5 rounded-lg hover:bg-gray-100 text-ink-soft inline-flex"
+                />
                 <button
                   onClick={() =>
                     setDraft({
@@ -151,7 +172,6 @@ export default function UsersManager({ users }: { users: UserRow[] }) {
                       username: u.username,
                       name: u.name,
                       role: u.role,
-                      password: "",
                       isActive: u.isActive,
                     })
                   }
@@ -162,7 +182,7 @@ export default function UsersManager({ users }: { users: UserRow[] }) {
                 </button>
                 <button
                   onClick={() => handleDelete(u)}
-                  disabled={deletingId === u.id}
+                  disabled={deletingId === u.id || u.id === meId}
                   className="p-1.5 rounded-lg hover:bg-gray-100 text-danger disabled:opacity-50"
                   title="O'chirish"
                 >
@@ -211,26 +231,15 @@ export default function UsersManager({ users }: { users: UserRow[] }) {
                 onChange={(v) => setDraft({ ...draft, role: v as Role })}
                 options={ROLES.map((r) => ({ value: r, label: roleLabel[r] }))}
               />
-              <div>
-                <label className="block text-xs font-medium text-ink-soft mb-1">
-                  {draft.id
-                    ? "Yangi parol — faqat parolni o'zgartirmoqchi bo'lsangiz to'ldiring"
-                    : "Parol"}
-                </label>
-                <input
-                  type="password"
-                  autoComplete="new-password"
-                  value={draft.password}
-                  onChange={(e) =>
-                    setDraft({ ...draft, password: e.target.value })
-                  }
-                  placeholder={draft.id ? "Bo'sh qoldirsangiz, parol o'zgarmaydi" : "Parol"}
-                  className="w-full px-3 py-2 rounded-xl border border-border bg-panel"
-                />
-              </div>
+              {!draft.id && (
+                <p className="text-xs text-ink-soft">
+                  Parolni tizim o&apos;zi yaratadi va saqlagandan keyin bir marta ko&apos;rsatadi. Xodim birinchi kirishda o&apos;z parolini qo&apos;yadi.
+                </p>
+              )}
               <label className="inline-flex items-center gap-2">
                 <input
                   type="checkbox"
+                  disabled={draft.id === meId}
                   checked={draft.isActive}
                   onChange={(e) =>
                     setDraft({ ...draft, isActive: e.target.checked })

@@ -16,18 +16,23 @@ datasource db {
 // ─────────────────────────────────────────────────────────────
 
 model User {
-  id           String      @id @default(cuid())
-  username     String      @unique
-  name         String
-  email        String?     @unique
-  password     String // bcrypt hash
-  role         Role        @default(USER)
-  customRoleId String?
-  customRole   CustomRole? @relation(fields: [customRoleId], references: [id])
-  isActive     Boolean     @default(true)
-  metadata     Json?
-  createdAt    DateTime    @default(now())
-  updatedAt    DateTime    @updatedAt
+  id                 String      @id @default(cuid())
+  username           String      @unique
+  name               String
+  email              String?     @unique
+  password           String // bcrypt hash
+  role               Role        @default(USER)
+  customRoleId       String?
+  customRole         CustomRole? @relation(fields: [customRoleId], references: [id])
+  isActive           Boolean     @default(true)
+  /// Vaqtinchalik parol bilan kirgan - avval parolni almashtirishi shart
+  mustChangePassword Boolean     @default(false)
+  lastLoginAt        DateTime?
+  /// Shu paytdan oldin berilgan tokenlar yaroqsiz (bloklash, parol tiklash)
+  tokensValidAfter   DateTime?
+  metadata           Json?
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
 
   employee            Employee?
   sessions            Session[]
@@ -204,6 +209,9 @@ model Employee {
   salaryType      SalaryType       @default(FIXED)
   kpiPercentage   Float            @default(0)
   startDate       DateTime?
+  birthDate       DateTime?        @db.Date
+  /// Ish kunlari va soatlari: [{ weekday: 1..7 (1 = dushanba), startsAt: "09:00", endsAt: "18:00" }]
+  workSchedule    Json             @default("[]")
   attendance      Attendance[]
   payrollAccruals PayrollAccrual[]
   createdAt       DateTime         @default(now())

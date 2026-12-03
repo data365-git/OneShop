@@ -71,7 +71,7 @@ const navigation: NavItem[] = [
     label: "Xodimlar",
     href: "/xodimlar",
     icon: UserCog,
-    matchHrefs: ["/xodimlar/oylik"],
+    matchHrefs: ["/xodimlar/oylik", "/xodimlar/davomad"],
   },
   { label: "Hisobotlar", href: "/hisobotlar", icon: BarChart3 },
   { label: "Sozlamalar", href: "/sozlamalar", icon: Settings },

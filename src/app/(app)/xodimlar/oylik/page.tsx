@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import PageHeader from "@/components/page-header";
 import SectionTabs from "@/components/section-tabs";
+import { STAFF_TABS } from "@/components/staff/staff-tabs";
 import { formatMoney } from "@/lib/utils";
 import ListToolbar from "@/components/list-toolbar";
 import Pagination from "@/components/pagination";
@@ -86,12 +87,7 @@ export default async function PayrollPage({
           />
         }
       />
-      <SectionTabs
-        tabs={[
-          { label: "Xodimlar", href: "/xodimlar" },
-          { label: "Oyliklar", href: "/xodimlar/oylik" },
-        ]}
-      />
+      <SectionTabs tabs={STAFF_TABS} />
       <ListToolbar searchPlaceholder="Xodim ismi bo'yicha qidirish..." />
       <div className="panel overflow-hidden">
         <table className="w-full text-sm">

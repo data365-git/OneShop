@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { fmtDate, fmtDateTime } from "@/lib/date-format";
 import { Bug, CalendarDays, MessageSquare, ListChecks, ShoppingCart, User } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { COLOR_DOT } from "@/components/finance/colors";
@@ -75,22 +76,6 @@ export function BugBadge() {
 }
 
 /** `YYYY-MM-DD` -> `DD.MM.YYYY` */
-export function fmtDate(iso: string | null): string {
-  if (!iso) return "";
-  const [y, m, d] = iso.slice(0, 10).split("-");
-  return `${d}.${m}.${y}`;
-}
-
-export function fmtDateTime(iso: string): string {
-  return new Intl.DateTimeFormat("ru-RU", {
-    timeZone: "Asia/Tashkent",
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(new Date(iso));
-}
 
 const DUE_TONE = {
   overdue: "text-danger font-semibold",
@@ -259,3 +244,5 @@ export const CARD_FIELD_LABEL: Record<keyof CardFields, string> = {
   link: "Buyurtma / mijoz",
 };
 
+
+export { fmtDate, fmtDateTime };

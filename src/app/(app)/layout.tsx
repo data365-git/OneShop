@@ -17,6 +17,7 @@ export default async function AppShellLayout({
 }) {
   const session = await getSession();
   if (!session) redirect("/login");
+  if (session.mustChangePassword) redirect("/parolni-almashtirish");
 
   // Route-level guard: joriy pathname (middleware'da o'rnatilgan)
   const h = await headers();

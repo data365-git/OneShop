@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Bell } from "lucide-react";
+import { Bell, KeyRound } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { roleLabel } from "@/lib/labels";
@@ -35,6 +35,14 @@ export default async function Topbar() {
   return (
     <header className="fixed top-0 left-0 right-0 md:left-[272px] z-20 h-16 flex items-center justify-end gap-2.5 bg-bg/80 backdrop-blur-md px-4 md:px-8">
       <ThemeToggle />
+      <Link
+        href="/parolni-almashtirish"
+        className="w-10 h-10 rounded-full border border-border bg-panel grid place-items-center text-ink-soft hover:text-primary hover:border-primary/40 transition"
+        aria-label="Parolni almashtirish"
+        title="Parolni almashtirish"
+      >
+        <KeyRound size={17} />
+      </Link>
       <Link
         href="/xabarnomalar"
         className="relative w-10 h-10 rounded-full border border-border bg-panel grid place-items-center text-ink-soft hover:text-primary hover:border-primary/40 transition"

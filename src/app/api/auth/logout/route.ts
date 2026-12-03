@@ -1,4 +1,4 @@
-import { clearSessionCookie } from "@/lib/auth";
+import { endSession } from "@/lib/auth";
 import { NextResponse } from "next/server";
 
 // Redirect to /login on the SAME PUBLIC origin.
@@ -18,11 +18,11 @@ function loginUrl(req: Request): string {
 }
 
 export async function POST(req: Request) {
-  await clearSessionCookie();
+  await endSession();
   return NextResponse.redirect(loginUrl(req), 303);
 }
 
 export async function GET(req: Request) {
-  await clearSessionCookie();
+  await endSession();
   return NextResponse.redirect(loginUrl(req), 303);
 }

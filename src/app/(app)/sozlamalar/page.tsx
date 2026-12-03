@@ -75,7 +75,10 @@ export default async function SettingsPage() {
               role: u.role,
               customRoleLabel: u.customRole?.label ?? null,
               isActive: u.isActive,
+              mustChangePassword: u.mustChangePassword,
+              lastLoginAt: u.lastLoginAt?.toISOString() ?? null,
             }))}
+            meId={session?.id ?? ""}
           />
         </section>
 

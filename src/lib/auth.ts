@@ -1,5 +1,7 @@
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
+import { cache } from "react";
+import { createHash } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { prisma } from "./prisma";
 import type { Role } from "@prisma/client";
@@ -17,6 +19,8 @@ export interface SessionUser {
   role: Role;
   customRoleKey?: string | null;
   permissions: string[];
+  /** Vaqtinchalik parol bilan kirgan - avval parolni almashtiradi */
+  mustChangePassword?: boolean;
 }
 
 export async function hashPassword(pw: string) {
@@ -35,14 +39,45 @@ export async function signToken(user: SessionUser) {
     .sign(SECRET);
 }
 
-export async function verifyToken(token: string): Promise<SessionUser | null> {
+export async function verifyToken(token: string): Promise<(SessionUser & { iat?: number }) | null> {
   try {
     const { payload } = await jwtVerify(token, SECRET);
-    return payload as unknown as SessionUser;
+    return payload as unknown as SessionUser & { iat?: number };
   } catch {
     return null;
   }
 }
+
+/** Token bazada ochiq ko'rinmasin - faqat heshi saqlanadi */
+export function tokenHash(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+/**
+ * Token haqiqiymi: xodim faol, token bloklash/parol tiklashdan keyin
+ * berilgan va sessiya yopilmagan. Ruxsatlar har safar bazadan olinadi -
+ * rol o'zgarsa qayta kirmasdan kuchga kiradi.
+ */
+const loadSession = cache(async (token: string): Promise<SessionUser | null> => {
+  const payload = await verifyToken(token);
+  if (!payload?.id) return null;
+  const [u, row] = await Promise.all([
+    prisma.user.findUnique({ where: { id: payload.id }, include: { customRole: true } }),
+    prisma.session.findUnique({ where: { jwtHash: tokenHash(token) }, select: { revokedAt: true } }),
+  ]);
+  if (!u || !u.isActive) return null;
+  if (row?.revokedAt) return null;
+  if (u.tokensValidAfter && (payload.iat ?? 0) < Math.floor(u.tokensValidAfter.getTime() / 1000)) return null;
+  return {
+    id: u.id,
+    username: u.username,
+    name: u.name,
+    role: u.role,
+    customRoleKey: u.customRole?.key ?? null,
+    permissions: (u.customRole?.permissions as string[]) ?? defaultPermissionsForRole(u.role),
+    mustChangePassword: u.mustChangePassword,
+  };
+});
 
 export async function setSessionCookie(token: string) {
   const jar = await cookies();
@@ -64,7 +99,44 @@ export async function getSession(): Promise<SessionUser | null> {
   const jar = await cookies();
   const token = jar.get(COOKIE_NAME)?.value;
   if (!token) return null;
-  return verifyToken(token);
+  return loadSession(token);
+}
+
+/** Kirish: token, cookie, sessiya yozuvi (qurilma va IP) va oxirgi kirish vaqti */
+export async function startSession(user: SessionUser, req?: Request): Promise<string> {
+  const { mustChangePassword: _m, ...claims } = user;
+  void _m;
+  const token = await signToken(claims);
+  await setSessionCookie(token);
+  const ip = req?.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || req?.headers.get("x-real-ip") || null;
+  await prisma.$transaction([
+    prisma.session.create({
+      data: { userId: user.id, jwtHash: tokenHash(token), ip, userAgent: req?.headers.get("user-agent")?.slice(0, 300) ?? null },
+    }),
+    prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } }),
+  ]);
+  return token;
+}
+
+/** Chiqish: joriy sessiya yopiladi (token boshqa joyda ham ishlamaydi) */
+export async function endSession() {
+  const jar = await cookies();
+  const token = jar.get(COOKIE_NAME)?.value;
+  if (token) {
+    await prisma.session.updateMany({ where: { jwtHash: tokenHash(token), revokedAt: null }, data: { revokedAt: new Date() } });
+  }
+  jar.delete(COOKIE_NAME);
+}
+
+/**
+ * Xodimning barcha sessiyalarini yopish (bloklash, parolni tiklash):
+ * ochiq tokenlari darhol ishlamay qoladi.
+ */
+export async function revokeUserSessions(userId: string, now = new Date()) {
+  await prisma.$transaction([
+    prisma.session.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: now } }),
+    prisma.user.update({ where: { id: userId }, data: { tokensValidAfter: now } }),
+  ]);
 }
 
 export async function requireSession(): Promise<SessionUser> {
@@ -91,6 +163,7 @@ export async function buildSession(userId: string): Promise<SessionUser | null> 
     role: u.role,
     customRoleKey: u.customRole?.key ?? null,
     permissions: perms,
+    mustChangePassword: u.mustChangePassword,
   };
 }
 

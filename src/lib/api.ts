@@ -58,6 +58,9 @@ export function handleError(e: unknown) {
 export async function requireApiSession(): Promise<SessionUser> {
   const s = await getSession();
   if (!s) throw new Error("UNAUTHORIZED");
+  if (s.mustChangePassword) {
+    throw new ApiError("Avval vaqtinchalik parolni almashtiring", 403, "MUST_CHANGE_PASSWORD");
+  }
   return s;
 }
 
