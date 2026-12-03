@@ -63,7 +63,7 @@ const navigation: NavItem[] = [
     label: "Moliya",
     href: "/moliya/tranzaksiyalar",
     icon: Wallet,
-    matchHrefs: ["/moliya", "/moliya/hisoblar", "/moliya/qarzdorliklar", "/moliya/korzina", "/moliya/kategoriyalar", "/moliya/bolimlar", "/moliya/takroriy"],
+    matchHrefs: ["/moliya", "/moliya/hisoblar", "/moliya/qarzdorliklar", "/moliya/korzina", "/moliya/kategoriyalar", "/moliya/bolimlar", "/moliya/takroriy", "/moliya/byudjet", "/moliya/prognoz"],
   },
   {
     label: "Xodimlar",

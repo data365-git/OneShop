@@ -11,6 +11,8 @@ export default function FinanceTabs({ trashCount }: { trashCount?: number }) {
         { label: "Kategoriyalar", href: "/moliya/kategoriyalar" },
         { label: "Bo'limlar", href: "/moliya/bolimlar" },
         { label: "Takroriy to'lovlar", href: "/moliya/takroriy" },
+        { label: "Byudjet", href: "/moliya/byudjet" },
+        { label: "Prognoz", href: "/moliya/prognoz" },
         { label: "Qarzdorliklar", href: "/moliya/qarzdorliklar" },
       ]}
     />

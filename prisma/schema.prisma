@@ -38,6 +38,9 @@ model User {
   paymentsVoided      Payment[]             @relation("PaymentVoidedBy")
   paymentsResponsible Payment[]             @relation("PaymentResponsible")
   paymentsDeleted     Payment[]             @relation("PaymentDeletedBy")
+  budgetsCreated      Budget[]              @relation("BudgetAuthor")
+  budgetsApproved     Budget[]              @relation("BudgetApprover")
+  plannedPayments     PlannedPayment[]      @relation("PlannedPaymentAuthor")
   stockMovements      StockMovement[]
   stockTransfers      StockTransfer[]
 
@@ -740,6 +743,7 @@ model TransactionCategory {
   subcategories     TransactionSubcategory[]
   payments          Payment[]
   recurringPayments RecurringPayment[]
+  plannedPayments   PlannedPayment[]
 }
 
 model TransactionSubcategory {
@@ -932,6 +936,105 @@ enum PaymentSource {
 // ─────────────────────────────────────────────────────────────
 //  HR / Payroll / Attendance
 // ─────────────────────────────────────────────────────────────
+
+// ── Byudjet va moliyaviy prognoz ─────────────────────────────
+// Moliya yili - kalendar yil (yanvar - dekabr). Byudjet versiyalanadi:
+// qoralama -> tasdiqlangan (shu yilning oldingi tasdiqlangani arxivga).
+
+enum BudgetStatus {
+  DRAFT
+  APPROVED
+  ARCHIVED
+}
+
+/// Modda summasi qayerdan: qo'lda, oyliklardan yoki takroriy to'lovlardan
+enum BudgetLineSource {
+  MANUAL
+  PAYROLL
+  RECURRING
+}
+
+/// Byudjet (smeta) - bir yilning bitta versiyasi
+model Budget {
+  id       String       @id @default(cuid())
+  year     Int
+  version  Int
+  name     String
+  status   BudgetStatus @default(DRAFT)
+  /// Byudjet valyutasi: hamma summalar shu valyutada
+  currency Currency     @default(UZS)
+  note     String?
+
+  basedOnId String?
+  basedOn   Budget?  @relation("BudgetBasedOn", fields: [basedOnId], references: [id])
+  copies    Budget[] @relation("BudgetBasedOn")
+
+  lines BudgetLine[]
+
+  createdById  String?
+  createdBy    User?     @relation("BudgetAuthor", fields: [createdById], references: [id])
+  approvedById String?
+  approvedBy   User?     @relation("BudgetApprover", fields: [approvedById], references: [id])
+  approvedAt   DateTime?
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  @@unique([year, version])
+}
+
+/// Byudjet moddasi: oylik summa x tanlangan oylar
+model BudgetLine {
+  id            String           @id @default(cuid())
+  budgetId      String
+  budget        Budget           @relation(fields: [budgetId], references: [id], onDelete: Cascade)
+  /// "income" yoki "expense"
+  type          String           @default("expense")
+  name          String
+  note          String?
+  source        BudgetLineSource @default(MANUAL)
+  monthlyAmount Float            @default(0)
+  /// Qaysi oylar (`YYYY-MM`)
+  months        String[]
+  /// Haqiqat shu kategoriyalardagi operatsiyalardan olinadi
+  categoryIds   String[]
+  sortOrder     Int              @default(0)
+
+  @@index([budgetId])
+}
+
+enum PlannedPaymentStatus {
+  PLANNED
+  PAID
+  CANCELLED
+}
+
+/// Rejalangan to'lov - kelajakdagi aniq bir martalik kirim yoki chiqim.
+/// Prognozda o'z oyida hisobga olinadi.
+model PlannedPayment {
+  id         String               @id @default(cuid())
+  /// "income" yoki "expense"
+  type       String
+  title      String
+  amount     Float
+  currency   Currency             @default(UZS)
+  dueDate    DateTime             @db.Date
+  categoryId String?
+  category   TransactionCategory? @relation(fields: [categoryId], references: [id])
+  status     PlannedPaymentStatus @default(PLANNED)
+  note       String?
+  paidAt     DateTime?
+
+  createdById String?
+  createdBy   User?   @relation("PlannedPaymentAuthor", fields: [createdById], references: [id])
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  @@index([dueDate])
+}
 
 model Attendance {
   id         String            @id @default(cuid())
