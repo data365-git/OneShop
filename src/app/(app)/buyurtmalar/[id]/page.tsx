@@ -12,6 +12,9 @@ import {
 import { FileText, FlaskConical } from "lucide-react";
 import StageStepper from "./stage-stepper";
 import LogisticsPanel from "./logistics-panel";
+import LinkedTasks from "@/components/tasks/linked-tasks";
+import { getSession, hasPermission } from "@/lib/auth";
+import { tashkentToday } from "@/lib/finance-core";
 import { computeRecipeRequirements } from "@/lib/production";
 import { formatNumber } from "@/lib/utils";
 import { unitTypeLabel } from "@/lib/labels";
@@ -24,6 +27,7 @@ export default async function OrderDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
+  const session = await getSession();
   const [order, driverEmployees] = await Promise.all([
     prisma.order.findUnique({
       where: { id },
@@ -379,6 +383,16 @@ export default async function OrderDetailPage({
               </p>
             )}
           </div>
+
+          {session && hasPermission(session, "tasks.read") && (
+            <LinkedTasks
+              order={{ id: order.id, orderNumber: order.orderNumber }}
+              department="sales"
+              today={tashkentToday()}
+              canWrite={hasPermission(session, "tasks.write")}
+              me={session.id}
+            />
+          )}
 
           <div className="panel p-5">
             <h3 className="font-bold mb-3">Faoliyat tarixi</h3>

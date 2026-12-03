@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { EFFECTIVE_PAYMENT_WHERE } from "@/lib/finance-core";
+import { getSession, hasPermission } from "@/lib/auth";
+import { EFFECTIVE_PAYMENT_WHERE, tashkentToday } from "@/lib/finance-core";
 import PageHeader from "@/components/page-header";
+import LinkedTasks from "@/components/tasks/linked-tasks";
 import { formatMoney, formatDate, formatDateTime } from "@/lib/utils";
 import {
   customerKindLabel,
@@ -48,6 +50,7 @@ export default async function ClientDetailPage({
   });
   if (!client || client.type !== "CLIENT") notFound();
 
+  const session = await getSession();
   const [orders, payments, ordersAggregate] = await Promise.all([
     prisma.order.findMany({
       where: { clientId: id },
@@ -308,6 +311,16 @@ export default async function ClientDetailPage({
               </div>
             )}
           </div>
+
+          {session && hasPermission(session, "tasks.read") && (
+            <LinkedTasks
+              counterparty={{ id: client.id, name: client.name }}
+              department="sales"
+              today={tashkentToday()}
+              canWrite={hasPermission(session, "tasks.write")}
+              me={session.id}
+            />
+          )}
 
           {client.counterpartyNotes.length > 0 && (
             <div className="panel p-5">

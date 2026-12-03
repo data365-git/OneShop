@@ -19,6 +19,7 @@ import {
   LogOut,
   Menu,
   X,
+  ListTodo,
 } from "lucide-react";
 import { useEffect } from "react";
 import { cn } from "@/lib/utils";
@@ -65,6 +66,7 @@ const navigation: NavItem[] = [
     icon: Wallet,
     matchHrefs: ["/moliya", "/moliya/hisoblar", "/moliya/qarzdorliklar", "/moliya/korzina", "/moliya/kategoriyalar", "/moliya/bolimlar", "/moliya/takroriy", "/moliya/byudjet", "/moliya/prognoz"],
   },
+  { label: "Vazifalar", href: "/vazifalar", icon: ListTodo },
   {
     label: "Xodimlar",
     href: "/xodimlar",

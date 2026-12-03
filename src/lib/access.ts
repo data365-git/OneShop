@@ -33,6 +33,7 @@ export const NAV_GATES: NavGate[] = [
   { href: "/moliya/takroriy", requires: "finance.read" },
   { href: "/moliya/byudjet", requires: "finance.read" },
   { href: "/moliya/prognoz", requires: "finance.read" },
+  { href: "/vazifalar", requires: "tasks.read" },
   { href: "/xodimlar", requires: "employees.read" },
   { href: "/xodimlar/davomad", requires: "employees.read" },
   { href: "/xodimlar/oylik", requires: "payroll.read" },

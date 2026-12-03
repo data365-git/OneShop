@@ -1,0 +1,354 @@
+"use client";
+
+import { useCallback, useState } from "react";
+import { AlertTriangle, Bug, CalendarDays, Columns3, List, Plus, Search, User } from "lucide-react";
+import { cn } from "@/lib/utils";
+import PageHeader from "@/components/page-header";
+import { useDialog } from "@/components/use-dialog";
+import { inputClass, postJson } from "@/components/finance/ui";
+import { DEPARTMENT_LABEL, compareTasks, isTodayTask, type TaskDepartment } from "@/lib/tasks-core";
+import type { TaskListData } from "@/lib/tasks";
+import { AddStatusButton, CardFieldsMenu, type StatusActions } from "./board-controls";
+import TaskForm, { statusesForDept, type TaskPreset } from "./task-form";
+import TaskSheet from "./task-sheet";
+import { BoardView, CalendarView, ListView } from "./task-views";
+import { DEFAULT_CARD_FIELDS, Pill, useLocalPref, type CardFields, type TaskStatusView, type TaskView } from "./task-ui";
+
+type View = "list" | "board" | "calendar";
+
+const VIEWS: { key: View; label: string; icon: typeof List }[] = [
+  { key: "list", label: "Ro'yxat", icon: List },
+  { key: "board", label: "Doska", icon: Columns3 },
+  { key: "calendar", label: "Kalendar", icon: CalendarDays },
+];
+
+function setTaskInUrl(id: string | null) {
+  const url = new URL(window.location.href);
+  if (id) url.searchParams.set("task", id);
+  else url.searchParams.delete("task");
+  window.history.replaceState(window.history.state, "", url);
+}
+
+/**
+ * Vazifalar: bo'limlar bo'yicha ro'yxat, doska (sudrab o'tkazish) va
+ * kalendar. Filtrlar va ko'rinish shu brauzerda eslab qolinadi.
+ */
+export default function TasksPage({
+  initial,
+  me,
+  today,
+  canWrite,
+  initialTask,
+}: {
+  initial: TaskListData;
+  me: string;
+  today: string;
+  canWrite: boolean;
+  initialTask: string | null;
+}) {
+  const [data, setData] = useState(initial);
+  const [view, setView] = useLocalPref<View>("tasks.view", "list");
+  const [deptPref, setDept] = useLocalPref<string>("tasks.dept", "all");
+  const [fields, setFields] = useLocalPref<CardFields>("tasks.cardFields", DEFAULT_CARD_FIELDS);
+  const [mine, setMine] = useState(false);
+  const [bugs, setBugs] = useState(false);
+  const [overdue, setOverdue] = useState(false);
+  const [q, setQ] = useState("");
+  const [assignee, setAssignee] = useState("");
+  const [openId, setOpenId] = useState<string | null>(initialTask);
+  const [preset, setPreset] = useState<TaskPreset | null>(null);
+  const [month, setMonth] = useState(today.slice(0, 7));
+  const { confirm, alert, Dialog } = useDialog();
+
+  const dept = deptPref === "all" || data.departments.includes(deptPref as TaskDepartment) ? deptPref : "all";
+
+  const reload = useCallback(async () => {
+    try {
+      setData(await postJson<TaskListData>("/api/vazifalar", undefined, "GET"));
+    } catch (e) {
+      alert(e instanceof Error ? e.message : "Yuklab bo'lmadi");
+    }
+  }, [alert]);
+
+  const open = (id: string | null) => {
+    setOpenId(id);
+    setTaskInUrl(id);
+  };
+  const closeSheet = useCallback(() => {
+    setOpenId(null);
+    setTaskInUrl(null);
+  }, []);
+
+  const upsert = (t: TaskView) =>
+    setData((d) => ({
+      ...d,
+      tasks: d.tasks.some((x) => x.id === t.id) ? d.tasks.map((x) => (x.id === t.id ? t : x)) : [t, ...d.tasks],
+    }));
+
+  const statusById = new Map(data.statuses.map((s) => [s.id, s]));
+  const isDone = (t: TaskView) => statusById.get(t.statusId)?.isDone ?? false;
+
+  // ── Filtr ──
+  const term = q.trim().toLowerCase();
+  const filtered = data.tasks
+    .filter((t) => {
+      if (dept !== "all" && t.department !== dept) return false;
+      if (mine && t.assignee?.id !== me) return false;
+      if (bugs && !t.isBug) return false;
+      if (overdue && (!t.dueDate || t.dueDate >= today || isDone(t))) return false;
+      if (assignee === "none" ? t.assignee : assignee && t.assignee?.id !== assignee) return false;
+      if (term) {
+        const hay = `#${t.number} ${t.title} ${t.description ?? ""} ${t.order?.orderNumber ?? ""} ${t.counterparty?.name ?? ""}`.toLowerCase();
+        if (!hay.includes(term)) return false;
+      }
+      return true;
+    })
+    .sort(compareTasks);
+  const topLevel = filtered.filter((t) => !t.parentId);
+  const columns: TaskStatusView[] = dept === "all" ? data.statuses : statusesForDept(data.statuses, dept as TaskDepartment);
+
+  // ── Ko'rsatkichlar (tanlangan bo'lim bo'yicha) ──
+  const inDept = data.tasks.filter((t) => dept === "all" || t.department === dept);
+  const openCount = inDept.filter((t) => !t.parentId && !isDone(t)).length;
+  const overdueCount = inDept.filter((t) => t.dueDate && t.dueDate < today && !isDone(t)).length;
+  const myToday = data.tasks.filter((t) =>
+    isTodayTask({ assigneeId: t.assignee?.id ?? null, dueDate: t.dueDate, priority: t.priority, done: isDone(t) }, me, today)
+  ).length;
+
+  // ── Amallar ──
+  const move = async (taskId: string, statusId: string) => {
+    const t = data.tasks.find((x) => x.id === taskId);
+    const st = statusById.get(statusId);
+    if (!t || !st || t.statusId === statusId) return;
+    if (st.department && st.department !== t.department) {
+      alert(`"${st.name}" ustuni faqat ${DEPARTMENT_LABEL[st.department]} bo'limi uchun`);
+      return;
+    }
+    upsert({ ...t, statusId });
+    try {
+      const r = await postJson<{ task: TaskView }>(`/api/vazifalar/${taskId}`, { statusId }, "PATCH");
+      upsert(r.task);
+    } catch (e) {
+      alert(e instanceof Error ? e.message : "Xatolik");
+      reload();
+    }
+  };
+
+  const statusActions: StatusActions = {
+    update: async (id, body) => {
+      try {
+        await postJson(`/api/vazifalar/holatlar/${id}`, body, "PATCH");
+        await reload();
+      } catch (e) {
+        alert(e instanceof Error ? e.message : "Xatolik");
+      }
+    },
+    remove: async (s, count) => {
+      if (count > 0) {
+        alert(`"${s.name}" ustunida ${count} ta vazifa bor. Avval ularni boshqa ustunga o'tkazing.`);
+        return;
+      }
+      if (!(await confirm(`"${s.name}" ustuni o'chirilsinmi?`))) return;
+      try {
+        await postJson(`/api/vazifalar/holatlar/${s.id}`, undefined, "DELETE");
+        await reload();
+      } catch (e) {
+        alert(e instanceof Error ? e.message : "Xatolik");
+      }
+    },
+    create: async (body) => {
+      try {
+        await postJson("/api/vazifalar/holatlar", body);
+        await reload();
+        return true;
+      } catch (e) {
+        alert(e instanceof Error ? e.message : "Xatolik");
+        return false;
+      }
+    },
+  };
+
+  const canManageStatus = (s: TaskStatusView) =>
+    canWrite && (data.canManage || (s.department !== null && s.department !== "general" && data.departments.includes(s.department)));
+  const statusScopes: (TaskDepartment | null)[] = !canWrite
+    ? []
+    : data.canManage
+      ? [null, ...(dept !== "all" && dept !== "general" ? [dept as TaskDepartment] : data.departments.filter((d) => d !== "general"))]
+      : (dept !== "all" ? [dept as TaskDepartment] : data.departments).filter((d) => d !== "general");
+
+  const newTask = (p: TaskPreset = {}) =>
+    setPreset({ department: dept !== "all" ? (dept as TaskDepartment) : undefined, ...p });
+
+  return (
+    <div>
+      <PageHeader
+        title="Vazifalar"
+        subtitle="Bo'limlar ishi: kim, nima, qachongacha"
+        actions={
+          canWrite && (
+            <button onClick={() => newTask()} className="btn-primary hidden sm:inline-flex items-center gap-1.5">
+              <Plus size={16} /> Vazifa
+            </button>
+          )
+        }
+      />
+
+      <div className="grid grid-cols-3 gap-3 mb-4">
+        <div className="panel px-4 py-3">
+          <div className="text-xs text-ink-soft">Ochiq vazifalar</div>
+          <div className="text-2xl font-bold">{openCount}</div>
+        </div>
+        <button onClick={() => setOverdue(!overdue)} className={cn("panel px-4 py-3 text-left", overdue && "!border-danger")}>
+          <div className="text-xs text-ink-soft">Muddati o&apos;tgan</div>
+          <div className={cn("text-2xl font-bold", overdueCount > 0 && "text-danger")}>{overdueCount}</div>
+        </button>
+        <button
+          onClick={() => {
+            setMine(true);
+            setView("list");
+          }}
+          className="panel px-4 py-3 text-left"
+        >
+          <div className="text-xs text-ink-soft">Bugun menga</div>
+          <div className={cn("text-2xl font-bold", myToday > 0 && "text-orange-600 dark:text-orange-400")}>{myToday}</div>
+        </button>
+      </div>
+
+      <div className="flex gap-1.5 overflow-x-auto pb-1 mb-3 -mx-4 px-4 md:mx-0 md:px-0">
+        <Pill active={dept === "all"} onClick={() => setDept("all")}>
+          Hammasi
+        </Pill>
+        {data.departments.map((d) => (
+          <Pill key={d} active={dept === d} onClick={() => setDept(d)}>
+            {DEPARTMENT_LABEL[d]}
+            <span className="opacity-70">{data.tasks.filter((t) => t.department === d && !t.parentId && !isDone(t)).length}</span>
+          </Pill>
+        ))}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 mb-4">
+        <div className="inline-flex rounded-xl border border-border bg-panel p-0.5">
+          {VIEWS.map((v) => (
+            <button
+              key={v.key}
+              onClick={() => setView(v.key)}
+              className={cn(
+                "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium",
+                view === v.key ? "bg-primary text-white" : "text-ink-soft hover:text-ink"
+              )}
+            >
+              <v.icon size={15} />
+              <span className="hidden sm:inline">{v.label}</span>
+            </button>
+          ))}
+        </div>
+        <div className="relative flex-1 min-w-[180px] max-w-xs">
+          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-soft" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Qidirish: nom, #raqam, buyurtma..." className={cn(inputClass, "pl-8")} />
+        </div>
+        <Pill active={mine} onClick={() => setMine(!mine)}>
+          <User size={13} /> Faqat meniki
+        </Pill>
+        <Pill active={bugs} danger onClick={() => setBugs(!bugs)}>
+          <Bug size={13} /> Xatolar
+        </Pill>
+        <Pill active={overdue} danger onClick={() => setOverdue(!overdue)}>
+          <AlertTriangle size={13} /> Muddati o&apos;tgan
+        </Pill>
+        <select value={assignee} onChange={(e) => setAssignee(e.target.value)} className={cn(inputClass, "!w-auto")} aria-label="Mas'ul">
+          <option value="">Barcha mas&apos;ullar</option>
+          <option value="none">Mas&apos;ulsiz</option>
+          {data.people.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+        {view === "board" && (
+          <div className="flex items-center gap-2 ml-auto">
+            <CardFieldsMenu value={fields} onChange={setFields} />
+            <AddStatusButton scopes={statusScopes} actions={statusActions} />
+          </div>
+        )}
+      </div>
+
+      {view === "list" && (
+        <ListView tasks={topLevel} statuses={columns} today={today} onOpen={open} onAdd={(statusId) => newTask({ statusId })} canWrite={canWrite} />
+      )}
+      {view === "board" && (
+        <BoardView
+          tasks={topLevel}
+          statuses={columns}
+          today={today}
+          fields={fields}
+          onOpen={open}
+          onMove={move}
+          onAdd={(statusId) => newTask({ statusId })}
+          canWrite={canWrite}
+          canManageStatus={canManageStatus}
+          statusActions={statusActions}
+        />
+      )}
+      {view === "calendar" && (
+        <CalendarView
+          tasks={filtered}
+          statuses={data.statuses}
+          today={today}
+          month={month}
+          onMonth={setMonth}
+          onOpen={open}
+          onAddOnDay={(d) => newTask({ dueDate: d })}
+          canWrite={canWrite}
+        />
+      )}
+
+      {canWrite && (
+        <button
+          onClick={() => newTask()}
+          aria-label="Yangi vazifa"
+          className="sm:hidden fixed right-4 bottom-5 z-30 w-14 h-14 rounded-full bg-primary text-white shadow-xl grid place-items-center"
+        >
+          <Plus size={24} />
+        </button>
+      )}
+
+      {preset && (
+        <TaskForm
+          departments={data.departments}
+          statuses={data.statuses}
+          people={data.people}
+          preset={preset}
+          me={me}
+          onClose={() => setPreset(null)}
+          onCreated={(t) => {
+            upsert(t);
+            setPreset(null);
+            open(t.id);
+          }}
+        />
+      )}
+
+      {openId && (
+        <TaskSheet
+          key={openId}
+          taskId={openId}
+          statuses={data.statuses}
+          departments={data.departments}
+          people={data.people}
+          allTasks={data.tasks}
+          me={me}
+          today={today}
+          canWrite={canWrite}
+          onClose={closeSheet}
+          onChanged={upsert}
+          onDeleted={(id) => {
+            setData((d) => ({ ...d, tasks: d.tasks.filter((t) => t.id !== id && t.parentId !== id) }));
+            closeSheet();
+          }}
+          onOpen={open}
+        />
+      )}
+      {Dialog}
+    </div>
+  );
+}

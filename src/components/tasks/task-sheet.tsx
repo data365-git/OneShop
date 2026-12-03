@@ -1,0 +1,473 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { Bug, Check, ExternalLink, History, Link2, MessageSquare, Plus, Send, Trash2, X } from "lucide-react";
+import { cn } from "@/lib/utils";
+import DatePicker from "@/components/date-picker";
+import { useDialog } from "@/components/use-dialog";
+import { Field, inputClass, postJson } from "@/components/finance/ui";
+import { DEPARTMENT_LABEL, PRIORITY_LABEL, TASK_PRIORITIES, type TaskDepartment, type TaskPriority } from "@/lib/tasks-core";
+import type { PersonRef, TaskEventView } from "@/lib/tasks";
+import LinkPicker from "./link-picker";
+import { statusesForDept } from "./task-form";
+import { Avatar, Pill, StatusChip, fmtDate, fmtDateTime, type TaskStatusView, type TaskView } from "./task-ui";
+
+interface Detail {
+  task: TaskView;
+  subtasks: TaskView[];
+  events: TaskEventView[];
+  canDelete: boolean;
+}
+
+const EVENT_ICON = {
+  comment: MessageSquare,
+  created: Plus,
+  status: Check,
+  edited: History,
+};
+
+/**
+ * Vazifa oynasi: kompyuterda o'ngdan, telefonda pastdan chiqadi. Maydonlar
+ * joyida tahrirlanadi; har o'zgarish faollik tarixiga yoziladi.
+ */
+export default function TaskSheet({
+  taskId,
+  statuses,
+  departments,
+  people,
+  allTasks,
+  me,
+  today,
+  canWrite,
+  onClose,
+  onChanged,
+  onDeleted,
+  onOpen,
+}: {
+  taskId: string;
+  statuses: TaskStatusView[];
+  departments: TaskDepartment[];
+  people: PersonRef[];
+  allTasks: TaskView[];
+  me: string;
+  today: string;
+  canWrite: boolean;
+  onClose: () => void;
+  onChanged: (t: TaskView) => void;
+  onDeleted: (id: string) => void;
+  onOpen: (id: string) => void;
+}) {
+  const [detail, setDetail] = useState<Detail | null>(null);
+  const [error, setError] = useState("");
+  const [title, setTitle] = useState<string | null>(null);
+  const [description, setDescription] = useState<string | null>(null);
+  const [subTitle, setSubTitle] = useState("");
+  const [comment, setComment] = useState("");
+  const [busy, setBusy] = useState(false);
+  const { confirm, Dialog } = useDialog();
+
+  const reload = () =>
+    postJson<Detail>(`/api/vazifalar/${taskId}`, undefined, "GET")
+      .then(setDetail)
+      .catch((e: Error) => setError(e.message));
+
+  useEffect(() => {
+    let cancelled = false;
+    postJson<Detail>(`/api/vazifalar/${taskId}`, undefined, "GET")
+      .then((d) => {
+        if (!cancelled) setDetail(d);
+      })
+      .catch((e: Error) => {
+        if (!cancelled) setError(e.message);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [taskId]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !(e.target instanceof HTMLTextAreaElement)) onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = "";
+    };
+  }, [onClose]);
+
+  const patch = async (body: Record<string, unknown>, id = taskId) => {
+    setError("");
+    try {
+      const r = await postJson<{ task: TaskView }>(`/api/vazifalar/${id}`, body, "PATCH");
+      onChanged(r.task);
+      await reload();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Xatolik");
+    }
+  };
+
+  const task = detail?.task;
+  const deptStatuses = task ? statusesForDept(statuses, task.department) : [];
+  const doneStatus = deptStatuses.find((s) => s.isDone);
+  const openStatus = deptStatuses.find((s) => !s.isDone);
+  const isDone = (t: TaskView) => statuses.find((s) => s.id === t.statusId)?.isDone ?? false;
+  const ro = !canWrite;
+
+  const addSubtask = async () => {
+    if (!task || !subTitle.trim()) return;
+    setBusy(true);
+    try {
+      const r = await postJson<{ task: TaskView }>("/api/vazifalar", {
+        title: subTitle,
+        department: task.department,
+        parentId: task.id,
+        assigneeId: task.assignee?.id ?? null,
+      });
+      onChanged(r.task);
+      setSubTitle("");
+      await reload();
+      const parent = await postJson<Detail>(`/api/vazifalar/${task.id}`, undefined, "GET");
+      onChanged(parent.task);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Xatolik");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const toggleSub = async (s: TaskView) => {
+    const target = isDone(s) ? openStatus : doneStatus;
+    if (!target) return;
+    await patch({ statusId: target.id }, s.id);
+    if (task) {
+      const parent = await postJson<Detail>(`/api/vazifalar/${task.id}`, undefined, "GET").catch(() => null);
+      if (parent) onChanged(parent.task);
+    }
+  };
+
+  const sendComment = async () => {
+    if (!comment.trim()) return;
+    setBusy(true);
+    try {
+      await postJson(`/api/vazifalar/${taskId}/comments`, { text: comment });
+      setComment("");
+      await reload();
+      if (task) onChanged({ ...task, commentCount: task.commentCount + 1 });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Xatolik");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async () => {
+    if (!task) return;
+    const subs = detail?.subtasks.length ?? 0;
+    const ok = await confirm(`#${task.number} "${task.title}" o'chirilsinmi?${subs ? ` Uning ${subs} ta kichik vazifasi ham o'chadi.` : ""}`);
+    if (!ok) return;
+    try {
+      await postJson(`/api/vazifalar/${task.id}`, undefined, "DELETE");
+      onDeleted(task.id);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Xatolik");
+    }
+  };
+
+  const parent = task?.parentId ? allTasks.find((t) => t.id === task.parentId) : null;
+  const relatedOptions = allTasks.filter((t) => t.id !== taskId && !t.parentId);
+
+  return (
+    <>
+    <div className="fixed inset-0 z-50 flex items-end sm:items-stretch sm:justify-end bg-black/40" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-label="Vazifa"
+        onClick={(e) => e.stopPropagation()}
+        className="bg-panel w-full sm:max-w-xl max-h-[92vh] sm:max-h-none sm:h-full rounded-t-3xl sm:rounded-none sm:rounded-l-3xl shadow-2xl flex flex-col animate-fadeIn"
+      >
+        <div className="flex items-center gap-2 px-5 py-3 border-b border-border">
+          <span className="text-sm font-bold text-ink-soft">{task ? `#${task.number}` : "..."}</span>
+          {task && <StatusChip status={statuses.find((s) => s.id === task.statusId)} />}
+          {task?.isBug && (
+            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-danger text-white">
+              <Bug size={10} /> XATO
+            </span>
+          )}
+          <div className="ml-auto flex items-center gap-1">
+            {detail?.canDelete && canWrite && (
+              <button onClick={remove} title="O'chirish" aria-label="O'chirish" className="p-2 rounded-lg text-ink-soft hover:text-danger hover:bg-danger/10">
+                <Trash2 size={17} />
+              </button>
+            )}
+            <button onClick={onClose} aria-label="Yopish" className="p-2 rounded-lg text-ink-soft hover:bg-gray-100 dark:hover:bg-white/5">
+              <X size={18} />
+            </button>
+          </div>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
+          {error && <p className="text-sm text-danger bg-danger/10 rounded-xl px-3 py-2">{error}</p>}
+          {!task && !error && <p className="text-sm text-ink-soft">Yuklanmoqda...</p>}
+          {task && (
+            <>
+              {parent && (
+                <button onClick={() => onOpen(parent.id)} className="text-xs text-primary hover:underline">
+                  ← #{parent.number} {parent.title}
+                </button>
+              )}
+              <textarea
+                value={title ?? task.title}
+                readOnly={ro}
+                onChange={(e) => setTitle(e.target.value)}
+                onBlur={() => {
+                  if (title !== null && title.trim() && title.trim() !== task.title) patch({ title: title.trim() });
+                  setTitle(null);
+                }}
+                rows={1}
+                className="w-full resize-none bg-transparent text-xl font-bold outline-none rounded-lg focus:bg-gray-50 dark:focus:bg-white/5 px-1 -mx-1 field-sizing-content"
+              />
+
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Holat">
+                  <select value={task.statusId} disabled={ro} onChange={(e) => patch({ statusId: e.target.value })} className={inputClass}>
+                    {deptStatuses.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Bo'lim">
+                  <select
+                    value={task.department}
+                    disabled={ro || !!task.parentId}
+                    onChange={(e) => patch({ department: e.target.value })}
+                    className={inputClass}
+                  >
+                    {[...new Set([task.department, ...departments])].map((d) => (
+                      <option key={d} value={d}>
+                        {DEPARTMENT_LABEL[d]}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Mas'ul">
+                  <select value={task.assignee?.id ?? ""} disabled={ro} onChange={(e) => patch({ assigneeId: e.target.value || null })} className={inputClass}>
+                    <option value="">Belgilanmagan</option>
+                    {people.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                        {p.id === me ? " (men)" : ""}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Muddat">
+                  <DatePicker value={task.dueDate ?? ""} disabled={ro} onChange={(v) => patch({ dueDate: v || null })} placeholder="Muddatsiz" />
+                </Field>
+                <Field label="Ustuvorlik" className="col-span-2">
+                  <div className="flex flex-wrap gap-1.5">
+                    {(["", ...TASK_PRIORITIES] as const).map((p) => (
+                      <Pill key={p || "none"} disabled={ro} active={(task.priority ?? "") === p} onClick={() => patch({ priority: (p || null) as TaskPriority | null })}>
+                        {p ? PRIORITY_LABEL[p] : "Yo'q"}
+                      </Pill>
+                    ))}
+                    <Pill disabled={ro} active={task.isBug} danger onClick={() => patch({ isBug: !task.isBug })} className="ml-auto">
+                      <Bug size={13} /> Xato
+                    </Pill>
+                  </div>
+                </Field>
+              </div>
+
+              <Field label="Izoh">
+                <textarea
+                  value={description ?? task.description ?? ""}
+                  readOnly={ro}
+                  onChange={(e) => setDescription(e.target.value)}
+                  onBlur={() => {
+                    if (description !== null && description.trim() !== (task.description ?? "")) patch({ description: description.trim() || null });
+                    setDescription(null);
+                  }}
+                  rows={4}
+                  placeholder={ro ? "" : "Batafsil yozing..."}
+                  className={cn(inputClass, "field-sizing-content min-h-24")}
+                />
+              </Field>
+
+              <Field label="Bog'lanish">
+                <LinkPicker
+                  disabled={ro}
+                  value={{ order: task.order, counterparty: task.counterparty }}
+                  onChange={(v) => {
+                    const body: Record<string, unknown> = {};
+                    if ((v.order?.id ?? null) !== (task.order?.id ?? null)) body.orderId = v.order?.id ?? null;
+                    if ((v.counterparty?.id ?? null) !== (task.counterparty?.id ?? null)) body.counterpartyId = v.counterparty?.id ?? null;
+                    if (Object.keys(body).length) patch(body);
+                  }}
+                />
+                {(task.order || task.counterparty) && (
+                  <div className="flex flex-wrap gap-3 mt-2 text-xs">
+                    {task.order && (
+                      <Link href={`/buyurtmalar/${task.order.id}`} className="inline-flex items-center gap-1 text-primary hover:underline">
+                        <ExternalLink size={12} /> Buyurtmani ochish
+                      </Link>
+                    )}
+                    {task.counterparty && (
+                      <Link
+                        href={task.counterparty.type === "CLIENT" ? `/mijozlar/${task.counterparty.id}` : `/kontragentlar/${task.counterparty.id}`}
+                        className="inline-flex items-center gap-1 text-primary hover:underline"
+                      >
+                        <ExternalLink size={12} /> {task.counterparty.name}
+                      </Link>
+                    )}
+                  </div>
+                )}
+              </Field>
+
+              {!task.parentId && (
+                <Field label="Bog'liq vazifa">
+                  <div className="flex items-center gap-2">
+                    <select
+                      value={task.related?.id ?? ""}
+                      disabled={ro}
+                      onChange={(e) => patch({ relatedTaskId: e.target.value || null })}
+                      className={inputClass}
+                    >
+                      <option value="">Yo&apos;q</option>
+                      {task.related && !relatedOptions.some((t) => t.id === task.related!.id) && (
+                        <option value={task.related.id}>
+                          #{task.related.number} {task.related.title}
+                        </option>
+                      )}
+                      {relatedOptions.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          #{t.number} {t.title}
+                        </option>
+                      ))}
+                    </select>
+                    {task.related && (
+                      <button onClick={() => onOpen(task.related!.id)} title="Ochish" className="p-2 rounded-lg text-primary hover:bg-primary/10 shrink-0">
+                        <Link2 size={16} />
+                      </button>
+                    )}
+                  </div>
+                </Field>
+              )}
+
+              {!task.parentId && (
+                <section>
+                  <h3 className="text-xs font-medium text-ink-soft mb-2">
+                    Kichik vazifalar {detail.subtasks.length > 0 && `(${detail.subtasks.filter(isDone).length}/${detail.subtasks.length})`}
+                  </h3>
+                  <div className="space-y-1">
+                    {detail.subtasks.map((s) => {
+                      const done = isDone(s);
+                      return (
+                        <div key={s.id} className="flex items-center gap-2 rounded-xl px-2 py-1.5 hover:bg-gray-50 dark:hover:bg-white/5">
+                          <button
+                            disabled={ro}
+                            onClick={() => toggleSub(s)}
+                            aria-label={done ? "Ochiq qilish" : "Bajarildi"}
+                            className={cn(
+                              "w-5 h-5 rounded-md border-2 grid place-items-center shrink-0",
+                              done ? "bg-success border-success text-white" : "border-border hover:border-success"
+                            )}
+                          >
+                            {done && <Check size={12} strokeWidth={3} />}
+                          </button>
+                          <button onClick={() => onOpen(s.id)} className={cn("flex-1 text-left text-sm truncate", done && "line-through text-ink-soft")}>
+                            {s.title}
+                          </button>
+                          {s.dueDate && <span className="text-xs text-ink-soft">{fmtDate(s.dueDate)}</span>}
+                          {s.assignee && <Avatar name={s.assignee.name} className="w-5 h-5 text-[10px]" />}
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {canWrite && (
+                    <div className="flex items-center gap-2 mt-2">
+                      <input
+                        value={subTitle}
+                        onChange={(e) => setSubTitle(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            addSubtask();
+                          }
+                        }}
+                        placeholder="Kichik vazifa qo'shish..."
+                        className={inputClass}
+                      />
+                      <button onClick={addSubtask} disabled={busy || !subTitle.trim()} className="btn-soft shrink-0" aria-label="Qo'shish">
+                        <Plus size={16} />
+                      </button>
+                    </div>
+                  )}
+                </section>
+              )}
+
+              <section>
+                <h3 className="text-xs font-medium text-ink-soft mb-2">Faollik</h3>
+                <ol className="space-y-3">
+                  {detail.events.map((e) => {
+                    const Icon = EVENT_ICON[e.kind] ?? History;
+                    return (
+                      <li key={e.id} className="flex gap-2.5">
+                        {e.kind === "comment" && e.author ? (
+                          <Avatar name={e.author.name} className="w-7 h-7 mt-0.5" />
+                        ) : (
+                          <span className="w-7 h-7 rounded-full bg-gray-100 dark:bg-white/5 text-ink-soft grid place-items-center shrink-0">
+                            <Icon size={13} />
+                          </span>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs text-ink-soft">
+                            <span className="font-semibold text-ink">{e.author?.name ?? "Tizim"}</span> · {fmtDateTime(e.createdAt)}
+                          </div>
+                          {e.kind === "comment" ? (
+                            <p className="mt-1 text-sm whitespace-pre-wrap break-words rounded-xl rounded-tl-sm bg-gray-50 dark:bg-white/5 px-3 py-2">{e.text}</p>
+                          ) : (
+                            <p className="text-sm text-ink-soft">{e.text}</p>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ol>
+                <p className="text-[11px] text-ink-soft mt-3">
+                  Qo&apos;shgan: {task.createdBy?.name ?? "-"} · {fmtDateTime(task.createdAt)}
+                  {task.completedAt && ` · Bajarilgan: ${fmtDateTime(task.completedAt)}`}
+                  {task.dueDate && task.dueDate < today && !task.completedAt && " · muddati o'tgan"}
+                </p>
+              </section>
+            </>
+          )}
+        </div>
+
+        {task && canWrite && (
+          <div className="border-t border-border px-5 py-3 flex items-end gap-2">
+            <textarea
+              value={comment}
+              onChange={(e) => setComment(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) sendComment();
+              }}
+              rows={1}
+              placeholder="Izoh yozing... (Ctrl+Enter)"
+              className={cn(inputClass, "field-sizing-content max-h-32")}
+            />
+            <button onClick={sendComment} disabled={busy || !comment.trim()} className="btn-primary shrink-0" aria-label="Yuborish">
+              <Send size={16} />
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+    {Dialog}
+    </>
+  );
+}
+

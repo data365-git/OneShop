@@ -113,6 +113,7 @@ export function defaultPermissionsForRole(role: Role): string[] {
         "clients.*", "counterparties.*", "crm.*",
         "finance.*", "employees.*", "payroll.*",
         "reports.*", "settings.*",
+        "tasks.*",
       ];
 
     case "MANAGER":
@@ -120,6 +121,7 @@ export function defaultPermissionsForRole(role: Role): string[] {
         "dashboard.read",
         "orders.*", "clients.*", "counterparties.read",
         "reports.read",
+        "tasks.read", "tasks.write",
       ];
 
     // ── Sotuvchi ── buyurtmalar + mijoz + CRM (kanban) + kassa
@@ -137,6 +139,7 @@ export function defaultPermissionsForRole(role: Role): string[] {
         "counterparties.read",
         "catalog.read",
         "crm.*",
+        "tasks.read", "tasks.write",
       ];
 
     // ── Sex mudiri (Alisher aka) ── ishlab chiqarish + ombor + retseptlar
@@ -148,6 +151,7 @@ export function defaultPermissionsForRole(role: Role): string[] {
         "catalog.read", "catalog.write",     // retsept (BOM)
         "shipments.read",
         "employees.read",
+        "tasks.read", "tasks.write",
       ];
 
     // ── Omborchi ── ombor + konteyner + katalog + buyurtma (o'qish)
@@ -157,6 +161,7 @@ export function defaultPermissionsForRole(role: Role): string[] {
         "dashboard.read",
         "warehouse.*", "shipments.*", "catalog.read",
         "orders.read",
+        "tasks.read", "tasks.write",
       ];
 
     // ── Buxgalter ── faqat moliya + kontragent + hisobot + mijoz ro'yxati
@@ -171,6 +176,7 @@ export function defaultPermissionsForRole(role: Role): string[] {
         "clients.read",           // mijozlar ro'yxati (shot-faktura status)
         "counterparties.read",
         "payroll.read",
+        "tasks.read", "tasks.write",
       ];
 
     // ── Tashqi (Telegram bot) — web'da hech narsa yo'q ──
@@ -180,7 +186,7 @@ export function defaultPermissionsForRole(role: Role): string[] {
       return ["telegram.read"];
 
     default:
-      return ["dashboard.read"];
+      return ["dashboard.read", "tasks.read", "tasks.write"];
   }
 }
 

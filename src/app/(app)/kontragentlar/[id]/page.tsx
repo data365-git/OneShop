@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { EFFECTIVE_PAYMENT_WHERE } from "@/lib/finance-core";
+import { EFFECTIVE_PAYMENT_WHERE, tashkentToday } from "@/lib/finance-core";
 import PageHeader from "@/components/page-header";
+import LinkedTasks from "@/components/tasks/linked-tasks";
 import { formatMoney, formatDate, formatDateTime } from "@/lib/utils";
 import {
   counterpartyTypeLabel,
@@ -268,6 +269,16 @@ export default async function CounterpartyDetailPage({
               </div>
             )}
           </div>
+
+          {session && hasPermission(session, "tasks.read") && (
+            <LinkedTasks
+              counterparty={{ id: party.id, name: party.name }}
+              department={party.type === "SUPPLIER" ? "warehouse" : party.type === "CLIENT" ? "sales" : "general"}
+              today={tashkentToday()}
+              canWrite={hasPermission(session, "tasks.write")}
+              me={session.id}
+            />
+          )}
 
           {party.counterpartyNotes.length > 0 && (
             <div className="panel p-5">

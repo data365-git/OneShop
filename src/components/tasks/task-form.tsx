@@ -1,0 +1,164 @@
+"use client";
+
+import { useState } from "react";
+import { Bug } from "lucide-react";
+import DatePicker from "@/components/date-picker";
+import { Overlay } from "@/components/finance/modals";
+import { Field, inputClass, postJson } from "@/components/finance/ui";
+import { DEPARTMENT_LABEL, PRIORITY_LABEL, TASK_PRIORITIES, type TaskDepartment, type TaskPriority } from "@/lib/tasks-core";
+import type { PersonRef } from "@/lib/tasks";
+import LinkPicker, { type TaskLinks } from "./link-picker";
+import { Pill, type TaskStatusView, type TaskView } from "./task-ui";
+
+export interface TaskPreset {
+  department?: TaskDepartment;
+  statusId?: string;
+  dueDate?: string;
+  order?: TaskLinks["order"];
+  counterparty?: TaskLinks["counterparty"];
+}
+
+/** Holat ro'yxati: umumiy + shu bo'limniki */
+export function statusesForDept(statuses: TaskStatusView[], dept: TaskDepartment): TaskStatusView[] {
+  return statuses.filter((s) => s.department === null || s.department === dept);
+}
+
+export default function TaskForm({
+  departments,
+  statuses,
+  people,
+  preset,
+  me,
+  onClose,
+  onCreated,
+}: {
+  departments: TaskDepartment[];
+  statuses: TaskStatusView[];
+  people: PersonRef[];
+  preset?: TaskPreset;
+  me: string;
+  onClose: () => void;
+  onCreated: (task: TaskView) => void;
+}) {
+  const firstDept = preset?.department && departments.includes(preset.department) ? preset.department : departments[0] ?? "general";
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [department, setDepartment] = useState<TaskDepartment>(firstDept);
+  const [statusId, setStatusId] = useState(preset?.statusId ?? "");
+  const [priority, setPriority] = useState<TaskPriority | "">("");
+  const [assigneeId, setAssigneeId] = useState(me);
+  const [dueDate, setDueDate] = useState(preset?.dueDate ?? "");
+  const [isBug, setIsBug] = useState(false);
+  const [links, setLinks] = useState<TaskLinks>({ order: preset?.order ?? null, counterparty: preset?.counterparty ?? null });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const deptStatuses = statusesForDept(statuses, department);
+  const validStatus = deptStatuses.some((s) => s.id === statusId) ? statusId : "";
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!title.trim()) {
+      setError("Vazifa nomini yozing");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      const r = await postJson<{ task: TaskView }>("/api/vazifalar", {
+        title,
+        description: description || null,
+        department,
+        statusId: validStatus || undefined,
+        priority: priority || null,
+        isBug,
+        assigneeId: assigneeId || null,
+        dueDate: dueDate || null,
+        orderId: links.order?.id ?? null,
+        counterpartyId: links.counterparty?.id ?? null,
+      });
+      onCreated(r.task);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Xatolik");
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Overlay
+      title="Yangi vazifa"
+      onClose={onClose}
+      size="max-w-2xl"
+      footer={
+        <div className="flex items-center justify-end gap-2">
+          {error && <p className="mr-auto text-sm text-danger">{error}</p>}
+          <button type="button" onClick={onClose} className="btn-soft">
+            Bekor qilish
+          </button>
+          <button type="submit" form="task-form" disabled={busy} className="btn-primary">
+            {busy ? "Saqlanmoqda..." : "Qo'shish"}
+          </button>
+        </div>
+      }
+    >
+      <form id="task-form" onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
+        <Field label="Nomi" className="sm:col-span-2">
+          <input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} maxLength={300} className={inputClass} placeholder="Masalan: B-1024 uchun o'lcham olish" />
+        </Field>
+        <Field label="Izoh" className="sm:col-span-2">
+          <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={3} className={inputClass} placeholder="Batafsil (ixtiyoriy)" />
+        </Field>
+        <Field label="Bo'lim">
+          <select value={department} onChange={(e) => setDepartment(e.target.value as TaskDepartment)} className={inputClass}>
+            {departments.map((d) => (
+              <option key={d} value={d}>
+                {DEPARTMENT_LABEL[d]}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Holat">
+          <select value={validStatus} onChange={(e) => setStatusId(e.target.value)} className={inputClass}>
+            <option value="">Birinchi holat</option>
+            {deptStatuses.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Mas'ul">
+          <select value={assigneeId} onChange={(e) => setAssigneeId(e.target.value)} className={inputClass}>
+            <option value="">Belgilanmagan</option>
+            {people.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+                {p.id === me ? " (men)" : ""}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Muddat">
+          <DatePicker value={dueDate} onChange={setDueDate} placeholder="Muddatsiz" />
+        </Field>
+        <Field label="Ustuvorlik">
+          <div className="flex flex-wrap gap-1.5">
+            {(["", ...TASK_PRIORITIES] as const).map((p) => (
+              <Pill key={p || "none"} active={priority === p} onClick={() => setPriority(p)}>
+                {p ? PRIORITY_LABEL[p] : "Yo'q"}
+              </Pill>
+            ))}
+          </div>
+        </Field>
+        <Field label="Turi">
+          <Pill active={isBug} danger onClick={() => setIsBug(!isBug)}>
+            <Bug size={13} /> Xato / muammo
+          </Pill>
+        </Field>
+        <Field label="Bog'lash (buyurtma, mijoz, ta'minotchi)" className="sm:col-span-2">
+          <LinkPicker value={links} onChange={setLinks} />
+        </Field>
+      </form>
+    </Overlay>
+  );
+}
