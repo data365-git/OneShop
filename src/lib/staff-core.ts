@@ -216,3 +216,43 @@ export function attendanceSummary(rows: readonly AttendanceRow[], schedule: read
   }
   return { days: firstByDay.size, hours: Math.round(hours * 10) / 10, lateDays, lateMinutes: lateTotal };
 }
+
+// ── Davomat: kelish / tanaffus / ketish ────────────────────────
+
+export interface PauseSpan {
+  pauseStart: Date | string;
+  pauseEnd: Date | string | null;
+}
+
+/**
+ * Ishlagan daqiqalar: kelishdan `until` gacha, tanaffuslar ayirilgan
+ * (ochiq tanaffus `until` gacha hisoblanadi). Manfiy bo'lmaydi.
+ */
+export function workedMinutes(clockIn: Date | string, until: Date | string, pauses: readonly PauseSpan[] = []): number {
+  const start = new Date(clockIn).getTime();
+  const end = new Date(until).getTime();
+  if (!(end > start)) return 0;
+  let paused = 0;
+  for (const p of pauses) {
+    const ps = Math.max(new Date(p.pauseStart).getTime(), start);
+    const pe = Math.min(p.pauseEnd ? new Date(p.pauseEnd).getTime() : end, end);
+    if (pe > ps) paused += pe - ps;
+  }
+  return Math.max(0, Math.floor((end - start - paused) / 60_000));
+}
+
+/**
+ * "Ketdim" bosilmay qolgan (kechagi) yozuvni qaysi vaqtda yopish: o'sha
+ * kungi ish jadvalidagi tugash vaqti (kelishdan keyin bo'lsa), aks holda
+ * kelish vaqtining o'zi (0 soat) - taxmin bilan soat qo'shib yubormaymiz.
+ */
+export function autoCloseAt(clockIn: Date | string, schedule: readonly WorkDay[]): Date {
+  const inAt = new Date(clockIn);
+  const c = tashkentClock(inAt);
+  const day = schedule.find((d) => d.weekday === c.weekday);
+  if (day) {
+    const end = new Date(`${c.date}T${day.endsAt}:00+05:00`);
+    if (end > inAt) return end;
+  }
+  return inAt;
+}

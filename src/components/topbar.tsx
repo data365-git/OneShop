@@ -4,6 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { getSession, hasPermission } from "@/lib/auth";
 import { getRoleLabels } from "@/lib/permissions";
 import ThemeToggle from "@/components/theme-toggle";
+import AttendanceButton from "@/components/staff/attendance-button";
+import { getMyAttendance } from "@/lib/attendance";
 
 export const dynamic = "force-dynamic";
 
@@ -25,15 +27,20 @@ export default async function Topbar() {
   const session = await getSession();
   if (!session) return null;
 
-  const unread = await prisma.notification.count({
-    where: {
-      OR: [{ userId: null }, { userId: session.id }],
-      readAt: null,
-    },
-  });
+  const [unread, attendance] = await Promise.all([
+    prisma.notification.count({
+      where: {
+        OR: [{ userId: null }, { userId: session.id }],
+        readAt: null,
+      },
+    }),
+    // Xodimga bog'lanmagan akkauntda (masalan bosh admin) tugma chiqmaydi
+    getMyAttendance(session.id).catch(() => null),
+  ]);
 
   return (
     <header className="fixed top-0 left-0 right-0 md:left-[272px] z-20 h-16 flex items-center justify-end gap-2.5 bg-bg/80 backdrop-blur-md px-4 md:px-8">
+      {attendance && <AttendanceButton initial={attendance} />}
       <ThemeToggle />
       <Link
         href="/xabarnomalar"

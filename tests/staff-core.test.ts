@@ -148,3 +148,28 @@ describe("davomat", () => {
     expect(attendanceSummary([], s)).toEqual({ days: 0, hours: 0, lateDays: 0, lateMinutes: 0 });
   });
 });
+
+describe("davomat: workedMinutes / autoCloseAt", () => {
+  it("tanaffusni ayiradi, ochiq tanaffus oxirigacha hisoblanadi", async () => {
+    const { workedMinutes } = await import("@/lib/staff-core");
+    const inAt = "2026-12-03T04:00:00.000Z"; // 09:00 Toshkent
+    expect(workedMinutes(inAt, "2026-12-03T13:00:00.000Z")).toBe(540);
+    expect(
+      workedMinutes(inAt, "2026-12-03T13:00:00.000Z", [
+        { pauseStart: "2026-12-03T08:00:00.000Z", pauseEnd: "2026-12-03T09:00:00.000Z" },
+      ])
+    ).toBe(480);
+    expect(workedMinutes(inAt, "2026-12-03T06:00:00.000Z", [{ pauseStart: "2026-12-03T05:30:00.000Z", pauseEnd: null }])).toBe(90);
+    expect(workedMinutes(inAt, inAt)).toBe(0);
+  });
+
+  it("unutilgan yozuv jadval tugashida, jadval bo'lmasa kelish vaqtida yopiladi", async () => {
+    const { autoCloseAt } = await import("@/lib/staff-core");
+    const inAt = "2026-12-03T04:10:00.000Z"; // payshanba 09:10 Toshkent
+    const sched = [{ weekday: 4, startsAt: "09:00", endsAt: "18:00" }];
+    expect(autoCloseAt(inAt, sched).toISOString()).toBe("2026-12-03T13:00:00.000Z");
+    expect(autoCloseAt(inAt, []).toISOString()).toBe(inAt);
+    // Jadval tugaganidan keyin kelgan bo'lsa - 0 soat
+    expect(autoCloseAt("2026-12-03T14:00:00.000Z", sched).toISOString()).toBe("2026-12-03T14:00:00.000Z");
+  });
+});
