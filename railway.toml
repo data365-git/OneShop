@@ -3,7 +3,7 @@ builder = "DOCKERFILE"
 dockerfilePath = "Dockerfile"
 
 [deploy]
-startCommand = "npx prisma migrate deploy && (npx prisma db seed || echo 'Seed xato berdi - server baribir ishga tushadi') && node server.js"
+startCommand = "sh prisma/scripts/start.sh"
 healthcheckPath = "/login"
 healthcheckTimeout = 300
 restartPolicyType = "ON_FAILURE"

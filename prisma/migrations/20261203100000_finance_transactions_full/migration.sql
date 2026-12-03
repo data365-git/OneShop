@@ -1,54 +1,63 @@
--- CreateEnum
-CREATE TYPE "PaymentStatus" AS ENUM ('CONFIRMED', 'PENDING', 'CANCELLED');
+-- Idempotent: production'da bu migratsiya bir marta yiqilib qolgan. Qisman
+-- qo'llangan yoki umuman qo'llanmagan holatdan ham xavfsiz qayta ishlaydi.
 
 -- CreateEnum
-CREATE TYPE "PaymentMethod" AS ENUM ('CASH', 'CARD', 'BANK', 'PAYME', 'CLICK');
+DO $$ BEGIN
+  CREATE TYPE "PaymentStatus" AS ENUM ('CONFIRMED', 'PENDING', 'CANCELLED');
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+-- CreateEnum
+DO $$ BEGIN
+  CREATE TYPE "PaymentMethod" AS ENUM ('CASH', 'CARD', 'BANK', 'PAYME', 'CLICK');
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 
 -- AlterEnum
-ALTER TYPE "PaymentSource" ADD VALUE 'ADJUSTMENT';
+ALTER TYPE "PaymentSource" ADD VALUE IF NOT EXISTS 'ADJUSTMENT';
 
 -- AlterTable
-ALTER TABLE "Account" ADD COLUMN     "accountNumber" TEXT,
-ADD COLUMN     "color" TEXT,
-ADD COLUMN     "groupName" TEXT,
-ADD COLUMN     "notes" TEXT,
-ADD COLUMN     "openingBalance" DOUBLE PRECISION NOT NULL DEFAULT 0,
-ADD COLUMN     "sortOrder" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "Account" ADD COLUMN IF NOT EXISTS "accountNumber" TEXT,
+ADD COLUMN IF NOT EXISTS "color" TEXT,
+ADD COLUMN IF NOT EXISTS "groupName" TEXT,
+ADD COLUMN IF NOT EXISTS "notes" TEXT,
+ADD COLUMN IF NOT EXISTS "openingBalance" DOUBLE PRECISION NOT NULL DEFAULT 0,
+ADD COLUMN IF NOT EXISTS "sortOrder" INTEGER NOT NULL DEFAULT 0;
 
 -- AlterTable
-ALTER TABLE "Payment" ADD COLUMN     "attachmentId" TEXT,
-ADD COLUMN     "deletedAt" TIMESTAMP(3),
-ADD COLUMN     "deletedById" TEXT,
-ADD COLUMN     "deletedReason" TEXT,
-ADD COLUMN     "department" TEXT,
-ADD COLUMN     "paymentMethod" "PaymentMethod" NOT NULL DEFAULT 'CASH',
-ADD COLUMN     "project" TEXT,
-ADD COLUMN     "purgedAt" TIMESTAMP(3),
-ADD COLUMN     "receiptNumber" TEXT,
-ADD COLUMN     "recurrence" TEXT,
-ADD COLUMN     "recurrenceNextOn" DATE,
-ADD COLUMN     "recurringPaymentId" TEXT,
-ADD COLUMN     "responsibleId" TEXT,
-ADD COLUMN     "seq" SERIAL NOT NULL,
-ADD COLUMN     "status" "PaymentStatus" NOT NULL DEFAULT 'CONFIRMED',
-ADD COLUMN     "targetAccountId" TEXT,
-ADD COLUMN     "targetAmount" DOUBLE PRECISION,
-ADD COLUMN     "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-ADD COLUMN     "usdAmount" DOUBLE PRECISION;
+ALTER TABLE "Payment" ADD COLUMN IF NOT EXISTS "attachmentId" TEXT,
+ADD COLUMN IF NOT EXISTS "deletedAt" TIMESTAMP(3),
+ADD COLUMN IF NOT EXISTS "deletedById" TEXT,
+ADD COLUMN IF NOT EXISTS "deletedReason" TEXT,
+ADD COLUMN IF NOT EXISTS "department" TEXT,
+ADD COLUMN IF NOT EXISTS "paymentMethod" "PaymentMethod" NOT NULL DEFAULT 'CASH',
+ADD COLUMN IF NOT EXISTS "project" TEXT,
+ADD COLUMN IF NOT EXISTS "purgedAt" TIMESTAMP(3),
+ADD COLUMN IF NOT EXISTS "receiptNumber" TEXT,
+ADD COLUMN IF NOT EXISTS "recurrence" TEXT,
+ADD COLUMN IF NOT EXISTS "recurrenceNextOn" DATE,
+ADD COLUMN IF NOT EXISTS "recurringPaymentId" TEXT,
+ADD COLUMN IF NOT EXISTS "responsibleId" TEXT,
+ADD COLUMN IF NOT EXISTS "seq" SERIAL NOT NULL,
+ADD COLUMN IF NOT EXISTS "status" "PaymentStatus" NOT NULL DEFAULT 'CONFIRMED',
+ADD COLUMN IF NOT EXISTS "targetAccountId" TEXT,
+ADD COLUMN IF NOT EXISTS "targetAmount" DOUBLE PRECISION,
+ADD COLUMN IF NOT EXISTS "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ADD COLUMN IF NOT EXISTS "usdAmount" DOUBLE PRECISION;
 
 -- AlterTable
-ALTER TABLE "TransactionCategory" ADD COLUMN     "archivedAt" TIMESTAMP(3),
-ADD COLUMN     "color" TEXT,
-ADD COLUMN     "icon" TEXT,
-ADD COLUMN     "isSystem" BOOLEAN NOT NULL DEFAULT false,
-ADD COLUMN     "sortOrder" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "TransactionCategory" ADD COLUMN IF NOT EXISTS "archivedAt" TIMESTAMP(3),
+ADD COLUMN IF NOT EXISTS "color" TEXT,
+ADD COLUMN IF NOT EXISTS "icon" TEXT,
+ADD COLUMN IF NOT EXISTS "isSystem" BOOLEAN NOT NULL DEFAULT false,
+ADD COLUMN IF NOT EXISTS "sortOrder" INTEGER NOT NULL DEFAULT 0;
 
 -- AlterTable
-ALTER TABLE "TransactionSubcategory" ADD COLUMN     "archivedAt" TIMESTAMP(3),
-ADD COLUMN     "sortOrder" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "TransactionSubcategory" ADD COLUMN IF NOT EXISTS "archivedAt" TIMESTAMP(3),
+ADD COLUMN IF NOT EXISTS "sortOrder" INTEGER NOT NULL DEFAULT 0;
 
 -- CreateTable
-CREATE TABLE "FinanceDepartment" (
+CREATE TABLE IF NOT EXISTS "FinanceDepartment" (
     "id" TEXT NOT NULL,
     "name" TEXT NOT NULL,
     "description" TEXT,
@@ -62,7 +71,7 @@ CREATE TABLE "FinanceDepartment" (
 );
 
 -- CreateTable
-CREATE TABLE "PaymentAttachment" (
+CREATE TABLE IF NOT EXISTS "PaymentAttachment" (
     "id" TEXT NOT NULL,
     "name" TEXT NOT NULL,
     "mime" TEXT NOT NULL,
@@ -74,7 +83,7 @@ CREATE TABLE "PaymentAttachment" (
 );
 
 -- CreateTable
-CREATE TABLE "RecurringPayment" (
+CREATE TABLE IF NOT EXISTS "RecurringPayment" (
     "id" TEXT NOT NULL,
     "name" TEXT NOT NULL,
     "amount" DOUBLE PRECISION NOT NULL,
@@ -96,49 +105,70 @@ CREATE TABLE "RecurringPayment" (
 );
 
 -- CreateIndex
-CREATE UNIQUE INDEX "FinanceDepartment_name_key" ON "FinanceDepartment"("name");
+CREATE UNIQUE INDEX IF NOT EXISTS "FinanceDepartment_name_key" ON "FinanceDepartment"("name");
 
 -- CreateIndex
-CREATE INDEX "RecurringPayment_isActive_nextDueOn_idx" ON "RecurringPayment"("isActive", "nextDueOn");
+CREATE INDEX IF NOT EXISTS "RecurringPayment_isActive_nextDueOn_idx" ON "RecurringPayment"("isActive", "nextDueOn");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "Payment_seq_key" ON "Payment"("seq");
+CREATE UNIQUE INDEX IF NOT EXISTS "Payment_seq_key" ON "Payment"("seq");
 
 -- CreateIndex
-CREATE INDEX "Payment_deletedAt_idx" ON "Payment"("deletedAt");
+CREATE INDEX IF NOT EXISTS "Payment_deletedAt_idx" ON "Payment"("deletedAt");
 
 -- CreateIndex
-CREATE INDEX "Payment_status_idx" ON "Payment"("status");
+CREATE INDEX IF NOT EXISTS "Payment_status_idx" ON "Payment"("status");
 
 -- CreateIndex
-CREATE INDEX "Payment_accountId_idx" ON "Payment"("accountId");
+CREATE INDEX IF NOT EXISTS "Payment_accountId_idx" ON "Payment"("accountId");
 
 -- CreateIndex
-CREATE INDEX "Payment_targetAccountId_idx" ON "Payment"("targetAccountId");
+CREATE INDEX IF NOT EXISTS "Payment_targetAccountId_idx" ON "Payment"("targetAccountId");
 
 -- CreateIndex
-CREATE INDEX "Payment_recurringPaymentId_idx" ON "Payment"("recurringPaymentId");
+CREATE INDEX IF NOT EXISTS "Payment_recurringPaymentId_idx" ON "Payment"("recurringPaymentId");
 
 -- AddForeignKey
-ALTER TABLE "RecurringPayment" ADD CONSTRAINT "RecurringPayment_accountId_fkey" FOREIGN KEY ("accountId") REFERENCES "Account"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+DO $$ BEGIN
+  ALTER TABLE "RecurringPayment" ADD CONSTRAINT "RecurringPayment_accountId_fkey" FOREIGN KEY ("accountId") REFERENCES "Account"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 
 -- AddForeignKey
-ALTER TABLE "RecurringPayment" ADD CONSTRAINT "RecurringPayment_categoryId_fkey" FOREIGN KEY ("categoryId") REFERENCES "TransactionCategory"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+DO $$ BEGIN
+  ALTER TABLE "RecurringPayment" ADD CONSTRAINT "RecurringPayment_categoryId_fkey" FOREIGN KEY ("categoryId") REFERENCES "TransactionCategory"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 
 -- AddForeignKey
-ALTER TABLE "Payment" ADD CONSTRAINT "Payment_targetAccountId_fkey" FOREIGN KEY ("targetAccountId") REFERENCES "Account"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+DO $$ BEGIN
+  ALTER TABLE "Payment" ADD CONSTRAINT "Payment_targetAccountId_fkey" FOREIGN KEY ("targetAccountId") REFERENCES "Account"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 
 -- AddForeignKey
-ALTER TABLE "Payment" ADD CONSTRAINT "Payment_responsibleId_fkey" FOREIGN KEY ("responsibleId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+DO $$ BEGIN
+  ALTER TABLE "Payment" ADD CONSTRAINT "Payment_responsibleId_fkey" FOREIGN KEY ("responsibleId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 
 -- AddForeignKey
-ALTER TABLE "Payment" ADD CONSTRAINT "Payment_attachmentId_fkey" FOREIGN KEY ("attachmentId") REFERENCES "PaymentAttachment"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+DO $$ BEGIN
+  ALTER TABLE "Payment" ADD CONSTRAINT "Payment_attachmentId_fkey" FOREIGN KEY ("attachmentId") REFERENCES "PaymentAttachment"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 
 -- AddForeignKey
-ALTER TABLE "Payment" ADD CONSTRAINT "Payment_recurringPaymentId_fkey" FOREIGN KEY ("recurringPaymentId") REFERENCES "RecurringPayment"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+DO $$ BEGIN
+  ALTER TABLE "Payment" ADD CONSTRAINT "Payment_recurringPaymentId_fkey" FOREIGN KEY ("recurringPaymentId") REFERENCES "RecurringPayment"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 
 -- AddForeignKey
-ALTER TABLE "Payment" ADD CONSTRAINT "Payment_deletedById_fkey" FOREIGN KEY ("deletedById") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+DO $$ BEGIN
+  ALTER TABLE "Payment" ADD CONSTRAINT "Payment_deletedById_fkey" FOREIGN KEY ("deletedById") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 
 
 -- Mavjud operatsiyalarni sana bo'yicha raqamlash (TR-1, TR-2 ...)
