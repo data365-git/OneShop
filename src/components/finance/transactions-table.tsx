@@ -16,6 +16,7 @@ import {
   ArrowLeftRight,
   AlertTriangle,
   Eye,
+  X,
 } from "lucide-react";
 import { cn, formatMoney } from "@/lib/utils";
 import { useDialog } from "@/components/use-dialog";
@@ -473,9 +474,10 @@ export default function TransactionsTable({
         <table className="w-full text-sm">
           <thead>
             <tr className="text-xs text-ink-soft uppercase border-b border-border bg-gray-50/50">
-              <th className="w-10 px-3 py-3">
+              <th className="w-12 px-3 py-3">
                 <input
                   type="checkbox"
+                  className="size-[18px] align-middle cursor-pointer accent-[var(--color-primary)]"
                   aria-label="Hammasini tanlash"
                   checked={allSelected}
                   ref={(el) => {
@@ -505,8 +507,21 @@ export default function TransactionsTable({
                     r.voided && "line-through"
                   )}
                 >
-                  <td className="px-3 py-2.5" onClick={(e) => e.stopPropagation()}>
-                    <input type="checkbox" aria-label={`Tanlash: ${r.number}`} checked={isSel} onChange={() => toggleRow(r.id)} />
+                  {/* Katak atrofini bosish ham tanlaydi (kichik katakka tegish oson bo'lsin) */}
+                  <td
+                    className="px-3 py-2.5 cursor-pointer"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (e.target === e.currentTarget) toggleRow(r.id);
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      className="size-[18px] align-middle cursor-pointer accent-[var(--color-primary)]"
+                      aria-label={`Tanlash: ${r.number}`}
+                      checked={isSel}
+                      onChange={() => toggleRow(r.id)}
+                    />
                   </td>
                   {columns.map((k) => (
                     <td key={k} className={cn("px-3 py-2.5", RIGHT.includes(k) ? "text-right" : "text-left")}>
@@ -521,49 +536,82 @@ export default function TransactionsTable({
       </div>
 
       {selected.length > 0 && (
-        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 bg-slate-900/95 backdrop-blur text-white rounded-2xl px-3 py-2 shadow-2xl border border-slate-700 flex flex-wrap items-center justify-center gap-2 max-w-[95vw]">
-          <span className="px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-xs font-bold">{selected.length} ta tanlandi</span>
-          {totals.map(([cur, t]) => {
-            const net = t.in - t.out;
-            return (
-              <span key={cur} className="inline-flex items-center gap-1.5 text-xs font-bold">
-                {t.in > 0 && <span className="px-2 py-1 rounded-lg bg-emerald-500/20 text-emerald-300">+{formatMoney(t.in, cur)}</span>}
-                {t.out > 0 && <span className="px-2 py-1 rounded-lg bg-rose-500/20 text-rose-300">-{formatMoney(t.out, cur)}</span>}
-                <span className={cn("px-2 py-1 rounded-lg", net >= 0 ? "bg-blue-500/20 text-blue-300" : "bg-amber-500/20 text-amber-300")}>
-                  = {net >= 0 ? "+" : ""}
-                  {formatMoney(net, cur)}
-                </span>
+        <div
+          role="toolbar"
+          aria-label="Tanlangan operatsiyalar"
+          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 w-max max-w-[calc(100vw-2rem)] animate-fadeIn"
+        >
+          <div className="panel !rounded-2xl flex flex-wrap items-center gap-x-1 gap-y-2 p-2 shadow-[0_18px_48px_-16px_rgb(var(--c-shadow)/0.35)] dark:shadow-[0_18px_48px_-12px_rgb(0_0_0/0.7)]">
+            <span className="inline-flex items-center gap-2 h-9 pl-1.5 pr-3 rounded-xl bg-accent-soft text-primary text-sm font-semibold">
+              <span className="grid place-items-center min-w-6 h-6 px-1.5 rounded-lg bg-primary text-white text-xs font-bold tabular-nums">
+                {selected.length}
               </span>
-            );
-          })}
-          {canWrite && (
-            <>
-              <span className="hidden sm:block w-px h-5 bg-slate-700" />
+              ta tanlandi
+            </span>
+
+            {totals.map(([cur, t]) => {
+              const net = t.in - t.out;
+              return (
+                <div key={cur} className="flex items-center gap-1 px-1">
+                  {t.in > 0 && (
+                    <div className="px-2.5 leading-tight">
+                      <div className="text-[10px] font-semibold uppercase tracking-wide text-ink-soft">Kirim</div>
+                      <div className="text-sm font-bold tabular-nums text-success whitespace-nowrap">+{formatMoney(t.in, cur)}</div>
+                    </div>
+                  )}
+                  {t.out > 0 && (
+                    <div className="px-2.5 leading-tight">
+                      <div className="text-[10px] font-semibold uppercase tracking-wide text-ink-soft">Chiqim</div>
+                      <div className="text-sm font-bold tabular-nums text-danger whitespace-nowrap">-{formatMoney(t.out, cur)}</div>
+                    </div>
+                  )}
+                  {t.in > 0 && t.out > 0 && (
+                    <div className="px-2.5 leading-tight border-l border-border">
+                      <div className="text-[10px] font-semibold uppercase tracking-wide text-ink-soft">Sof</div>
+                      <div className={cn("text-sm font-bold tabular-nums whitespace-nowrap", net >= 0 ? "text-ink" : "text-warning")}>
+                        {net >= 0 ? "+" : "-"}
+                        {formatMoney(Math.abs(net), cur)}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+
+            <span className="hidden sm:block w-px h-7 bg-border mx-1" />
+
+            <div className="flex items-center gap-1.5">
+              {canWrite && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => (selected.length === 1 ? setEditing(selectedRows[0] ?? null) : setBatchOpen(true))}
+                    className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-border bg-panel text-sm font-semibold text-ink hover:border-primary/40 hover:bg-accent-soft transition-colors"
+                  >
+                    <Edit2 size={14} className="text-primary" />
+                    Tahrirlash
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={trashSelected}
+                    className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl bg-danger/10 text-danger text-sm font-semibold hover:bg-danger hover:text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    <Trash2 size={14} /> O&apos;chirish
+                  </button>
+                </>
+              )}
               <button
                 type="button"
-                onClick={() => (selected.length === 1 ? setEditing(selectedRows[0] ?? null) : setBatchOpen(true))}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold"
+                onClick={() => setSelected([])}
+                title="Tanlovni bekor qilish (Esc)"
+                aria-label="Tanlovni bekor qilish"
+                className="grid place-items-center h-9 w-9 rounded-xl text-ink-soft hover:text-ink hover:bg-gray-100 transition-colors"
               >
-                <Edit2 size={13} className="text-blue-400" />
-                {selected.length === 1 ? "Tahrirlash" : `Tahrirlash (${selected.length})`}
+                <X size={16} />
               </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={trashSelected}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-bold disabled:opacity-50"
-              >
-                <Trash2 size={13} /> O&apos;chirish
-              </button>
-            </>
-          )}
-          <button
-            type="button"
-            onClick={() => setSelected([])}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300"
-          >
-            Bekor qilish <kbd className="px-1.5 py-0.5 rounded bg-slate-700 text-[10px] font-mono">Esc</kbd>
-          </button>
+            </div>
+          </div>
         </div>
       )}
 

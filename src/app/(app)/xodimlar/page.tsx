@@ -1,4 +1,5 @@
 import Link from "next/link";
+import ClickableRow from "@/components/clickable-row";
 import { prisma } from "@/lib/prisma";
 import { getSession, hasPermission } from "@/lib/auth";
 import PageHeader from "@/components/page-header";
@@ -131,7 +132,7 @@ export default async function EmployeesPage({
               const inactive = e.counterparty.status === "inactive";
               const u = e.user;
               return (
-                <tr key={e.counterpartyId} className={cn("border-b border-border/50 hover:bg-primary/5", inactive && "opacity-60")}>
+                <ClickableRow key={e.counterpartyId} href={href} className={cn("border-b border-border/50 hover:bg-primary/5 transition-colors", inactive && "opacity-60")}>
                   <td className="px-5 py-3">
                     <Link href={href} className="font-semibold hover:text-primary hover:underline">
                       {e.counterparty.name}
@@ -173,7 +174,7 @@ export default async function EmployeesPage({
                   <td className="px-5 py-3 text-ink-soft text-xs whitespace-nowrap">
                     {u ? (u.lastLoginAt ? fmtDateTime(u.lastLoginAt.toISOString()) : "hali kirmagan") : "-"}
                   </td>
-                </tr>
+                </ClickableRow>
               );
             })}
             {visible.length === 0 && (

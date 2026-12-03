@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { Bell, KeyRound } from "lucide-react";
+import { Bell } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
+import { getSession, hasPermission } from "@/lib/auth";
 import { getRoleLabels } from "@/lib/permissions";
 import ThemeToggle from "@/components/theme-toggle";
 
@@ -36,14 +36,6 @@ export default async function Topbar() {
     <header className="fixed top-0 left-0 right-0 md:left-[272px] z-20 h-16 flex items-center justify-end gap-2.5 bg-bg/80 backdrop-blur-md px-4 md:px-8">
       <ThemeToggle />
       <Link
-        href="/parolni-almashtirish"
-        className="w-10 h-10 rounded-full border border-border bg-panel grid place-items-center text-ink-soft hover:text-primary hover:border-primary/40 transition"
-        aria-label="Parolni almashtirish"
-        title="Parolni almashtirish"
-      >
-        <KeyRound size={17} />
-      </Link>
-      <Link
         href="/xabarnomalar"
         className="relative w-10 h-10 rounded-full border border-border bg-panel grid place-items-center text-ink-soft hover:text-primary hover:border-primary/40 transition"
         aria-label="Bildirishnomalar"
@@ -56,7 +48,13 @@ export default async function Topbar() {
           </span>
         )}
       </Link>
-      <div className="hidden sm:flex items-center gap-2.5 h-10 pl-1 pr-4 rounded-full border border-border bg-panel">
+      {/* Profil: sozlamalarga (parolni almashtirish shu yerda), ruxsati
+          bo'lmasa to'g'ridan-to'g'ri parol sahifasiga */}
+      <Link
+        href={hasPermission(session, "settings.read") ? "/sozlamalar" : "/parolni-almashtirish"}
+        title="Profil va parol"
+        className="hidden sm:flex items-center gap-2.5 h-10 pl-1 pr-4 rounded-full border border-border bg-panel hover:border-primary/40 transition"
+      >
         <span className="w-8 h-8 rounded-full bg-accent-soft text-primary grid place-items-center text-sm font-bold">
           {session.name.slice(0, 1).toUpperCase()}
         </span>
@@ -67,7 +65,7 @@ export default async function Topbar() {
             <span className="font-normal text-ink-soft"> · {(await getRoleLabels())[session.role]}</span>
           </span>
         </span>
-      </div>
+      </Link>
     </header>
   );
 }

@@ -4,7 +4,7 @@ import { getSession, hasPermission } from "@/lib/auth";
 import Link from "next/link";
 import { getRoleLabels } from "@/lib/permissions";
 import { formatMoney } from "@/lib/utils";
-import { Users, Landmark, Layers, Building2, ArrowRightLeft, ShieldCheck, Send } from "lucide-react";
+import { Users, Landmark, Layers, Building2, ArrowRightLeft, ShieldCheck, Send, KeyRound } from "lucide-react";
 import UsersManager from "./users-manager";
 import AccountsManager from "@/components/finance/accounts-manager";
 import { loadManagedAccounts } from "@/lib/finance-stats";
@@ -46,6 +46,9 @@ export default async function SettingsPage() {
               <p className="text-lg font-bold">{session.name}</p>
               <p className="text-sm text-ink-soft">@{session.username}</p>
             </div>
+            <Link href="/parolni-almashtirish" className="btn-soft text-sm">
+              <KeyRound size={15} className="text-primary" /> Parolni almashtirish
+            </Link>
             <div className="text-right">
               <div className="chip bg-primary/10 text-primary py-1.5 px-4">
                 <ShieldCheck size={14} />
