@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { LogIn, LogOut, Pause, Play } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -58,6 +59,9 @@ export default function AttendanceButton({ initial }: { initial: MyAttendance })
   }
 
   const today = att.doneTodayMinutes + liveOpen;
+  // Topbar'da backdrop-blur bor - uning ichidagi fixed oyna faqat 64px
+  // panelga nisbatan joylashib, kesilib qolardi. Shuning uchun body'ga.
+  const dialog = Dialog ? createPortal(Dialog, document.body) : null;
 
   if (att.state === "none") {
     return (
@@ -72,7 +76,7 @@ export default function AttendanceButton({ initial }: { initial: MyAttendance })
           <LogIn size={16} />
           <span className="hidden sm:inline">Ishga keldim</span>
         </button>
-        {Dialog}
+        {dialog}
       </>
     );
   }
@@ -113,7 +117,7 @@ export default function AttendanceButton({ initial }: { initial: MyAttendance })
           <span className="hidden sm:inline">Ketdim</span>
         </button>
       </div>
-      {Dialog}
+      {dialog}
     </>
   );
 }

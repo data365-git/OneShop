@@ -286,13 +286,16 @@ export function CollectionGauge({
             const cos = Math.cos(a);
             const sin = Math.sin(a);
             const on = i < shown;
+            // Server va brauzer trigonometriyasi oxirgi xonada farq qiladi -
+            // yaxlitlamasak hydration ogohlantirishi chiqadi
+            const r = (n: number) => Math.round(n * 100) / 100;
             return (
               <line
                 key={i}
-                x1={cx + r1 * cos}
-                y1={cy - r1 * sin}
-                x2={cx + r2 * cos}
-                y2={cy - r2 * sin}
+                x1={r(cx + r1 * cos)}
+                y1={r(cy - r1 * sin)}
+                x2={r(cx + r2 * cos)}
+                y2={r(cy - r2 * sin)}
                 stroke={on ? "var(--chart-in)" : "var(--chart-track)"}
                 strokeWidth={3}
                 strokeLinecap="round"
