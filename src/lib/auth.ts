@@ -5,6 +5,9 @@ import { createHash } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { prisma } from "./prisma";
 import type { Role } from "@prisma/client";
+import { canonicalRole, defaultPermissionsForRole, effectivePermissions } from "./permissions-core";
+
+export { defaultPermissionsForRole };
 
 const SECRET = new TextEncoder().encode(
   process.env.JWT_SECRET ?? "dev-secret-change-me"
@@ -58,11 +61,35 @@ export function tokenHash(token: string): string {
  * berilgan va sessiya yopilmagan. Ruxsatlar har safar bazadan olinadi -
  * rol o'zgarsa qayta kirmasdan kuchga kiradi.
  */
+const USER_ACCESS_INCLUDE = {
+  customRole: true,
+  permissionOverrides: { select: { permission: true, granted: true } },
+} as const;
+
+/**
+ * Yakuniy ruxsatlar: maxsus rol yoki rol shabloni (+ "Ruxsatlar"
+ * sahifasidagi rol farqlari) va ustidan xodimning shaxsiy istisnolari.
+ */
+export async function resolvePermissions(u: {
+  role: Role;
+  customRole: { permissions: unknown } | null;
+  permissionOverrides: { permission: string; granted: boolean }[];
+}): Promise<string[]> {
+  const custom = u.customRole && Array.isArray(u.customRole.permissions) ? (u.customRole.permissions as string[]) : null;
+  const roleOverrides = custom
+    ? []
+    : await prisma.rolePermissionOverride.findMany({
+        where: { role: canonicalRole(u.role) },
+        select: { permission: true, granted: true },
+      });
+  return effectivePermissions({ role: u.role, customRolePermissions: custom, roleOverrides, userOverrides: u.permissionOverrides });
+}
+
 const loadSession = cache(async (token: string): Promise<SessionUser | null> => {
   const payload = await verifyToken(token);
   if (!payload?.id) return null;
   const [u, row] = await Promise.all([
-    prisma.user.findUnique({ where: { id: payload.id }, include: { customRole: true } }),
+    prisma.user.findUnique({ where: { id: payload.id }, include: USER_ACCESS_INCLUDE }),
     prisma.session.findUnique({ where: { jwtHash: tokenHash(token) }, select: { revokedAt: true } }),
   ]);
   if (!u || !u.isActive) return null;
@@ -74,7 +101,7 @@ const loadSession = cache(async (token: string): Promise<SessionUser | null> => 
     name: u.name,
     role: u.role,
     customRoleKey: u.customRole?.key ?? null,
-    permissions: (u.customRole?.permissions as string[]) ?? defaultPermissionsForRole(u.role),
+    permissions: await resolvePermissions(u),
     mustChangePassword: u.mustChangePassword,
   };
 });
@@ -151,11 +178,10 @@ export const COOKIE_KEY = COOKIE_NAME;
 export async function buildSession(userId: string): Promise<SessionUser | null> {
   const u = await prisma.user.findUnique({
     where: { id: userId },
-    include: { customRole: true },
+    include: USER_ACCESS_INCLUDE,
   });
   if (!u || !u.isActive) return null;
-  const perms: string[] =
-    (u.customRole?.permissions as string[]) ?? defaultPermissionsForRole(u.role);
+  const perms = await resolvePermissions(u);
   return {
     id: u.id,
     username: u.username,
@@ -165,102 +191,6 @@ export async function buildSession(userId: string): Promise<SessionUser | null> 
     permissions: perms,
     mustChangePassword: u.mustChangePassword,
   };
-}
-
-export function defaultPermissionsForRole(role: Role): string[] {
-  // Meetingdan (1:13:17 va 1:01:41): har rolga faqat kerakli bo'limlar
-  // ko'rinishi kerak. Buxgalter'ga: mijozlar ro'yxati + moliya + hisobot.
-  // Sotuvchi: buyurtma + mijoz + CRM + POS. Omborchi: ombor + konteyner.
-  switch (role) {
-    // ── Bosh admin / Rahbar — barchasi ochiq ──
-    case "SUPER_ADMIN":
-    case "RAHBAR":
-      return ["*"];
-
-    // ── Legacy Admin — deyarli hammasi ochiq ──
-    case "ADMIN":
-      return [
-        "dashboard.read",
-        "orders.*", "pos.*",
-        "warehouse.*", "catalog.*", "shipments.*",
-        "clients.*", "counterparties.*", "crm.*",
-        "finance.*", "employees.*", "payroll.*",
-        "reports.*", "settings.*",
-        "tasks.*",
-      ];
-
-    case "MANAGER":
-      return [
-        "dashboard.read",
-        "orders.*", "clients.*", "counterparties.read",
-        "reports.read",
-        "tasks.read", "tasks.write",
-      ];
-
-    // ── Sotuvchi ── buyurtmalar + mijoz + CRM (kanban) + kassa
-    // Eslatma: CRM meeting stenogrammasida tilga olinmagan edi, shuning
-    // uchun avval "crm.*" olib tashlangan edi — lekin keyinchalik lead
-    // voronkasi (kanban) alohida biznes ehtiyoj sifatida talab qilindi,
-    // shuning uchun qaytarildi.
-    case "SOTUVCHI":
-    case "SELLER":
-      return [
-        "dashboard.read",
-        "orders.read", "orders.write",
-        "pos.read", "pos.write",
-        "clients.read", "clients.write",
-        "counterparties.read",
-        "catalog.read",
-        "crm.*",
-        "tasks.read", "tasks.write",
-      ];
-
-    // ── Sex mudiri (Alisher aka) ── ishlab chiqarish + ombor + retseptlar
-    case "SEX_MUDIRI":
-      return [
-        "dashboard.read",
-        "orders.read", "orders.write",
-        "warehouse.read", "warehouse.write",
-        "catalog.read", "catalog.write",     // retsept (BOM)
-        "shipments.read",
-        "employees.read",
-        "tasks.read", "tasks.write",
-      ];
-
-    // ── Omborchi ── ombor + konteyner + katalog + buyurtma (o'qish)
-    case "OMBORCHI":
-    case "WAREHOUSE":
-      return [
-        "dashboard.read",
-        "warehouse.*", "shipments.*", "catalog.read",
-        "orders.read",
-        "tasks.read", "tasks.write",
-      ];
-
-    // ── Buxgalter ── faqat moliya + kontragent + hisobot + mijoz ro'yxati
-    // Meetingda aytilgan: unga ombor/buyurtma ko'rinmaydi.  Faqat mijozlar
-    // ro'yxati (kim shot-faktura yopdi) + moliya + hisobot.
-    case "BUXGALTER":
-    case "ACCOUNTANT":
-      return [
-        "dashboard.read",
-        "finance.*",
-        "reports.*",
-        "clients.read",           // mijozlar ro'yxati (shot-faktura status)
-        "counterparties.read",
-        "payroll.read",
-        "tasks.read", "tasks.write",
-      ];
-
-    // ── Tashqi (Telegram bot) — web'da hech narsa yo'q ──
-    case "TAMINOTCHI":
-    case "MIJOZ":
-    case "HAYDOVCHI":
-      return ["telegram.read"];
-
-    default:
-      return ["dashboard.read", "tasks.read", "tasks.write"];
-  }
 }
 
 export function hasPermission(user: SessionUser | null, perm: string): boolean {

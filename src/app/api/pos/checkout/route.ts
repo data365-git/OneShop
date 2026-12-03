@@ -20,7 +20,7 @@ const Body = z.object({
 
 export async function POST(req: Request) {
   try {
-    const session = await requireApiPermission("orders.write");
+    const session = await requireApiPermission("pos.write");
     const body = Body.parse(await req.json());
     const total = body.items.reduce(
       (s, it) => s + it.quantity * it.unitPrice,

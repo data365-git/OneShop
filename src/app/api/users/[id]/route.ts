@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { handleError, jsonErr, jsonOk, requireApiPermission } from "@/lib/api";
-import { accountPatchBody, updateAccount } from "@/lib/staff";
+import { accountPatchBody, assertOwnerGuard, updateAccount } from "@/lib/staff";
 
 export async function PATCH(
   req: Request,
@@ -28,6 +28,7 @@ export async function DELETE(
     }
     const user = await prisma.user.findUnique({ where: { id } });
     if (!user) return jsonErr("Foydalanuvchi topilmadi", 404);
+    assertOwnerGuard(session, user.role);
 
     try {
       await prisma.user.delete({ where: { id } });

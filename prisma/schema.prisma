@@ -36,6 +36,7 @@ model User {
 
   employee            Employee?
   sessions            Session[]
+  permissionOverrides UserPermissionOverride[] @relation("UserPermissionOverrides")
   logs                Log[]
   notifications       Notification[]
   dashboardSettings   UserDashboardSetting?
@@ -84,6 +85,40 @@ model CustomRole {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
   users       User[]
+}
+
+/// Rol shablonidan farq (koddagi taqsimotga qo'shilgan / olib qo'yilgan ruxsat)
+model RolePermissionOverride {
+  id          String   @id @default(cuid())
+  role        Role
+  permission  String
+  granted     Boolean
+  updatedById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([role, permission])
+}
+
+/// Bitta xodimga istisno - rol shablonidan ustun turadi
+model UserPermissionOverride {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation("UserPermissionOverrides", fields: [userId], references: [id], onDelete: Cascade)
+  permission  String
+  granted     Boolean
+  updatedById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([userId, permission])
+}
+
+/// Rolning ko'rinadigan nomi ("Sotuvchi" -> "Savdo menejeri"); ichki kalit o'zgarmaydi
+model RoleName {
+  role      Role     @id
+  name      String
+  updatedAt DateTime @updatedAt
 }
 
 model Session {

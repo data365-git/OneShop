@@ -11,6 +11,7 @@ import { prisma } from "@/lib/prisma";
 import { ApiError } from "@/lib/api";
 import { defaultPermissionsForRole, hashPassword, revokeUserSessions, type SessionUser } from "@/lib/auth";
 import { generateTemporaryPassword, isWorkDayValid, normalizeTelegram, sortWorkSchedule } from "@/lib/staff-core";
+import { canonicalRole, isFullAccess } from "@/lib/permissions-core";
 
 export const ALL_ROLES: Role[] = [
   "SUPER_ADMIN", "ADMIN", "MANAGER", "USER", "RAHBAR", "SOTUVCHI", "SEX_MUDIRI",
@@ -48,6 +49,18 @@ function tempPassword() {
   return generateTemporaryPassword((max) => randomInt(max));
 }
 
+/**
+ * Rahbar akkauntini (va Rahbar rolini berishni) faqat rahbar boshqaradi:
+ * aks holda sozlamaga kirgan admin o'zini rahbar qilib olishi yoki
+ * rahbarni bloklashi mumkin bo'lardi.
+ */
+export function assertOwnerGuard(actor: SessionUser, ...roles: (Role | null | undefined)[]) {
+  if (isFullAccess(actor.permissions)) return;
+  if (roles.some((r) => r && canonicalRole(r) === "RAHBAR")) {
+    throw new ApiError("Rahbar akkauntini faqat rahbar o'zgartira oladi", 403, "OWNER_ONLY");
+  }
+}
+
 function canManageWith(perms: string[]) {
   return perms.includes("*") || perms.includes("settings.write") || perms.includes("settings.*");
 }
@@ -64,6 +77,7 @@ export async function createAccount(body: z.infer<typeof accountCreateBody>, act
     if (!emp) throw new ApiError("Xodim topilmadi", 404);
     if (emp.userId) throw new ApiError("Bu xodimning akkaunti allaqachon bor", 409, "ACCOUNT_EXISTS");
   }
+  assertOwnerGuard(actor, body.role);
   const temporaryPassword = tempPassword();
   const user = await prisma.user.create({
     data: {
@@ -85,6 +99,7 @@ export async function createAccount(body: z.infer<typeof accountCreateBody>, act
 export async function updateAccount(id: string, body: z.infer<typeof accountPatchBody>, actor: SessionUser) {
   const current = await prisma.user.findUnique({ where: { id }, include: { customRole: true } });
   if (!current) throw new ApiError("Foydalanuvchi topilmadi", 404);
+  assertOwnerGuard(actor, current.role, body.role);
   if (id === actor.id) {
     if (body.isActive === false) throw new ApiError("O'zingizni bloklay olmaysiz", 422, "SELF_LOCKOUT");
     if (body.role && body.role !== current.role && !current.customRole && !canManageWith(defaultPermissionsForRole(body.role))) {
@@ -109,6 +124,7 @@ export async function updateAccount(id: string, body: z.infer<typeof accountPatc
 export async function resetPassword(id: string, actor: SessionUser) {
   const user = await prisma.user.findUnique({ where: { id } });
   if (!user) throw new ApiError("Foydalanuvchi topilmadi", 404);
+  assertOwnerGuard(actor, user.role);
   const temporaryPassword = tempPassword();
   await prisma.user.update({
     where: { id },
@@ -226,8 +242,9 @@ export async function updateEmployee(id: string, body: z.infer<typeof employeePa
  * sessiyalari yopiladi; tarix (oylik, davomat, buyurtmalar) qoladi.
  */
 export async function setEmployeeActive(id: string, active: boolean, actor: SessionUser) {
-  const emp = await prisma.employee.findUnique({ where: { counterpartyId: id }, include: { counterparty: true } });
+  const emp = await prisma.employee.findUnique({ where: { counterpartyId: id }, include: { counterparty: true, user: { select: { role: true } } } });
   if (!emp || emp.counterparty.deletedAt) throw new ApiError("Xodim topilmadi", 404);
+  if (!active) assertOwnerGuard(actor, emp.user?.role);
   if (!active && emp.userId === actor.id) throw new ApiError("O'zingizni ishdan bo'shata olmaysiz", 422, "SELF_LOCKOUT");
   await prisma.counterparty.update({ where: { id }, data: { status: active ? "active" : "inactive" } });
   if (!active && emp.userId) {

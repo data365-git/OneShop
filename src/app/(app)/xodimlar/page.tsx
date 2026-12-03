@@ -4,7 +4,7 @@ import { getSession, hasPermission } from "@/lib/auth";
 import PageHeader from "@/components/page-header";
 import SectionTabs from "@/components/section-tabs";
 import { cn, formatMoney, formatDate } from "@/lib/utils";
-import { roleLabel } from "@/lib/labels";
+import { getRoleLabels } from "@/lib/permissions";
 import ListToolbar from "@/components/list-toolbar";
 import Pagination from "@/components/pagination";
 import { fmtDateTime } from "@/lib/date-format";
@@ -62,7 +62,7 @@ export default async function EmployeesPage({
     ],
   };
 
-  const [visible, totalCount] = await Promise.all([
+  const [visible, totalCount, roleLabel] = await Promise.all([
     prisma.employee.findMany({
       where,
       include: {
@@ -74,6 +74,7 @@ export default async function EmployeesPage({
       take: pageSize,
     }),
     prisma.employee.count({ where }),
+    getRoleLabels(),
   ]);
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
   const cols = canPayroll ? 7 : 6;

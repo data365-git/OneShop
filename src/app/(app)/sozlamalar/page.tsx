@@ -1,7 +1,8 @@
 import { prisma } from "@/lib/prisma";
 import PageHeader from "@/components/page-header";
 import { getSession, hasPermission } from "@/lib/auth";
-import { roleLabel } from "@/lib/labels";
+import Link from "next/link";
+import { getRoleLabels } from "@/lib/permissions";
 import { formatMoney } from "@/lib/utils";
 import { Users, Landmark, Layers, Building2, ArrowRightLeft, ShieldCheck, Send } from "lucide-react";
 import UsersManager from "./users-manager";
@@ -17,7 +18,7 @@ export const dynamic = "force-dynamic";
 
 export default async function SettingsPage() {
   const session = await getSession();
-  const [users, warehouses, accounts, categories, rateSetting] = await Promise.all([
+  const [users, warehouses, accounts, categories, rateSetting, roleLabel] = await Promise.all([
     prisma.user.findMany({
       orderBy: { createdAt: "desc" },
       include: { customRole: true },
@@ -26,6 +27,7 @@ export default async function SettingsPage() {
     prisma.account.findMany({ orderBy: [{ isActive: "desc" }, { name: "asc" }] }),
     prisma.productCategory.findMany({ orderBy: { sortOrder: "asc" } }),
     prisma.setting.findUnique({ where: { key: "exchange_rate_usd" } }),
+    getRoleLabels(),
   ]);
   const currentRate = (rateSetting?.value as { rate?: number } | null)?.rate ?? 12200;
 
@@ -66,6 +68,9 @@ export default async function SettingsPage() {
             <Users size={20} className="text-primary" />
             <h2 className="text-lg font-bold">Foydalanuvchilar</h2>
             <span className="chip bg-gray-100 text-gray-700 ml-2">{users.length}</span>
+            <Link href="/sozlamalar/ruxsatlar" className="ml-auto btn-soft text-sm inline-flex items-center gap-1.5">
+              <ShieldCheck size={15} /> Ruxsatlar
+            </Link>
           </header>
           <UsersManager
             users={users.map((u) => ({
@@ -79,6 +84,7 @@ export default async function SettingsPage() {
               lastLoginAt: u.lastLoginAt?.toISOString() ?? null,
             }))}
             meId={session?.id ?? ""}
+            roleLabel={roleLabel}
           />
         </section>
 

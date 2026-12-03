@@ -20,7 +20,7 @@ import type { ReactNode } from "react";
 import { prisma } from "@/lib/prisma";
 import { getSession, hasPermission } from "@/lib/auth";
 import { tashkentToday } from "@/lib/finance-core";
-import { roleLabel } from "@/lib/labels";
+import { getRoleLabels } from "@/lib/permissions";
 import { cn, formatMoney } from "@/lib/utils";
 import PageHeader from "@/components/page-header";
 import { fmtDate, fmtDateTime } from "@/lib/date-format";
@@ -93,7 +93,7 @@ export default async function EmployeeProfilePage({ params }: { params: Promise<
   const canTasks = hasPermission(session, "tasks.read");
   const schedule = parseWorkSchedule(emp.workSchedule);
 
-  const [attendance, recentAttendance, payroll, tasks, freeUsers, logins] = await Promise.all([
+  const [attendance, recentAttendance, payroll, tasks, freeUsers, logins, roleLabel] = await Promise.all([
     prisma.attendance.findMany({ where: { employeeId: id, clockIn: { gte: monthStart } }, select: { clockIn: true, clockOut: true, totalHours: true } }),
     prisma.attendance.findMany({ where: { employeeId: id }, orderBy: { clockIn: "desc" }, take: 7 }),
     canPayroll
@@ -117,6 +117,7 @@ export default async function EmployeeProfilePage({ params }: { params: Promise<
     canAccounts && emp.userId
       ? prisma.session.findMany({ where: { userId: emp.userId }, orderBy: { createdAt: "desc" }, take: 5 })
       : Promise.resolve([]),
+    getRoleLabels(),
   ]);
 
   const att = attendanceSummary(attendance, schedule);
@@ -285,6 +286,7 @@ export default async function EmployeeProfilePage({ params }: { params: Promise<
             canManage={canAccounts}
             isSelf={isSelf}
             freeUsers={freeUsers}
+            roleLabels={roleLabel}
             account={
               emp.user
                 ? {

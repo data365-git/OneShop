@@ -9,7 +9,7 @@ import MoneyInput from "@/components/money-input";
 import { useDialog } from "@/components/use-dialog";
 import { Overlay } from "@/components/finance/modals";
 import { Field, inputClass, postJson } from "@/components/finance/ui";
-import { roleLabel } from "@/lib/labels";
+import { roleLabel as codeRoleLabel } from "@/lib/labels";
 import type { WorkDay } from "@/lib/staff-core";
 import { ResetPasswordButton, TempPasswordModal } from "./temp-password";
 import WorkScheduleField from "./work-schedule-field";
@@ -274,6 +274,7 @@ export function AccountPanel({
   canManage,
   isSelf,
   freeUsers,
+  roleLabels: roleLabel = codeRoleLabel,
 }: {
   employeeId: string;
   employeeName: string;
@@ -281,6 +282,7 @@ export function AccountPanel({
   canManage: boolean;
   isSelf: boolean;
   freeUsers: { id: string; username: string; name: string }[];
+  roleLabels?: Record<Role, string>;
 }) {
   const router = useRouter();
   const { confirm, alert, Dialog } = useDialog();

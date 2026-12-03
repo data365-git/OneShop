@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { roleLabel } from "@/lib/labels";
 import type { Role } from "@prisma/client";
 import { Plus, Pencil, Trash2, X, ShieldCheck } from "lucide-react";
 import { useDialog } from "@/components/use-dialog";
@@ -47,7 +46,7 @@ const EMPTY: Draft = {
   isActive: true,
 };
 
-export default function UsersManager({ users, meId }: { users: UserRow[]; meId: string }) {
+export default function UsersManager({ users, meId, roleLabel }: { users: UserRow[]; meId: string; roleLabel: Record<Role, string> }) {
   const router = useRouter();
   const [created, setCreated] = useState<{ name: string; username: string; password: string } | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);

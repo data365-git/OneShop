@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Bell, KeyRound } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
-import { roleLabel } from "@/lib/labels";
+import { getRoleLabels } from "@/lib/permissions";
 import ThemeToggle from "@/components/theme-toggle";
 
 export const dynamic = "force-dynamic";
@@ -64,7 +64,7 @@ export default async function Topbar() {
           <span className="block text-[11px] text-ink-soft">{greeting()},</span>
           <span className="block text-[13px] font-semibold text-ink max-w-[160px] truncate">
             {session.name}
-            <span className="font-normal text-ink-soft"> · {roleLabel[session.role]}</span>
+            <span className="font-normal text-ink-soft"> · {(await getRoleLabels())[session.role]}</span>
           </span>
         </span>
       </div>
