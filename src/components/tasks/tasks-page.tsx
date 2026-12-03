@@ -13,6 +13,7 @@ import TaskForm, { statusesForDept, type TaskPreset } from "./task-form";
 import TaskSheet from "./task-sheet";
 import { BoardView, CalendarView, ListView } from "./task-views";
 import { DEFAULT_CARD_FIELDS, Pill, useLocalPref, type CardFields, type TaskStatusView, type TaskView } from "./task-ui";
+import { NativeSelect } from "@/components/select";
 
 type View = "list" | "board" | "calendar";
 
@@ -255,7 +256,7 @@ export default function TasksPage({
         <Pill active={overdue} danger onClick={() => setOverdue(!overdue)}>
           <AlertTriangle size={13} /> Muddati o&apos;tgan
         </Pill>
-        <select value={assignee} onChange={(e) => setAssignee(e.target.value)} className={cn(inputClass, "!w-auto")} aria-label="Mas'ul">
+        <NativeSelect value={assignee} onChange={(e) => setAssignee(e.target.value)} className={cn(inputClass, "!w-auto")} aria-label="Mas'ul">
           <option value="">Barcha mas&apos;ullar</option>
           <option value="none">Mas&apos;ulsiz</option>
           {data.people.map((p) => (
@@ -263,7 +264,7 @@ export default function TasksPage({
               {p.name}
             </option>
           ))}
-        </select>
+        </NativeSelect>
         {view === "board" && (
           <div className="flex items-center gap-2 ml-auto">
             <CardFieldsMenu value={fields} onChange={setFields} />

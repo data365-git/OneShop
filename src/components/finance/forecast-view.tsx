@@ -20,6 +20,7 @@ import type { BudgetView, ForecastData, PlannedView } from "@/lib/budget";
 import type { FinanceCategoryOption } from "@/lib/finance-options";
 import { Overlay } from "./modals";
 import { Field, inputClass, postJson } from "./ui";
+import { NativeSelect } from "@/components/select";
 
 const STATUS_LABEL = { DRAFT: "qoralama", APPROVED: "tasdiqlangan", ARCHIVED: "arxiv" } as const;
 const PLANNED_STATUS = {
@@ -102,14 +103,14 @@ export default function ForecastView({
       {/* Filtr paneli */}
       <div className="panel p-3 mb-4 flex flex-wrap items-end gap-3">
         <Field label="Yil">
-          <select value={data.year} onChange={(e) => go({ year: e.target.value, budget: null })} className={inputClass}>
+          <NativeSelect value={data.year} onChange={(e) => go({ year: e.target.value, budget: null })} className={inputClass}>
             {[data.year - 1, data.year, data.year + 1].map((y) => (
               <option key={y}>{y}</option>
             ))}
-          </select>
+          </NativeSelect>
         </Field>
         <Field label="Byudjet versiyasi">
-          <select
+          <NativeSelect
             value={data.budget?.id ?? ""}
             onChange={(e) => go({ budget: e.target.value || null })}
             className={cn(inputClass, "min-w-[200px]")}
@@ -121,34 +122,34 @@ export default function ForecastView({
                 v{b.version} · {b.name} ({STATUS_LABEL[b.status]})
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </Field>
         <Field label="Valyuta">
-          <select value={cur} onChange={(e) => go({ currency: e.target.value })} className={inputClass}>
+          <NativeSelect value={cur} onChange={(e) => go({ currency: e.target.value })} className={inputClass}>
             {["UZS", "USD"].map((c) => (
               <option key={c}>{c}</option>
             ))}
-          </select>
+          </NativeSelect>
         </Field>
         <Field label="Oydan">
-          <select value={from} onChange={(e) => setFrom(e.target.value)} className={inputClass}>
+          <NativeSelect value={from} onChange={(e) => setFrom(e.target.value)} className={inputClass}>
             <option value="">Boshidan</option>
             {data.months.map((m) => (
               <option key={m} value={m}>
                 {monthLabel(m)}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </Field>
         <Field label="Oygacha">
-          <select value={to} onChange={(e) => setTo(e.target.value)} className={inputClass}>
+          <NativeSelect value={to} onChange={(e) => setTo(e.target.value)} className={inputClass}>
             <option value="">Oxirigacha</option>
             {data.months.map((m) => (
               <option key={m} value={m}>
                 {monthLabel(m)}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </Field>
         <div className="flex-1" />
         {warnings.length > 0 && (
@@ -399,13 +400,13 @@ function WhatIfPanel({
             <MoneyInput value={w.extraIncome ? String(w.extraIncome) : ""} onChange={(v) => setW({ ...w, extraIncome: Number(v) || 0 })} className={inputClass} ariaLabel="Qo'shimcha oylik tushum" placeholder={cur} />
           </Field>
           <Field label="Qaysi oydan">
-            <select value={w.fromMonth} onChange={(e) => setW({ ...w, fromMonth: e.target.value })} className={inputClass}>
+            <NativeSelect value={w.fromMonth} onChange={(e) => setW({ ...w, fromMonth: e.target.value })} className={inputClass}>
               {months.map((m) => (
                 <option key={m} value={m}>
                   {monthLabel(m)}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </Field>
         </div>
         {pct("Sotuv rejasi", "salesPct")}
@@ -593,13 +594,13 @@ function CompareVersions({ data }: { data: ForecastData }) {
         <h3 className="font-bold">Versiyalarni solishtirish</h3>
         <div className="flex items-center gap-2 text-sm">
           <span className="text-ink-soft">v{data.budget!.version} bilan</span>
-          <select value={otherId} onChange={(e) => setOtherId(e.target.value)} className={cn(inputClass, "w-auto")} aria-label="Solishtiriladigan versiya">
+          <NativeSelect value={otherId} onChange={(e) => setOtherId(e.target.value)} className={cn(inputClass, "w-auto")} aria-label="Solishtiriladigan versiya">
             {others.map((b) => (
               <option key={b.id} value={b.id}>
                 v{b.version} · {b.name}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </div>
       </div>
       {err && <p className="p-4 text-sm text-danger">{err}</p>}
@@ -722,12 +723,12 @@ function PlannedManager({ data, categories, canWrite }: { data: ForecastData; ca
           <p className="text-xs text-ink-soft">Kelajakdagi aniq bir martalik kirim yoki chiqim - prognozda o&apos;z oyida hisoblanadi</p>
         </div>
         <div className="flex items-center gap-2">
-          <select value={status} onChange={(e) => setStatus(e.target.value as typeof status)} className={cn(inputClass, "w-auto")} aria-label="Holat">
+          <NativeSelect value={status} onChange={(e) => setStatus(e.target.value as typeof status)} className={cn(inputClass, "w-auto")} aria-label="Holat">
             <option value="PLANNED">Rejada</option>
             <option value="PAID">To&apos;langan</option>
             <option value="CANCELLED">Bekor qilingan</option>
             <option value="all">Hammasi</option>
-          </select>
+          </NativeSelect>
           {canWrite && (
             <button
               onClick={() => {
@@ -848,10 +849,10 @@ function PlannedManager({ data, categories, canWrite }: { data: ForecastData; ca
         >
           <div className="grid sm:grid-cols-2 gap-3">
             <Field label="Turi">
-              <select value={draft.type} onChange={(e) => setDraft({ ...draft, type: e.target.value as "income" | "expense", categoryId: "" })} className={inputClass}>
+              <NativeSelect value={draft.type} onChange={(e) => setDraft({ ...draft, type: e.target.value as "income" | "expense", categoryId: "" })} className={inputClass}>
                 <option value="expense">Chiqim</option>
                 <option value="income">Kirim</option>
-              </select>
+              </NativeSelect>
             </Field>
             <Field label="Sana">
               <input type="date" value={draft.dueDate} onChange={(e) => setDraft({ ...draft, dueDate: e.target.value })} className={inputClass} />
@@ -865,15 +866,15 @@ function PlannedManager({ data, categories, canWrite }: { data: ForecastData; ca
               <MoneyInput value={draft.amount} onChange={(v) => setDraft({ ...draft, amount: v })} className={inputClass} ariaLabel="Summa" decimals={draft.currency !== "UZS"} />
             </Field>
             <Field label="Valyuta">
-              <select value={draft.currency} onChange={(e) => setDraft({ ...draft, currency: e.target.value })} className={inputClass}>
+              <NativeSelect value={draft.currency} onChange={(e) => setDraft({ ...draft, currency: e.target.value })} className={inputClass}>
                 {["UZS", "USD", "EUR", "RUB"].map((c) => (
                   <option key={c}>{c}</option>
                 ))}
-              </select>
+              </NativeSelect>
             </Field>
             <div className="sm:col-span-2">
               <Field label="Kategoriya">
-                <select value={draft.categoryId} onChange={(e) => setDraft({ ...draft, categoryId: e.target.value })} className={inputClass}>
+                <NativeSelect value={draft.categoryId} onChange={(e) => setDraft({ ...draft, categoryId: e.target.value })} className={inputClass}>
                   <option value="">Tanlanmagan</option>
                   {categories
                     .filter((c) => c.type === draft.type && (!c.archived || c.id === draft.categoryId) && !c.isSystem)
@@ -882,7 +883,7 @@ function PlannedManager({ data, categories, canWrite }: { data: ForecastData; ca
                         {c.name}
                       </option>
                     ))}
-                </select>
+                </NativeSelect>
               </Field>
             </div>
             <div className="sm:col-span-2">

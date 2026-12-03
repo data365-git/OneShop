@@ -13,6 +13,7 @@ import { roleLabel as codeRoleLabel } from "@/lib/labels";
 import type { WorkDay } from "@/lib/staff-core";
 import { ResetPasswordButton, TempPasswordModal } from "./temp-password";
 import WorkScheduleField from "./work-schedule-field";
+import { NativeSelect } from "@/components/select";
 
 export interface EmployeeView {
   id: string;
@@ -192,20 +193,20 @@ function EditEmployeeModal({ employee, onClose }: { employee: EmployeeView; onCl
           <Field label="Oylik">
             <div className="flex gap-2">
               <MoneyInput value={String(v.baseSalary)} onChange={(x) => set("baseSalary", Number(x) || 0)} className={inputClass} />
-              <select value={v.salaryCurrency} onChange={(e) => set("salaryCurrency", e.target.value)} className={`${inputClass} !w-24`}>
+              <NativeSelect value={v.salaryCurrency} onChange={(e) => set("salaryCurrency", e.target.value)} className={`${inputClass} !w-24`}>
                 {["UZS", "USD", "EUR", "RUB"].map((c) => (
                   <option key={c}>{c}</option>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
           </Field>
           <Field label="Oylik turi">
             <div className="flex gap-2">
-              <select value={v.salaryType} onChange={(e) => set("salaryType", e.target.value as EmployeeView["salaryType"])} className={inputClass}>
+              <NativeSelect value={v.salaryType} onChange={(e) => set("salaryType", e.target.value as EmployeeView["salaryType"])} className={inputClass}>
                 <option value="FIXED">Belgilangan</option>
                 <option value="KPI">KPI</option>
                 <option value="MIXED">Aralash</option>
-              </select>
+              </NativeSelect>
               {v.salaryType !== "FIXED" && (
                 <input
                   type="number"
@@ -362,7 +363,7 @@ export function AccountPanel({
           {canManage ? (
             <label className="flex items-center gap-2 text-sm">
               <ShieldCheck size={15} className="text-ink-soft" />
-              <select
+              <NativeSelect
                 value={account.role}
                 disabled={isSelf}
                 onChange={(e) => changeRole(e.target.value as Role)}
@@ -374,7 +375,7 @@ export function AccountPanel({
                     {roleLabel[r]}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </label>
           ) : (
             <p className="text-sm">
@@ -416,13 +417,13 @@ export function AccountPanel({
           {creating && (
             <div className="space-y-2 rounded-xl border border-border p-3">
               <input value={username} onChange={(e) => setUsername(e.target.value)} placeholder="Login (masalan: sanjar)" className={inputClass} autoFocus />
-              <select value={role} onChange={(e) => setRole(e.target.value as Role)} className={inputClass} aria-label="Rol">
+              <NativeSelect value={role} onChange={(e) => setRole(e.target.value as Role)} className={inputClass} aria-label="Rol">
                 {ASSIGNABLE.map((r) => (
                   <option key={r} value={r}>
                     {roleLabel[r]}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
               <p className="text-[11px] text-ink-soft">Parolni tizim yaratadi va bir marta ko&apos;rsatadi.</p>
               {error && <p className="text-sm text-danger">{error}</p>}
               <div className="flex gap-2">
@@ -437,14 +438,14 @@ export function AccountPanel({
           )}
           {linking && (
             <div className="space-y-2 rounded-xl border border-border p-3">
-              <select value={linkId} onChange={(e) => setLinkId(e.target.value)} className={inputClass} aria-label="Akkaunt">
+              <NativeSelect value={linkId} onChange={(e) => setLinkId(e.target.value)} className={inputClass} aria-label="Akkaunt">
                 <option value="">Akkauntni tanlang</option>
                 {freeUsers.map((u) => (
                   <option key={u.id} value={u.id}>
                     {u.name} ({u.username})
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
               <div className="flex gap-2">
                 <button onClick={() => setLinking(false)} className="btn-soft text-sm flex-1">
                   Bekor

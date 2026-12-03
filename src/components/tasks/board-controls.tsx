@@ -7,6 +7,7 @@ import { COLOR_NAMES } from "@/components/finance/colors";
 import { inputClass } from "@/components/finance/ui";
 import { DEPARTMENT_LABEL, type TaskDepartment } from "@/lib/tasks-core";
 import { CARD_FIELD_LABEL, COLOR_LABEL, StatusDot, type CardFields, type TaskStatusView } from "./task-ui";
+import { NativeSelect } from "@/components/select";
 
 export interface StatusActions {
   update: (id: string, body: { name?: string; color?: string; isDone?: boolean; move?: "left" | "right" }) => void;
@@ -164,13 +165,13 @@ export function AddStatusButton({
             className={inputClass}
           />
           <ColorPicker value={color} onChange={setColor} />
-          <select value={scope} onChange={(e) => setScope(e.target.value)} className={inputClass} aria-label="Qayerda">
+          <NativeSelect value={scope} onChange={(e) => setScope(e.target.value)} className={inputClass} aria-label="Qayerda">
             {scopes.map((s) => (
               <option key={s ?? ""} value={s ?? ""}>
                 {s ? `Faqat ${DEPARTMENT_LABEL[s]}` : "Umumiy (hamma bo'lim)"}
               </option>
             ))}
-          </select>
+          </NativeSelect>
           <label className="flex items-center gap-2 text-sm cursor-pointer">
             <input type="checkbox" checked={isDone} onChange={(e) => setIsDone(e.target.checked)} /> Bajarilgan holat
           </label>

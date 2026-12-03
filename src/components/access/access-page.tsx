@@ -10,6 +10,7 @@ import { Overlay } from "@/components/finance/modals";
 import { Field, inputClass, postJson } from "@/components/finance/ui";
 import { ACCESS_ACTIONS, ACCESS_ACTION_LABELS, ACCESS_GROUPS, ALL_PERMISSIONS as CATALOG, permissionLabel } from "@/lib/permissions-core";
 import type { AccessPageData } from "@/lib/permissions";
+import { NativeSelect } from "@/components/select";
 
 type Mark = "added" | "removed";
 
@@ -360,7 +361,7 @@ function CreateRoleModal({ data, onClose, onCreated }: { data: AccessPageData; o
           <input value={label} onChange={(e) => setLabel(e.target.value)} className={inputClass} maxLength={40} autoFocus placeholder="Masalan: Katta sotuvchi" />
         </Field>
         <Field label="Ruxsatlar" hint="Keyin matritsada o'zgartirish mumkin">
-          <select value={copy} onChange={(e) => setCopy(e.target.value)} className={inputClass}>
+          <NativeSelect value={copy} onChange={(e) => setCopy(e.target.value)} className={inputClass}>
             <option value="">Minimal (bosh sahifa va vazifalar)</option>
             {data.roles.map((r) => (
               <option key={r.role} value={`role:${r.role}`}>
@@ -372,7 +373,7 @@ function CreateRoleModal({ data, onClose, onCreated }: { data: AccessPageData; o
                 {c.label} ruxsatlaridan nusxa
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </Field>
         {error && <p className="text-sm text-danger">{error}</p>}
       </div>
@@ -494,7 +495,7 @@ function UsersTab({ data, canEdit, meId }: { data: AccessPageData; canEdit: bool
             {canEdit && !isSelf && (
               <label className="ml-auto flex items-center gap-2 text-sm">
                 <UserCog size={15} className="text-ink-soft" />
-                <select
+                <NativeSelect
                   value={user.customRoleId ?? ""}
                   disabled={busy}
                   onChange={(e) => run(() => postJson(`${base}/rol`, { customRoleId: e.target.value || null }, "PUT"))}
@@ -507,7 +508,7 @@ function UsersTab({ data, canEdit, meId }: { data: AccessPageData; canEdit: bool
                       {c.label}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
             )}
           </div>

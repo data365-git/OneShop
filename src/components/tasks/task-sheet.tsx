@@ -12,6 +12,7 @@ import type { PersonRef, TaskEventView } from "@/lib/tasks";
 import LinkPicker from "./link-picker";
 import { statusesForDept } from "./task-form";
 import { Avatar, Pill, StatusChip, fmtDate, fmtDateTime, type TaskStatusView, type TaskView } from "./task-ui";
+import { NativeSelect } from "@/components/select";
 
 interface Detail {
   task: TaskView;
@@ -232,16 +233,16 @@ export default function TaskSheet({
 
               <div className="grid grid-cols-2 gap-3">
                 <Field label="Holat">
-                  <select value={task.statusId} disabled={ro} onChange={(e) => patch({ statusId: e.target.value })} className={inputClass}>
+                  <NativeSelect value={task.statusId} disabled={ro} onChange={(e) => patch({ statusId: e.target.value })} className={inputClass}>
                     {deptStatuses.map((s) => (
                       <option key={s.id} value={s.id}>
                         {s.name}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </Field>
                 <Field label="Bo'lim">
-                  <select
+                  <NativeSelect
                     value={task.department}
                     disabled={ro || !!task.parentId}
                     onChange={(e) => patch({ department: e.target.value })}
@@ -252,10 +253,10 @@ export default function TaskSheet({
                         {DEPARTMENT_LABEL[d]}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </Field>
                 <Field label="Mas'ul">
-                  <select value={task.assignee?.id ?? ""} disabled={ro} onChange={(e) => patch({ assigneeId: e.target.value || null })} className={inputClass}>
+                  <NativeSelect value={task.assignee?.id ?? ""} disabled={ro} onChange={(e) => patch({ assigneeId: e.target.value || null })} className={inputClass}>
                     <option value="">Belgilanmagan</option>
                     {people.map((p) => (
                       <option key={p.id} value={p.id}>
@@ -263,7 +264,7 @@ export default function TaskSheet({
                         {p.id === me ? " (men)" : ""}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </Field>
                 <Field label="Muddat">
                   <DatePicker value={task.dueDate ?? ""} disabled={ro} onChange={(v) => patch({ dueDate: v || null })} placeholder="Muddatsiz" />
@@ -330,7 +331,7 @@ export default function TaskSheet({
               {!task.parentId && (
                 <Field label="Bog'liq vazifa">
                   <div className="flex items-center gap-2">
-                    <select
+                    <NativeSelect
                       value={task.related?.id ?? ""}
                       disabled={ro}
                       onChange={(e) => patch({ relatedTaskId: e.target.value || null })}
@@ -347,7 +348,7 @@ export default function TaskSheet({
                           #{t.number} {t.title}
                         </option>
                       ))}
-                    </select>
+                    </NativeSelect>
                     {task.related && (
                       <button onClick={() => onOpen(task.related!.id)} title="Ochish" className="p-2 rounded-lg text-primary hover:bg-primary/10 shrink-0">
                         <Link2 size={16} />

@@ -9,6 +9,7 @@ import { DEPARTMENT_LABEL, PRIORITY_LABEL, TASK_PRIORITIES, type TaskDepartment,
 import type { PersonRef } from "@/lib/tasks";
 import LinkPicker, { type TaskLinks } from "./link-picker";
 import { Pill, type TaskStatusView, type TaskView } from "./task-ui";
+import { NativeSelect } from "@/components/select";
 
 export interface TaskPreset {
   department?: TaskDepartment;
@@ -109,26 +110,26 @@ export default function TaskForm({
           <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={3} className={inputClass} placeholder="Batafsil (ixtiyoriy)" />
         </Field>
         <Field label="Bo'lim">
-          <select value={department} onChange={(e) => setDepartment(e.target.value as TaskDepartment)} className={inputClass}>
+          <NativeSelect value={department} onChange={(e) => setDepartment(e.target.value as TaskDepartment)} className={inputClass}>
             {departments.map((d) => (
               <option key={d} value={d}>
                 {DEPARTMENT_LABEL[d]}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </Field>
         <Field label="Holat">
-          <select value={validStatus} onChange={(e) => setStatusId(e.target.value)} className={inputClass}>
+          <NativeSelect value={validStatus} onChange={(e) => setStatusId(e.target.value)} className={inputClass}>
             <option value="">Birinchi holat</option>
             {deptStatuses.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </Field>
         <Field label="Mas'ul">
-          <select value={assigneeId} onChange={(e) => setAssigneeId(e.target.value)} className={inputClass}>
+          <NativeSelect value={assigneeId} onChange={(e) => setAssigneeId(e.target.value)} className={inputClass}>
             <option value="">Belgilanmagan</option>
             {people.map((p) => (
               <option key={p.id} value={p.id}>
@@ -136,7 +137,7 @@ export default function TaskForm({
                 {p.id === me ? " (men)" : ""}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </Field>
         <Field label="Muddat">
           <DatePicker value={dueDate} onChange={setDueDate} placeholder="Muddatsiz" />

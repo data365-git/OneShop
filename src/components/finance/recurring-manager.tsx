@@ -11,6 +11,7 @@ import type { FinanceOptions } from "@/lib/finance-options";
 import { Overlay } from "./modals";
 import PaymentModal, { type PaymentPreset } from "./payment-modal";
 import { Field, inputClass, postJson, categoryOptions } from "./ui";
+import { NativeSelect } from "@/components/select";
 
 export interface ManagedRecurring {
   id: string;
@@ -298,7 +299,7 @@ export default function RecurringManager({
               <MoneyInput value={draft.amount} onChange={(v) => setDraft({ ...draft, amount: v })} className={inputClass} ariaLabel="Summa" />
             </Field>
             <Field label="Valyuta">
-              <select
+              <NativeSelect
                 value={draft.currency}
                 onChange={(e) => setDraft({ ...draft, currency: e.target.value, accountId: "" })}
                 className={inputClass}
@@ -306,42 +307,42 @@ export default function RecurringManager({
                 {CURRENCIES.map((c) => (
                   <option key={c}>{c}</option>
                 ))}
-              </select>
+              </NativeSelect>
             </Field>
             <Field label="Davriylik">
-              <select value={draft.interval} onChange={(e) => setDraft({ ...draft, interval: e.target.value as RecurrenceInterval })} className={inputClass}>
+              <NativeSelect value={draft.interval} onChange={(e) => setDraft({ ...draft, interval: e.target.value as RecurrenceInterval })} className={inputClass}>
                 {RECURRENCE_INTERVALS.map((r) => (
                   <option key={r} value={r}>
                     {recurrenceLabel[r]}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </Field>
             <Field label="Keyingi to'lov sanasi">
               <input type="date" value={draft.nextDueOn} onChange={(e) => setDraft({ ...draft, nextDueOn: e.target.value })} className={inputClass} />
             </Field>
             <Field label="Hisob">
-              <select value={draft.accountId} onChange={(e) => setDraft({ ...draft, accountId: e.target.value })} className={inputClass}>
+              <NativeSelect value={draft.accountId} onChange={(e) => setDraft({ ...draft, accountId: e.target.value })} className={inputClass}>
                 <option value="">Tanlanmagan</option>
                 {accountsForDraft.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.name}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </Field>
             <Field label="Kategoriya">
-              <select value={draft.categoryId} onChange={(e) => setDraft({ ...draft, categoryId: e.target.value })} className={inputClass}>
+              <NativeSelect value={draft.categoryId} onChange={(e) => setDraft({ ...draft, categoryId: e.target.value })} className={inputClass}>
                 <option value="">Tanlanmagan</option>
                 {categoryOptions(options.categories, "expense", { keepId: draft.categoryId }).map((o) => (
                   <option key={o.value} value={o.value}>
                     {o.label}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </Field>
             <Field label="Bo'lim">
-              <select value={draft.department} onChange={(e) => setDraft({ ...draft, department: e.target.value })} className={inputClass}>
+              <NativeSelect value={draft.department} onChange={(e) => setDraft({ ...draft, department: e.target.value })} className={inputClass}>
                 <option value="">Tanlanmagan</option>
                 {options.departments
                   .filter((d) => d.isActive || d.name === draft.department)
@@ -350,7 +351,7 @@ export default function RecurringManager({
                       {d.name}
                     </option>
                   ))}
-              </select>
+              </NativeSelect>
             </Field>
             <Field label="Kimga">
               <input value={draft.counterpartyName} onChange={(e) => setDraft({ ...draft, counterpartyName: e.target.value })} className={inputClass} />

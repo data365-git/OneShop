@@ -11,6 +11,7 @@ import { monthLabel, progressPct, type LineSource, type LineType } from "@/lib/f
 import type { BudgetSummary, BudgetView } from "@/lib/budget";
 import type { FinanceCategoryOption } from "@/lib/finance-options";
 import { Field, inputClass, postJson } from "./ui";
+import { NativeSelect } from "@/components/select";
 
 const STATUS: Record<BudgetSummary["status"], { label: string; cls: string }> = {
   DRAFT: { label: "Qoralama", cls: "bg-amber-100 text-amber-700" },
@@ -172,7 +173,7 @@ export default function BudgetEditor({
           ))}
         </div>
         {budgets.length > 0 && (
-          <select
+          <NativeSelect
             aria-label="Byudjet versiyasi"
             value={budget?.id ?? ""}
             onChange={(e) => router.push(`/moliya/byudjet?year=${year}&id=${e.target.value}`)}
@@ -183,7 +184,7 @@ export default function BudgetEditor({
                 v{b.version} · {b.name} ({STATUS[b.status].label})
               </option>
             ))}
-          </select>
+          </NativeSelect>
         )}
         {budget && <span className={cn("chip text-xs font-semibold", STATUS[budget.status].cls)}>{STATUS[budget.status].label}</span>}
         <div className="flex-1" />
@@ -286,38 +287,38 @@ export default function BudgetEditor({
           {/* Ko'rish filtri */}
           <div className="panel p-3 mb-4 flex flex-wrap items-end gap-3">
             <Field label="Moddalar">
-              <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value as typeof typeFilter)} className={inputClass}>
+              <NativeSelect value={typeFilter} onChange={(e) => setTypeFilter(e.target.value as typeof typeFilter)} className={inputClass}>
                 <option value="all">Hammasi</option>
                 <option value="income">Kirim</option>
                 <option value="expense">Chiqim</option>
-              </select>
+              </NativeSelect>
             </Field>
             <Field label="Bajarilishi">
-              <select value={stateFilter} onChange={(e) => setStateFilter(e.target.value as typeof stateFilter)} className={inputClass}>
+              <NativeSelect value={stateFilter} onChange={(e) => setStateFilter(e.target.value as typeof stateFilter)} className={inputClass}>
                 <option value="all">Hammasi</option>
                 <option value="over">Rejadan chetga chiqqan</option>
                 <option value="under">Reja doirasida</option>
-              </select>
+              </NativeSelect>
             </Field>
             <Field label="Oydan">
-              <select value={from} onChange={(e) => setFrom(e.target.value)} className={inputClass}>
+              <NativeSelect value={from} onChange={(e) => setFrom(e.target.value)} className={inputClass}>
                 <option value="">Boshidan</option>
                 {months.map((m) => (
                   <option key={m} value={m}>
                     {monthLabel(m)}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </Field>
             <Field label="Oygacha">
-              <select value={to} onChange={(e) => setTo(e.target.value)} className={inputClass}>
+              <NativeSelect value={to} onChange={(e) => setTo(e.target.value)} className={inputClass}>
                 <option value="">Oxirigacha</option>
                 {months.map((m) => (
                   <option key={m} value={m}>
                     {monthLabel(m)}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </Field>
             {(typeFilter !== "all" || stateFilter !== "all" || from || to) && (
               <button
@@ -565,11 +566,11 @@ function LineEditor({
           <input value={draft.note} onChange={(e) => setDraft({ ...draft, note: e.target.value })} className={inputClass} />
         </Field>
         <Field label="Valyuta">
-          <select value={draft.currency} onChange={(e) => setDraft({ ...draft, currency: e.target.value })} className={inputClass}>
+          <NativeSelect value={draft.currency} onChange={(e) => setDraft({ ...draft, currency: e.target.value })} className={inputClass}>
             {["UZS", "USD", "EUR", "RUB"].map((c) => (
               <option key={c}>{c}</option>
             ))}
-          </select>
+          </NativeSelect>
         </Field>
       </div>
 
@@ -578,20 +579,20 @@ function LineEditor({
           <div key={l.key} className="panel p-3">
             <div className="grid gap-2 lg:grid-cols-[110px_minmax(0,1.4fr)_170px_150px_auto] items-end">
               <Field label="Turi">
-                <select
+                <NativeSelect
                   value={l.type}
                   onChange={(e) => setLine(l.key, { type: e.target.value as LineType, source: "MANUAL", categoryIds: [] })}
                   className={inputClass}
                 >
                   <option value="expense">Chiqim</option>
                   <option value="income">Kirim</option>
-                </select>
+                </NativeSelect>
               </Field>
               <Field label="Nomi">
                 <input value={l.name} onChange={(e) => setLine(l.key, { name: e.target.value })} className={inputClass} />
               </Field>
               <Field label="Manba">
-                <select
+                <NativeSelect
                   value={l.source}
                   disabled={l.type === "income"}
                   onChange={(e) => setLine(l.key, { source: e.target.value as LineSource })}
@@ -602,7 +603,7 @@ function LineEditor({
                       {SOURCE_LABEL[s]}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </Field>
               <Field label={l.source === "MANUAL" ? "Oylik summa" : "Taxminiy oylik"}>
                 <MoneyInput
@@ -670,7 +671,7 @@ function LineEditor({
                     </button>
                   </span>
                 ))}
-                <select
+                <NativeSelect
                   aria-label="Kategoriya qo'shish"
                   value=""
                   onChange={(e) => e.target.value && setLine(l.key, { categoryIds: [...l.categoryIds, e.target.value] })}
@@ -684,7 +685,7 @@ function LineEditor({
                         {c.name}
                       </option>
                     ))}
-                </select>
+                </NativeSelect>
               </div>
             )}
           </div>

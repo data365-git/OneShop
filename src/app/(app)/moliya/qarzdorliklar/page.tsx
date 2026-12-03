@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import AnimatedNumber from "@/components/animated-number";
 import PageHeader from "@/components/page-header";
-import SectionTabs from "@/components/section-tabs";
+import FinanceTabs from "@/components/finance/finance-tabs";
 import { formatMoney } from "@/lib/utils";
 import { ArrowDownLeft, ArrowUpRight } from "lucide-react";
 
@@ -28,12 +28,7 @@ export default async function DebtsPage() {
         subtitle="Kim qancha qarzdor, kimga qancha qarzimiz bor"
       />
 
-      <SectionTabs
-        tabs={[
-          { label: "Tranzaksiyalar", href: "/moliya/tranzaksiyalar" },
-          { label: "Qarzdorliklar", href: "/moliya/qarzdorliklar" },
-        ]}
-      />
+      <FinanceTabs />
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
         <div className="panel p-5" style={{ background: "color-mix(in srgb, var(--color-success) 8%, var(--color-panel))" }}>
