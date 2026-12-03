@@ -1,6 +1,7 @@
 import Link from "next/link";
 import AnimatedNumber from "@/components/animated-number";
 import { prisma } from "@/lib/prisma";
+import { EFFECTIVE_PAYMENT_WHERE } from "@/lib/finance-core";
 import PageHeader from "@/components/page-header";
 import { formatMoney } from "@/lib/utils";
 import { orderStatusLabel } from "@/lib/labels";
@@ -39,7 +40,7 @@ export default async function ReportsPage() {
     prisma.payment.aggregate({
       where: {
         type: { in: ["CASH_IN", "BANK_IN"] },
-        voidedAt: null,
+        ...EFFECTIVE_PAYMENT_WHERE,
         date: { gte: monthStart },
       },
       _sum: { amount: true },
@@ -47,7 +48,7 @@ export default async function ReportsPage() {
     prisma.payment.aggregate({
       where: {
         type: { in: ["CASH_OUT", "BANK_OUT"] },
-        voidedAt: null,
+        ...EFFECTIVE_PAYMENT_WHERE,
         date: { gte: monthStart },
       },
       _sum: { amount: true },

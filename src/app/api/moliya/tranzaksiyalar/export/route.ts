@@ -1,70 +1,78 @@
 import { prisma } from "@/lib/prisma";
 import { handleError, requireApiPermission } from "@/lib/api";
-import { paymentTxLabel, paymentSourceLabel } from "@/lib/labels";
-import type { PaymentTxType, Prisma } from "@prisma/client";
+import { paymentDirLabel, paymentMethodLabel, paymentSourceLabel, paymentStatusLabel } from "@/lib/labels";
+import { buildPaymentWhere, paymentInclude, toPaymentRow, type PaymentFilters } from "@/lib/finance";
 
-function csvCell(v: string | number): string {
-  return `"${String(v).replace(/"/g, '""')}"`;
+function csvCell(v: string | number | null | undefined): string {
+  return `"${String(v ?? "").replace(/"/g, '""')}"`;
 }
 
+// CSV eksport: sahifadagi filtrlar bilan bir xil ro'yxat (korzinadagilarsiz)
 export async function GET(req: Request) {
   try {
     await requireApiPermission("finance.read");
     const url = new URL(req.url);
-    const q = url.searchParams.get("q") ?? "";
-    const type = url.searchParams.get("type") ?? "";
-    const from = url.searchParams.get("from") ?? "";
-    const to = url.searchParams.get("to") ?? "";
-
-    const where: Prisma.PaymentWhereInput = {
-      ...(type ? { type: type as PaymentTxType } : {}),
-      ...(from || to
-        ? {
-            date: {
-              ...(from ? { gte: new Date(from) } : {}),
-              ...(to ? { lte: new Date(`${to}T23:59:59`) } : {}),
-            },
-          }
-        : {}),
-      ...(q
-        ? {
-            OR: [
-              { counterpartyNameSnapshot: { contains: q, mode: "insensitive" } },
-              { counterparty: { is: { name: { contains: q, mode: "insensitive" } } } },
-              { category: { is: { name: { contains: q, mode: "insensitive" } } } },
-              { description: { contains: q, mode: "insensitive" } },
-            ],
-          }
-        : {}),
-    };
+    const f: PaymentFilters = Object.fromEntries(url.searchParams.entries());
+    const trash = url.searchParams.get("trash") === "1";
 
     const payments = await prisma.payment.findMany({
-      where,
+      where: buildPaymentWhere(f, { trash }),
       orderBy: { date: "desc" },
-      take: 5000,
-      include: {
-        account: { select: { name: true } },
-        counterparty: { select: { name: true } },
-      },
+      take: 10000,
+      include: paymentInclude,
     });
 
-    const header = ["Sana", "Tur", "Kategoriya", "Kontragent", "Manba", "Hisob", "Summa", "Valyuta", "Izoh"];
-    const isIn = (t: string) => t === "CASH_IN" || t === "BANK_IN";
-    const rows = payments.map((p) => [
-      p.date.toISOString().slice(0, 10),
-      isIn(p.type) ? "Kirim" : "Chiqim",
-      paymentTxLabel[p.type],
-      p.counterparty?.name ?? p.counterpartyNameSnapshot ?? "—",
-      paymentSourceLabel[p.sourceType],
-      p.account?.name ?? "—",
-      String(p.amount),
+    const header = [
+      "Raqam",
+      "Chek",
+      "Sana",
+      "Vaqt",
+      "Tur",
+      "Holat",
+      "Kategoriya",
+      "Subkategoriya",
+      "Kontragent",
+      "Hisob",
+      "Qabul qiluvchi hisob",
+      "Summa",
+      "Valyuta",
+      "Kurs (1 USD)",
+      "Dollar ekvivalenti",
+      "To'lov usuli",
+      "Bo'lim",
+      "Loyiha",
+      "Mas'ul",
+      "Kiritgan",
+      "Manba",
+      "Izoh",
+    ];
+    const rows = payments.map(toPaymentRow).map((p) => [
+      p.number,
+      p.receipt,
+      p.dateOnly,
+      p.time,
+      paymentDirLabel[p.dir],
+      paymentStatusLabel[p.status],
+      p.categoryName,
+      p.subcategoryName,
+      p.counterpartyName,
+      p.accountName,
+      p.targetAccountName,
+      String(p.dir === "OUT" ? -p.amount : p.amount),
       p.currency,
-      p.description ?? "",
+      p.exchangeRate,
+      p.usdAmount,
+      paymentMethodLabel[p.paymentMethod],
+      p.department,
+      p.project,
+      p.responsibleName,
+      p.createdByName,
+      paymentSourceLabel[p.sourceType as keyof typeof paymentSourceLabel] ?? p.sourceType,
+      p.description,
     ]);
 
-    const csv =
-      "﻿" +
-      [header, ...rows].map((r) => r.map(csvCell).join(",")).join("\n");
+    // BOM - Excel UTF-8 ni o'zi tanisin (o'zbekcha harflar buzilmasin)
+    const csv = "﻿" + [header, ...rows].map((r) => r.map(csvCell).join(",")).join("\n");
 
     return new Response(csv, {
       headers: {

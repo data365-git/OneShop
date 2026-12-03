@@ -161,7 +161,7 @@ export default async function DashboardPage() {
              COALESCE(SUM(CASE WHEN type IN ('CASH_IN', 'BANK_IN') THEN amount END), 0)::float AS income,
              COALESCE(SUM(CASE WHEN type IN ('CASH_OUT', 'BANK_OUT') THEN amount END), 0)::float AS expense
       FROM "Payment"
-      WHERE "voidedAt" IS NULL AND currency = 'UZS'
+      WHERE "voidedAt" IS NULL AND "deletedAt" IS NULL AND status = 'CONFIRMED' AND currency = 'UZS'
         AND NOT ("sourceType" = 'MANUAL' AND "counterpartyId" IS NULL
                  AND ("description" LIKE 'Ko''chirish → %' OR "description" LIKE 'Ko''chirish ← %'))
         AND "date" >= (date_trunc('month', now() AT TIME ZONE 'Asia/Tashkent') - interval '11 months') AT TIME ZONE 'Asia/Tashkent' AT TIME ZONE 'UTC'

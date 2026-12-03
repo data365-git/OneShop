@@ -8,9 +8,11 @@
 // tushirish o'tkazib yuborilishi mumkin). Bizning holatimiz uchun — haftada
 // bir marta yuboriladigan eslatma — bu yetarli darajada ishonchli.
 import { runDebtReminderJob } from "./debt-reminder";
+import { runRecurringReminderJob } from "./recurring-reminder";
 
 const CHECK_INTERVAL_MS = 5 * 60 * 1000; // har 5 daqiqada tekshiradi
 let lastRunDateKey: string | null = null;
+let lastRecurringDateKey: string | null = null;
 let started = false;
 
 function tashkentNow() {
@@ -35,6 +37,16 @@ function tashkentNow() {
 
 async function tick() {
   const now = tashkentNow();
+  // Takroriy to'lovlar eslatmasi - har kuni 09:00 dan keyin bir marta
+  if (now.hour >= 9 && lastRecurringDateKey !== now.dateKey) {
+    lastRecurringDateKey = now.dateKey;
+    try {
+      const r = await runRecurringReminderJob();
+      if (r.reminded > 0) console.log("[scheduler] recurring-reminder:", r);
+    } catch (e) {
+      console.error("[scheduler] recurring-reminder xato:", e);
+    }
+  }
   const isFriday10AM = now.weekday === "Fri" && now.hour === 10;
   if (!isFriday10AM) return;
   if (lastRunDateKey === now.dateKey) return; // shu kuni allaqachon ishga tushgan

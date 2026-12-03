@@ -1,0 +1,71 @@
+// Hisob kartalari uchun: "bu oy" o'zgarishi va oxirgi harakat sanasi
+import { prisma } from "./prisma";
+import { EFFECTIVE_PAYMENT_WHERE, paymentEffects, tashkentDayStart, tashkentToday } from "./finance-core";
+
+/** Shuncha kun operatsiyasiz hisob - "harakatsiz" */
+export const IDLE_DAYS = 30;
+
+export async function accountActivity(): Promise<{
+  monthDelta: Map<string, number>;
+  lastActivity: Map<string, Date>;
+}> {
+  const monthStart = tashkentDayStart(`${tashkentToday().slice(0, 7)}-01`);
+  const [month, lastByAccount, lastByTarget] = await Promise.all([
+    prisma.payment.findMany({
+      where: { ...EFFECTIVE_PAYMENT_WHERE, date: { gte: monthStart } },
+      select: {
+        type: true,
+        amount: true,
+        status: true,
+        accountId: true,
+        targetAccountId: true,
+        targetAmount: true,
+        deletedAt: true,
+        voidedAt: true,
+      },
+    }),
+    prisma.payment.groupBy({ by: ["accountId"], where: { deletedAt: null }, _max: { date: true } }),
+    prisma.payment.groupBy({ by: ["targetAccountId"], where: { deletedAt: null }, _max: { date: true } }),
+  ]);
+  const monthDelta = new Map<string, number>();
+  for (const p of month) {
+    for (const [id, d] of Object.entries(paymentEffects(p).accounts)) {
+      monthDelta.set(id, (monthDelta.get(id) ?? 0) + d);
+    }
+  }
+  const lastActivity = new Map<string, Date>();
+  for (const g of [...lastByAccount.map((x) => [x.accountId, x._max.date] as const), ...lastByTarget.map((x) => [x.targetAccountId, x._max.date] as const)]) {
+    const [id, d] = g;
+    if (!id || !d) continue;
+    const cur = lastActivity.get(id);
+    if (!cur || cur < d) lastActivity.set(id, d);
+  }
+  return { monthDelta, lastActivity };
+}
+
+/** Hisoblar boshqaruvi uchun: har hisobdagi operatsiyalar soni bilan */
+export async function loadManagedAccounts() {
+  const [accounts, byAccount, byTarget] = await Promise.all([
+    prisma.account.findMany({ orderBy: [{ isActive: "desc" }, { sortOrder: "asc" }, { name: "asc" }] }),
+    prisma.payment.groupBy({ by: ["accountId"], _count: true }),
+    prisma.payment.groupBy({ by: ["targetAccountId"], _count: true }),
+  ]);
+  const usage = new Map<string, number>();
+  for (const g of byAccount) if (g.accountId) usage.set(g.accountId, (usage.get(g.accountId) ?? 0) + g._count);
+  for (const g of byTarget) if (g.targetAccountId) usage.set(g.targetAccountId, (usage.get(g.targetAccountId) ?? 0) + g._count);
+  return accounts.map((a) => ({
+    id: a.id,
+    name: a.name,
+    type: a.type,
+    currency: a.currency,
+    balanceCache: a.balanceCache,
+    openingBalance: a.openingBalance,
+    isActive: a.isActive,
+    accountNumber: a.accountNumber,
+    color: a.color,
+    groupName: a.groupName,
+    notes: a.notes,
+    sortOrder: a.sortOrder,
+    usage: usage.get(a.id) ?? 0,
+  }));
+}

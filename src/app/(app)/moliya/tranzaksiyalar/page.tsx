@@ -1,362 +1,240 @@
+import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import AnimatedNumber from "@/components/animated-number";
 import PageHeader from "@/components/page-header";
-import SectionTabs from "@/components/section-tabs";
 import EmptyState from "@/components/empty-state";
-import { formatMoney, formatDateTime, cn } from "@/lib/utils";
-import { paymentTxLabel, paymentSourceLabel, accountTypeLabel } from "@/lib/labels";
-import { CreditCard, Wallet, Landmark, ArrowUpRight, ArrowDownRight, Download } from "lucide-react";
-import ListToolbar from "@/components/list-toolbar";
 import Pagination from "@/components/pagination";
-import TransferButton from "../transfer-button";
-import NewTransactionButton from "./new-transaction-button";
-import Link from "next/link";
-import type { PaymentTxType, Prisma } from "@prisma/client";
+import { formatMoney } from "@/lib/utils";
+import { getSession, hasPermission } from "@/lib/auth";
+import { CreditCard, ArrowDownLeft, ArrowUpRight, Download, AlertTriangle, Clock, CircleAlert, Repeat } from "lucide-react";
+import { buildPaymentWhere, paymentInclude, toPaymentRow, type PaymentFilters } from "@/lib/finance";
+import { EFFECTIVE_PAYMENT_WHERE, IN_TYPES, OUT_TYPES, shiftDay, tashkentDayEnd, tashkentToday } from "@/lib/finance-core";
+import { loadFinanceOptions } from "@/lib/finance-options";
+import { accountActivity } from "@/lib/finance-stats";
+import FinanceTabs from "@/components/finance/finance-tabs";
+import FinanceFilters from "@/components/finance/filters";
+import NewPaymentButtons from "@/components/finance/new-payment-button";
+import TransactionsTable from "@/components/finance/transactions-table";
+import AccountCards, { totalsByCurrency } from "@/components/finance/account-cards";
+import type { Prisma } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
 
-const CARD_GRADIENTS = [
-  "from-blue-500 to-indigo-600",
-  "from-emerald-500 to-teal-600",
-  "from-violet-500 to-purple-600",
-  "from-amber-500 to-orange-600",
-  "from-rose-500 to-pink-600",
-  "from-cyan-500 to-sky-600",
-];
+const PAGE_SIZE = 50;
 
-const IN_TYPES: PaymentTxType[] = ["CASH_IN", "BANK_IN"];
-const OUT_TYPES: PaymentTxType[] = ["CASH_OUT", "BANK_OUT"];
+type SP = PaymentFilters & { page?: string; open?: string };
 
-export default async function TransactionsPage({
-  searchParams,
-}: {
-  searchParams: Promise<{
-    q?: string;
-    type?: string;
-    from?: string;
-    to?: string;
-    page?: string;
-  }>;
-}) {
+export default async function TransactionsPage({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
-  const pageSize = 30;
+  const session = await getSession();
+  const canWrite = hasPermission(session, "finance.write");
   const pageNum = Math.max(1, Number(sp.page) || 1);
-  function hrefWith(patch: Record<string, string | undefined>) {
-    const params = new URLSearchParams();
-    const merged: Record<string, string | undefined> = { ...sp, ...patch };
-    for (const [k, v] of Object.entries(merged)) if (v) params.set(k, v);
-    const qs = params.toString();
-    return qs ? `/moliya/tranzaksiyalar?${qs}` : "/moliya/tranzaksiyalar";
-  }
+  const where = buildPaymentWhere(sp);
+  const effective: Prisma.PaymentWhereInput = { AND: [where, EFFECTIVE_PAYMENT_WHERE] };
 
-  const baseWhere: Prisma.PaymentWhereInput = {
-    ...(sp.type ? { type: sp.type as PaymentTxType } : {}),
-    ...(sp.from || sp.to
-      ? {
-          date: {
-            ...(sp.from ? { gte: new Date(sp.from) } : {}),
-            ...(sp.to ? { lte: new Date(`${sp.to}T23:59:59`) } : {}),
-          },
-        }
-      : {}),
-    ...(sp.q
-      ? {
-          OR: [
-            { counterpartyNameSnapshot: { contains: sp.q, mode: "insensitive" } },
-            { counterparty: { is: { name: { contains: sp.q, mode: "insensitive" } } } },
-            { category: { is: { name: { contains: sp.q, mode: "insensitive" } } } },
-            { description: { contains: sp.q, mode: "insensitive" } },
-          ],
-        }
-      : {}),
-  };
-
-  const [visible, totalCount, accounts, counterparties, kirimGroups, chiqimGroups] =
+  const soon = tashkentDayEnd(shiftDay(tashkentToday(), 3));
+  const [rows, totalCount, options, accounts, kirim, chiqim, trashCount, pendingCount, noRateCount, noRateFirst, dueRecurring, activity] =
     await Promise.all([
       prisma.payment.findMany({
-        where: baseWhere,
-        orderBy: { date: "desc" },
-        skip: (pageNum - 1) * pageSize,
-        take: pageSize,
-        include: {
-          account: { select: { name: true } },
-          counterparty: { select: { name: true } },
-          category: { select: { name: true } },
-        },
+        where,
+        orderBy: [{ date: "desc" }, { seq: "desc" }],
+        skip: (pageNum - 1) * PAGE_SIZE,
+        take: PAGE_SIZE,
+        include: paymentInclude,
       }),
-      prisma.payment.count({ where: baseWhere }),
-      prisma.account.findMany({ orderBy: [{ isActive: "desc" }, { name: "asc" }] }),
-      prisma.counterparty.findMany({
-        where: { deletedAt: null },
-        orderBy: { name: "asc" },
-        select: { id: true, name: true, type: true },
-        take: 300,
-      }),
-      prisma.payment.groupBy({
-        by: ["currency"],
-        where: { AND: [baseWhere, { type: { in: IN_TYPES } }] },
-        _sum: { amount: true },
-      }),
-      prisma.payment.groupBy({
-        by: ["currency"],
-        where: { AND: [baseWhere, { type: { in: OUT_TYPES } }] },
-        _sum: { amount: true },
-      }),
+      prisma.payment.count({ where }),
+      loadFinanceOptions(),
+      prisma.account.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
+      prisma.payment.groupBy({ by: ["currency"], where: { AND: [effective, { type: { in: IN_TYPES } }] }, _sum: { amount: true } }),
+      prisma.payment.groupBy({ by: ["currency"], where: { AND: [effective, { type: { in: OUT_TYPES } }] }, _sum: { amount: true } }),
+      prisma.payment.count({ where: { deletedAt: { not: null }, purgedAt: null } }),
+      prisma.payment.count({ where: { deletedAt: null, status: "PENDING" } }),
+      prisma.payment.count({ where: buildPaymentWhere({ norate: "1" }) }),
+      prisma.payment.findFirst({ where: buildPaymentWhere({ norate: "1" }), select: { id: true } }),
+      prisma.recurringPayment.findMany({ where: { isActive: true, nextDueOn: { lte: soon } }, select: { id: true } }),
+      accountActivity(),
     ]);
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  const activeAccounts = accounts.filter((a) => a.isActive);
+  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
 
-  // Ustuvor valyuta — UZS bo'lsa shuni, aks holda birinchi topilgan valyuta.
-  const currencies = Array.from(new Set(activeAccounts.map((a) => a.currency)));
-  const primaryCurrency = currencies.includes("UZS") ? "UZS" : (currencies[0] ?? "UZS");
-  const totalByCurrency = new Map<string, number>();
-  for (const a of activeAccounts) {
-    totalByCurrency.set(a.currency, (totalByCurrency.get(a.currency) ?? 0) + a.balanceCache);
-  }
-  const primaryTotal = totalByCurrency.get(primaryCurrency) ?? 0;
-  const cashTotal = activeAccounts
-    .filter((a) => a.currency === primaryCurrency && a.type === "CASH")
-    .reduce((s, a) => s + a.balanceCache, 0);
-  const bankTotal = activeAccounts
-    .filter((a) => a.currency === primaryCurrency && a.type === "BANK")
-    .reduce((s, a) => s + a.balanceCache, 0);
-  const otherCurrencyTotals = Array.from(totalByCurrency.entries()).filter(
-    ([c]) => c !== primaryCurrency
-  );
+  const totals = totalsByCurrency(accounts);
+  const primary = totals[0]?.[0] ?? "UZS";
+  const primaryTotal = totals[0]?.[1] ?? 0;
+  const sumFor = (g: { currency: string; _sum: { amount: number | null } }[], c: string) =>
+    g.find((x) => x.currency === c)?._sum.amount ?? 0;
+  const otherFlows = [...new Set([...kirim, ...chiqim].map((g) => g.currency))].filter((c) => c !== primary);
 
-  function sumFor(groups: { currency: string; _sum: { amount: number | null } }[], currency: string) {
-    return groups.find((g) => g.currency === currency)?._sum.amount ?? 0;
+  // Muhim ogohlantirishlar - bosilganda ro'yxat shu muammoga filtrlanadi
+  const alerts: { key: string; tone: "danger" | "warning"; icon: React.ReactNode; title: string; detail: string; href: string; action: string }[] = [];
+  for (const a of accounts.filter((x) => x.balanceCache < 0)) {
+    alerts.push({
+      key: `minus-${a.id}`,
+      tone: "danger",
+      icon: <CircleAlert size={16} />,
+      title: `"${a.name}" hisobi minusda`,
+      detail: `Qoldiq: ${formatMoney(a.balanceCache, a.currency)}`,
+      href: `/moliya/tranzaksiyalar?account=${a.id}`,
+      action: "Hisob operatsiyalari",
+    });
   }
-  const kirim = sumFor(kirimGroups, primaryCurrency);
-  const chiqim = sumFor(chiqimGroups, primaryCurrency);
+  if (pendingCount > 0) {
+    alerts.push({
+      key: "pending",
+      tone: "warning",
+      icon: <Clock size={16} />,
+      title: `${pendingCount} ta operatsiya tasdiqlanmagan (kutilmoqda)`,
+      detail: "Ular balansga kirmaydi - tekshirib, holatini o'zgartiring",
+      href: "/moliya/tranzaksiyalar?status=PENDING",
+      action: "Ko'rsatish",
+    });
+  }
+  if (noRateCount > 0) {
+    alerts.push({
+      key: "norate",
+      tone: "warning",
+      icon: <AlertTriangle size={16} />,
+      title: `${noRateCount} ta operatsiyada kurs kiritilmagan`,
+      detail: "Ular dollar hisobiga kirmaydi - qatorni bosib, kursini yozing",
+      href: noRateCount === 1 && noRateFirst ? `/moliya/tranzaksiyalar?norate=1&open=${noRateFirst.id}` : "/moliya/tranzaksiyalar?norate=1",
+      action: noRateCount === 1 ? "Operatsiyani ochish" : "Shu operatsiyalarni ko'rsatish",
+    });
+  }
+  if (dueRecurring.length > 0) {
+    alerts.push({
+      key: "recurring",
+      tone: "warning",
+      icon: <Repeat size={16} />,
+      title: `${dueRecurring.length} ta takroriy to'lov muddati yaqin yoki o'tgan`,
+      detail: "Obunalar va doimiy xizmatlar",
+      href: "/moliya/takroriy",
+      action: "Takroriy to'lovlar",
+    });
+  }
+
+  const exportQs = new URLSearchParams(
+    Object.entries(sp).filter(([k, v]) => typeof v === "string" && v && k !== "page" && k !== "open") as [string, string][]
+  ).toString();
+  function hrefFor(p: number) {
+    const params = new URLSearchParams(
+      Object.entries(sp).filter(([k, v]) => typeof v === "string" && v && k !== "open") as [string, string][]
+    );
+    params.set("page", String(p));
+    return `/moliya/tranzaksiyalar?${params.toString()}`;
+  }
 
   return (
     <div>
       <PageHeader
         title="Tranzaksiyalar"
         subtitle="Barcha pul harakatlari bir joyda"
-        actions={
-          <div className="flex items-center gap-2">
-            {accounts.length >= 2 && (
-              <TransferButton
-                accounts={accounts.map((a) => ({
-                  id: a.id,
-                  name: a.name,
-                  currency: a.currency,
-                  balanceCache: a.balanceCache,
-                }))}
-              />
-            )}
-            <NewTransactionButton
-              accounts={activeAccounts.map((a) => ({ id: a.id, name: a.name, currency: a.currency }))}
-              counterparties={counterparties}
-            />
-          </div>
-        }
+        actions={canWrite ? <NewPaymentButtons options={options} /> : undefined}
       />
+      <FinanceTabs trashCount={trashCount} />
 
-      <SectionTabs
-        tabs={[
-          { label: "Tranzaksiyalar", href: "/moliya/tranzaksiyalar" },
-          { label: "Qarzdorliklar", href: "/moliya/qarzdorliklar" },
-        ]}
-      />
+      {alerts.length > 0 && (
+        <div className="space-y-2 mb-4" role="region" aria-label="Muhim ogohlantirishlar">
+          {alerts.map((a) => (
+            <div
+              key={a.key}
+              className={
+                a.tone === "danger"
+                  ? "flex flex-wrap items-center gap-3 rounded-xl border border-rose-200 bg-rose-50 text-rose-800 px-4 py-2.5"
+                  : "flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 text-amber-800 px-4 py-2.5"
+              }
+            >
+              <span className="shrink-0">{a.icon}</span>
+              <div className="flex-1 min-w-[200px]">
+                <p className="text-sm font-semibold">{a.title}</p>
+                <p className="text-xs opacity-80">{a.detail}</p>
+              </div>
+              <Link href={a.href} className="text-xs font-bold underline underline-offset-2 whitespace-nowrap">
+                {a.action}
+              </Link>
+            </div>
+          ))}
+        </div>
+      )}
 
-      {/* Umumiy ko'rsatkichlar */}
       <div className="panel p-5 mb-4 flex flex-col lg:flex-row lg:items-center gap-5 lg:gap-8">
         <div className="lg:pr-8 lg:border-r lg:border-border shrink-0">
-          <p className="text-[11px] font-bold text-ink-soft uppercase tracking-wider">
-            Jami balans
-          </p>
+          <p className="text-[11px] font-bold text-ink-soft uppercase tracking-wider">Jami balans</p>
           <p className="text-3xl font-bold text-ink tabular-nums mt-1 leading-none">
-            <AnimatedNumber value={primaryTotal} kind="money" currency={primaryCurrency} />
+            <AnimatedNumber value={primaryTotal} kind="money" currency={primary} />
           </p>
-          <div className="flex items-center gap-4 mt-2.5 text-xs tabular-nums flex-wrap">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-primary" />
-              <span className="text-ink-soft">Naqd</span>
-              <span className="font-semibold text-ink">{formatMoney(cashTotal, primaryCurrency)}</span>
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-success" />
-              <span className="text-ink-soft">Bank</span>
-              <span className="font-semibold text-ink">{formatMoney(bankTotal, primaryCurrency)}</span>
-            </span>
-            {otherCurrencyTotals.map(([c, sum]) => (
-              <span key={c} className="inline-flex items-center gap-1.5">
-                <span className="text-ink-soft">{c}:</span>
-                <span className="font-semibold text-ink">{formatMoney(sum, c)}</span>
-              </span>
-            ))}
-          </div>
+          {totals.length > 1 && (
+            <p className="mt-2.5 text-xs text-ink-soft tabular-nums">
+              {totals
+                .slice(1)
+                .map(([c, s]) => formatMoney(s, c))
+                .join(" · ")}
+            </p>
+          )}
         </div>
-        <div className="flex items-center gap-8 sm:gap-10">
+        <div className="flex flex-wrap items-center gap-8 sm:gap-10">
           <div>
             <div className="flex items-center gap-1.5">
               <span className="w-6 h-6 rounded-lg bg-success/10 text-success grid place-items-center">
-                <ArrowUpRight size={13} />
+                <ArrowDownLeft size={13} />
               </span>
               <span className="text-[11px] font-bold text-ink-soft uppercase tracking-wider">Kirim</span>
             </div>
             <p className="text-lg font-bold text-success tabular-nums mt-1.5 leading-none">
-              <AnimatedNumber value={kirim} kind="money" currency={primaryCurrency} />
+              <AnimatedNumber value={sumFor(kirim, primary)} kind="money" currency={primary} />
             </p>
           </div>
           <div>
             <div className="flex items-center gap-1.5">
               <span className="w-6 h-6 rounded-lg bg-danger/10 text-danger grid place-items-center">
-                <ArrowDownRight size={13} />
+                <ArrowUpRight size={13} />
               </span>
               <span className="text-[11px] font-bold text-ink-soft uppercase tracking-wider">Chiqim</span>
             </div>
             <p className="text-lg font-bold text-danger tabular-nums mt-1.5 leading-none">
-              <AnimatedNumber value={chiqim} kind="money" currency={primaryCurrency} />
+              <AnimatedNumber value={sumFor(chiqim, primary)} kind="money" currency={primary} />
             </p>
           </div>
+          <div>
+            <span className="text-[11px] font-bold text-ink-soft uppercase tracking-wider">Farq</span>
+            <p className="text-lg font-bold tabular-nums mt-1.5 leading-none">
+              {formatMoney(sumFor(kirim, primary) - sumFor(chiqim, primary), primary)}
+            </p>
+          </div>
+          {otherFlows.length > 0 && (
+            <div className="text-xs text-ink-soft tabular-nums space-y-0.5">
+              {otherFlows.map((c) => (
+                <p key={c}>
+                  {c}: <span className="text-success">+{formatMoney(sumFor(kirim, c), c)}</span>{" "}
+                  <span className="text-danger">-{formatMoney(sumFor(chiqim, c), c)}</span>
+                </p>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Hisob kartalari */}
-      {activeAccounts.length > 0 && (
-        <div className="flex gap-3 overflow-x-auto pb-1 -mx-0.5 px-0.5 sm:grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 sm:overflow-visible mb-4">
-          {activeAccounts.map((a, i) => (
-            <Link
-              key={a.id}
-              href={`/moliya/hisoblar/${a.id}`}
-              className={cn(
-                "shrink-0 w-[220px] sm:w-auto rounded-2xl p-4 text-white shadow-sm bg-gradient-to-br relative overflow-hidden hover:opacity-95 transition",
-                CARD_GRADIENTS[i % CARD_GRADIENTS.length]
-              )}
-            >
-              <div className="absolute -right-8 -top-10 w-28 h-28 rounded-full bg-white/10" />
-              <div className="relative flex items-center justify-between">
-                <span className="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center">
-                  {a.type === "BANK" ? <Landmark size={17} /> : <Wallet size={17} />}
-                </span>
-              </div>
-              <p className="relative mt-4 text-sm font-semibold truncate">{a.name}</p>
-              <p className="relative text-[10px] uppercase tracking-widest text-white/70">
-                {accountTypeLabel[a.type]}
-              </p>
-              <p className="relative mt-2 text-lg font-bold tabular-nums leading-tight">
-                <AnimatedNumber value={a.balanceCache} kind="money" currency={a.currency} />
-              </p>
-            </Link>
-          ))}
-        </div>
+      {accounts.length > 0 && (
+        <AccountCards accounts={accounts} monthDelta={activity.monthDelta} lastActivity={activity.lastActivity} />
       )}
 
-      <div className="flex items-center gap-2 mb-4">
+      <div className="flex items-start gap-2 mb-4">
         <div className="flex-1">
-          <ListToolbar
-            popover
-            searchPlaceholder="Manba, izoh, kategoriya..."
-            selects={[
-              {
-                key: "type",
-                label: "Turi",
-                options: Object.entries(paymentTxLabel).map(([value, label]) => ({
-                  value,
-                  label,
-                })),
-              },
-            ]}
-            dateRange={{ label: "Sana" }}
-          />
+          <FinanceFilters options={options} />
         </div>
         <a
-          href={`/api/moliya/tranzaksiyalar/export?${new URLSearchParams({
-            ...(sp.q ? { q: sp.q } : {}),
-            ...(sp.type ? { type: sp.type } : {}),
-            ...(sp.from ? { from: sp.from } : {}),
-            ...(sp.to ? { to: sp.to } : {}),
-          }).toString()}`}
+          href={`/api/moliya/tranzaksiyalar/export${exportQs ? `?${exportQs}` : ""}`}
           className="inline-flex items-center gap-1.5 h-[42px] px-3.5 rounded-xl border border-border bg-panel text-sm font-semibold text-ink-soft hover:bg-gray-50 shrink-0"
+          title="Filtrlangan ro'yxatni CSV (Excel) faylga yuklab olish"
         >
-          <Download size={15} /> Yuklab olish
+          <Download size={15} /> <span className="hidden sm:inline">CSV</span>
         </a>
       </div>
 
       <div className="panel overflow-hidden">
-        {visible.length === 0 ? (
-          <EmptyState
-            title="Tranzaksiyalar yo'q"
-            icon={<CreditCard size={22} />}
-          />
+        {rows.length === 0 ? (
+          <EmptyState title="Tranzaksiyalar yo'q" icon={<CreditCard size={22} />} />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="text-xs text-ink-soft uppercase border-b border-border bg-gray-50/50">
-                  <th className="text-left px-4 py-3">Sana</th>
-                  <th className="text-left px-4 py-3">Tur</th>
-                  <th className="text-left px-4 py-3">Kategoriya</th>
-                  <th className="text-left px-4 py-3">Kontragent</th>
-                  <th className="text-left px-4 py-3">Manba</th>
-                  <th className="text-left px-4 py-3">Hisob</th>
-                  <th className="text-right px-4 py-3">Summa</th>
-                  <th className="text-left px-4 py-3">Izoh</th>
-                </tr>
-              </thead>
-              <tbody>
-                {visible.map((p) => {
-                  const isIn = IN_TYPES.includes(p.type);
-                  return (
-                    <tr
-                      key={p.id}
-                      className={`border-b border-border/50 hover:bg-gray-50/50 ${
-                        p.voidedAt ? "opacity-40 line-through" : ""
-                      }`}
-                    >
-                      <td className="px-4 py-3 text-ink-soft whitespace-nowrap">
-                        {formatDateTime(p.date)}
-                      </td>
-                      <td className="px-4 py-3">
-                        <span
-                          className={cn(
-                            "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold uppercase tracking-wider",
-                            isIn ? "bg-success/10 text-success" : "bg-danger/10 text-danger"
-                          )}
-                        >
-                          {isIn ? <ArrowUpRight size={10} /> : <ArrowDownRight size={10} />}
-                          {isIn ? "Kirim" : "Chiqim"}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-ink-soft">{paymentTxLabel[p.type]}</td>
-                      <td className="px-4 py-3 font-medium">
-                        {p.counterparty?.name ?? p.counterpartyNameSnapshot ?? "—"}
-                      </td>
-                      <td className="px-4 py-3">
-                        <span className="chip bg-gray-100 text-gray-600 text-[10.5px]">
-                          {paymentSourceLabel[p.sourceType]}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-ink-soft">{p.account?.name ?? "—"}</td>
-                      <td
-                        className={`px-4 py-3 text-right font-bold whitespace-nowrap ${
-                          isIn ? "text-success" : "text-danger"
-                        }`}
-                      >
-                        {isIn ? "+" : "−"}
-                        {formatMoney(p.amount, p.currency)}
-                      </td>
-                      <td className="px-4 py-3 text-ink-soft max-w-[220px] truncate">
-                        {p.description ?? "—"}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <TransactionsTable rows={rows.map(toPaymentRow)} options={options} canWrite={canWrite} openId={sp.open ?? null} />
         )}
-        <Pagination
-          page={pageNum}
-          totalPages={totalPages}
-          totalCount={totalCount}
-          pageSize={pageSize}
-          buildHref={(p) => hrefWith({ page: String(p) })}
-        />
+        <Pagination page={pageNum} totalPages={totalPages} totalCount={totalCount} pageSize={PAGE_SIZE} buildHref={hrefFor} />
       </div>
     </div>
   );

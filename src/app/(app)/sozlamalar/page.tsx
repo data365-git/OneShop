@@ -1,11 +1,12 @@
 import { prisma } from "@/lib/prisma";
 import PageHeader from "@/components/page-header";
-import { getSession } from "@/lib/auth";
+import { getSession, hasPermission } from "@/lib/auth";
 import { roleLabel } from "@/lib/labels";
 import { formatMoney } from "@/lib/utils";
 import { Users, Landmark, Layers, Building2, ArrowRightLeft, ShieldCheck, Send } from "lucide-react";
 import UsersManager from "./users-manager";
-import AccountsManager from "./accounts-manager";
+import AccountsManager from "@/components/finance/accounts-manager";
+import { loadManagedAccounts } from "@/lib/finance-stats";
 import CategoriesManager from "./categories-manager";
 import WarehousesManager from "./warehouses-manager";
 import ExchangeRateManager from "./exchange-rate-manager";
@@ -86,14 +87,8 @@ export default async function SettingsPage() {
             <span className="chip bg-gray-100 text-gray-700 ml-2">{accounts.length}</span>
           </header>
           <AccountsManager
-            accounts={accounts.map((a) => ({
-              id: a.id,
-              name: a.name,
-              type: a.type,
-              currency: a.currency,
-              balanceCache: a.balanceCache,
-              isActive: a.isActive,
-            }))}
+            accounts={await loadManagedAccounts()}
+            canManage={hasPermission(session, "finance.manage")}
           />
         </section>
 

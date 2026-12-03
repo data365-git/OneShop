@@ -3,6 +3,7 @@
 // Webhook o'rnatish: POST /api/telegram/setup
 
 import { prisma } from "@/lib/prisma";
+import { EFFECTIVE_PAYMENT_WHERE } from "@/lib/finance-core";
 import {
   sendMessage,
   editMessageText,
@@ -367,7 +368,7 @@ async function handleText(msg: TelegramMessage, overrideText?: string) {
     }
     if (text.includes("To'lovlar tarixi")) {
       const payments = await prisma.payment.findMany({
-        where: { counterpartyId: user.id, voidedAt: null },
+        where: { counterpartyId: user.id, ...EFFECTIVE_PAYMENT_WHERE },
         orderBy: { date: "desc" },
         take: 10,
       });

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import { EFFECTIVE_PAYMENT_WHERE } from "@/lib/finance-core";
 import PageHeader from "@/components/page-header";
 import { formatMoney, formatDate, formatDateTime } from "@/lib/utils";
 import {
@@ -50,7 +51,7 @@ export default async function CounterpartyDetailPage({
       take: 20,
     }),
     prisma.payment.findMany({
-      where: { counterpartyId: id, voidedAt: null },
+      where: { counterpartyId: id, ...EFFECTIVE_PAYMENT_WHERE },
       orderBy: { date: "desc" },
       take: 20,
     }),

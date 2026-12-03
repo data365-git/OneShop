@@ -9,6 +9,8 @@ import type {
   PaymentType,
   PaymentTxType,
   PaymentSource,
+  PaymentStatus,
+  PaymentMethod,
   RollStatus,
   UnitType,
   MovementType,
@@ -106,7 +108,34 @@ export const paymentTxLabel: Record<PaymentTxType, string> = {
   TRANSFER: "Ko'chirish",
 };
 
+export const paymentStatusLabel: Record<PaymentStatus, string> = {
+  CONFIRMED: "Tasdiqlangan",
+  PENDING: "Kutilmoqda",
+  CANCELLED: "Bekor qilingan",
+};
+
+export const paymentStatusColor: Record<PaymentStatus, string> = {
+  CONFIRMED: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  PENDING: "bg-amber-50 text-amber-700 border-amber-200",
+  CANCELLED: "bg-rose-50 text-rose-700 border-rose-200",
+};
+
+export const paymentMethodLabel: Record<PaymentMethod, string> = {
+  CASH: "Naqd",
+  CARD: "Karta",
+  BANK: "Bank o'tkazmasi",
+  PAYME: "Payme",
+  CLICK: "Click",
+};
+
+export const paymentDirLabel: Record<"IN" | "OUT" | "TRANSFER", string> = {
+  IN: "Kirim",
+  OUT: "Chiqim",
+  TRANSFER: "Ko'chirish",
+};
+
 export const paymentSourceLabel: Record<PaymentSource, string> = {
+  ADJUSTMENT: "Balansni to'g'rilash",
   ORDER: "Buyurtma",
   EXPENSE: "Xarajat",
   PAYROLL: "Oylik",

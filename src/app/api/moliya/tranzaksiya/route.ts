@@ -1,38 +1,15 @@
-import { z } from "zod";
-import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { handleError, jsonErr, jsonOk, requireApiPermission } from "@/lib/api";
+import { handleError, jsonOk, requireApiPermission } from "@/lib/api";
 import { sendMessage, escape } from "@/lib/telegram";
+import { createPaymentBody, createPayments, logFinance } from "@/lib/finance";
+import { IN_TYPES, transactionNumber } from "@/lib/finance-core";
 
-// Qo'lda kirim/chiqim tranzaksiyasi qo'shish (masalan naqd sotuv,
-// tashkilotdan tashqari xarajat) — hisobning balanceCache'ini yangilaydi.
-
-const Body = z.object({
-  accountId: z.string().min(1),
-  kind: z.enum(["IN", "OUT"]),
-  amount: z.number().positive(),
-  counterpartyId: z.string().optional(),
-  orderId: z.string().optional(),
-  description: z.string().optional(),
-  date: z.string().optional(),
-});
+// "Yangi to'lov": kirim, chiqim yoki hisoblar orasida ko'chirish. Bo'lish
+// (bir nechta kategoriya), komissiya, fayl, takroriy belgisi, kurs - hammasi
+// shu yerda; balans `lib/finance.ts` dagi umumiy qoida bilan yangilanadi.
 
 interface CounterpartyMeta {
   telegram_id?: number;
-}
-
-// Formadagi "Sana" faqat kun sifatida tanlanadi (vaqt yo'q) — buni
-// to'g'ridan-to'g'ri `new Date("2026-09-25")` qilsak, bu YARIM TUNGA
-// (UTC) teng bo'lib, Toshkent vaqtida "05:00" bo'lib chiqadi. Natijada
-// bir kunda kiritilgan barcha tranzaksiyalar bir xil vaqtga "yopishib"
-// qolib, Tranzaksiyalar ro'yxatidagi tartib (va ko'rsatilgan vaqt) real
-// kiritilish ketma-ketligini aks ettirmay qoladi. Shu sababli tanlangan
-// kunga joriy soat/daqiqa/soniyani qo'shib qo'yamiz.
-function resolveDate(dateStr?: string): Date | undefined {
-  if (!dateStr) return undefined;
-  const now = new Date();
-  const [y, m, d] = dateStr.split("-").map(Number);
-  return new Date(y, m - 1, d, now.getHours(), now.getMinutes(), now.getSeconds(), now.getMilliseconds());
 }
 
 // Meeting: mijoz Telegram bot orqali pul o'tkazganda, qaysi shot-faktura
@@ -93,105 +70,25 @@ async function notifyClientAboutPayment(
 export async function POST(req: Request) {
   try {
     const session = await requireApiPermission("finance.write");
-    const body = Body.parse(await req.json());
+    const body = createPaymentBody.parse(await req.json());
+    const created = await createPayments(session.id, body);
 
-    const account = await prisma.account.findUnique({
-      where: { id: body.accountId },
-    });
-    if (!account) return jsonErr("Hisob topilmadi", 404);
-    // Meeting'da sinovdan o'tkazilgan: "naqd kassada yo'q bo'lsa, olmadi"
-    // (1:04:23) — chiqim hisobni manfiyga tushirmasligi kerak.
-    if (body.kind === "OUT" && account.balanceCache < body.amount) {
-      return jsonErr(
-        `${account.name}da yetarli mablag' yo'q — mavjud: ${account.balanceCache.toLocaleString("ru-RU")} ${account.currency}`,
-        422
-      );
+    const main = created[0];
+    // Komissiya (bo'lsa) oxirgi yozuv - umumiy summaga qo'shilmaydi
+    const own = body.commission ? created.slice(0, -1) : created;
+    const total = own.reduce((s, p) => s + p.amount, 0);
+    const kindLabel = body.kind === "IN" ? "kirim" : body.kind === "OUT" ? "chiqim" : "ko'chirish";
+    await logFinance(
+      session.id,
+      "CREATE",
+      `Operatsiya qo'shildi: ${kindLabel} ${total} ${main.currency} (${created.map((p) => transactionNumber(p.seq)).join(", ")})`
+    );
+
+    if (body.kind === "IN" && body.counterpartyId && main.status === "CONFIRMED" && IN_TYPES.includes(main.type)) {
+      notifyClientAboutPayment(body.counterpartyId, total, main.currency, main.orderId ?? undefined).catch(() => {});
     }
 
-    const type =
-      account.type === "CASH"
-        ? body.kind === "IN"
-          ? "CASH_IN"
-          : "CASH_OUT"
-        : body.kind === "IN"
-          ? "BANK_IN"
-          : "BANK_OUT";
-
-    let counterpartyName: string | undefined;
-    if (body.counterpartyId) {
-      const cp = await prisma.counterparty.findUnique({
-        where: { id: body.counterpartyId },
-        select: { name: true },
-      });
-      counterpartyName = cp?.name;
-    }
-
-    // Buyurtmaga bog'lash faqat kirim (mijozdan pul kelganda) va buyurtma
-    // shu kontragentga tegishli bo'lsa ma'noga ega.
-    let linkedOrderId: string | undefined;
-    if (body.orderId && body.kind === "IN" && body.counterpartyId) {
-      const order = await prisma.order.findUnique({ where: { id: body.orderId } });
-      if (order && order.clientId === body.counterpartyId) {
-        linkedOrderId = order.id;
-      }
-    }
-
-    const ops: Prisma.PrismaPromise<unknown>[] = [
-      prisma.account.update({
-        where: { id: account.id },
-        data: {
-          balanceCache:
-            body.kind === "IN"
-              ? { increment: body.amount }
-              : { decrement: body.amount },
-        },
-      }),
-      prisma.payment.create({
-        data: {
-          type,
-          date: resolveDate(body.date),
-          accountId: account.id,
-          amount: body.amount,
-          currency: account.currency,
-          counterpartyId: body.counterpartyId || undefined,
-          counterpartyNameSnapshot: counterpartyName,
-          description: body.description?.trim() || undefined,
-          sourceType: "MANUAL",
-          orderId: linkedOrderId,
-          createdById: session.id,
-        },
-      }),
-    ];
-    if (linkedOrderId) {
-      ops.push(
-        prisma.order.update({
-          where: { id: linkedOrderId },
-          data: { paidAmount: { increment: body.amount } },
-        })
-      );
-    }
-
-    const [, payment] = await prisma.$transaction(ops);
-
-    await prisma.log.create({
-      data: {
-        userId: session.id,
-        screen: "/moliya/tranzaksiyalar",
-        action: "CREATE",
-        description: `Tranzaksiya qo'shildi: ${body.kind === "IN" ? "kirim" : "chiqim"} ${body.amount} ${account.currency} (${account.name})`,
-      },
-    });
-
-    if (body.kind === "IN" && body.counterpartyId) {
-      notifyClientAboutPayment(
-        body.counterpartyId,
-        body.amount,
-        account.currency,
-        linkedOrderId
-      ).catch(() => {});
-    }
-
-    return jsonOk({ payment });
+    return jsonOk({ payment: main, payments: created });
   } catch (e) {
     return handleError(e);
   }

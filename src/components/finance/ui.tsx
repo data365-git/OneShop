@@ -1,0 +1,121 @@
+"use client";
+
+import type { ReactNode } from "react";
+import { ArrowDownLeft, ArrowUpRight, ArrowLeftRight, CheckCircle2, Clock, XCircle } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { paymentDirLabel, paymentStatusLabel } from "@/lib/labels";
+import type { FinanceCategoryOption } from "@/lib/finance-options";
+
+export const inputClass =
+  "w-full px-3 py-2 rounded-xl border border-border bg-panel text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 disabled:opacity-50";
+
+export function Field({
+  label,
+  children,
+  hint,
+  className,
+}: {
+  label: string;
+  children: ReactNode;
+  hint?: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={className}>
+      <label className="block text-xs font-medium text-ink-soft mb-1">{label}</label>
+      {children}
+      {hint && <p className="text-[11px] text-ink-soft mt-1">{hint}</p>}
+    </div>
+  );
+}
+
+export { COLOR_NAMES, COLOR_DOT, COLOR_GRADIENT } from "./colors";
+import { COLOR_DOT } from "./colors";
+
+export function ColorDot({ color, className }: { color: string | null | undefined; className?: string }) {
+  return <span className={cn("inline-block w-2 h-2 rounded-full shrink-0", COLOR_DOT[color ?? ""] ?? "bg-gray-300", className)} />;
+}
+
+export function DirBadge({ dir }: { dir: "IN" | "OUT" | "TRANSFER" }) {
+  const look = {
+    IN: { icon: <ArrowDownLeft size={12} />, cls: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+    OUT: { icon: <ArrowUpRight size={12} />, cls: "bg-rose-50 text-rose-700 border-rose-200" },
+    TRANSFER: { icon: <ArrowLeftRight size={12} />, cls: "bg-blue-50 text-blue-700 border-blue-200" },
+  }[dir];
+  return (
+    <span className={cn("inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-bold border whitespace-nowrap", look.cls)}>
+      {look.icon}
+      {paymentDirLabel[dir]}
+    </span>
+  );
+}
+
+export function StatusBadge({ status }: { status: "CONFIRMED" | "PENDING" | "CANCELLED" }) {
+  const look = {
+    CONFIRMED: { icon: <CheckCircle2 size={12} />, cls: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+    PENDING: { icon: <Clock size={12} />, cls: "bg-amber-50 text-amber-700 border-amber-200" },
+    CANCELLED: { icon: <XCircle size={12} />, cls: "bg-rose-50 text-rose-700 border-rose-200" },
+  }[status];
+  return (
+    <span className={cn("inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-bold border whitespace-nowrap", look.cls)}>
+      {look.icon}
+      {paymentStatusLabel[status]}
+    </span>
+  );
+}
+
+/** Kategoriya tanlovi: "Ijara", "Ijara / Ombor" ... (arxivdagi va tizimniki yashiriladi) */
+export function categoryOptions(
+  categories: FinanceCategoryOption[],
+  type: "income" | "expense" | null,
+  opts: { keepId?: string | null; keepSubId?: string | null; withSubs?: boolean } = {}
+) {
+  const out: { value: string; label: string; group?: string }[] = [];
+  for (const c of categories) {
+    if (type && c.type !== type) continue;
+    const keep = c.id === opts.keepId;
+    if ((c.archived || c.isSystem) && !keep) continue;
+    out.push({ value: c.id, label: `${c.icon ? `${c.icon} ` : ""}${c.name}` });
+    if (opts.withSubs) {
+      for (const s of c.subcategories) {
+        if (s.archived && s.id !== opts.keepSubId) continue;
+        out.push({ value: `sub:${s.id}`, label: `${c.name} / ${s.name}` });
+      }
+    }
+  }
+  return out;
+}
+
+/** "sub:<id>" yoki kategoriya id -> { categoryId, subcategoryId } */
+export function splitCategoryValue(categories: FinanceCategoryOption[], v: string) {
+  if (!v) return { categoryId: null, subcategoryId: null };
+  if (v.startsWith("sub:")) {
+    const subId = v.slice(4);
+    const parent = categories.find((c) => c.subcategories.some((s) => s.id === subId));
+    return { categoryId: parent?.id ?? null, subcategoryId: subId };
+  }
+  return { categoryId: v, subcategoryId: null };
+}
+
+export async function postJson<T = unknown>(url: string, body?: unknown, method = "POST"): Promise<T> {
+  const res = await fetch(url, {
+    method,
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({ ok: false, error: { message: "Server javobi noto'g'ri" } }));
+  if (!data.ok) throw new Error(data.error?.message ?? "Xatolik yuz berdi");
+  return data.data as T;
+}
+
+export function fileToBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const s = String(reader.result);
+      resolve(s.slice(s.indexOf(",") + 1));
+    };
+    reader.onerror = () => reject(new Error("Faylni o'qib bo'lmadi"));
+    reader.readAsDataURL(file);
+  });
+}

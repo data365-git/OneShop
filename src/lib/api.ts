@@ -18,7 +18,22 @@ export function jsonErr(
   );
 }
 
+/** Foydalanuvchiga ko'rsatiladigan xato (status va kod bilan) */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public status = 400,
+    public code?: string
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
 export function handleError(e: unknown) {
+  if (e instanceof ApiError) {
+    return jsonErr(e.message, e.status, e.code);
+  }
   if (e instanceof ZodError) {
     // Xato yagona field bo'lsa, uni foydalanuvchiga tushunarli qilib chiqarish
     const first = e.issues[0];

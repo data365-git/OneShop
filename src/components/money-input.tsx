@@ -16,6 +16,23 @@ interface MoneyInputProps {
   placeholder?: string;
   className?: string;
   autoFocus?: boolean;
+  /** Kasr qismiga ruxsat (dollar, yevro): ko'pi bilan 2 xona */
+  decimals?: boolean;
+  disabled?: boolean;
+  ariaLabel?: string;
+}
+
+function sanitize(input: string, decimals: boolean): string {
+  if (!decimals) return input.replace(/[^\d]/g, "");
+  const cleaned = input.replace(",", ".").replace(/[^\d.]/g, "");
+  const [int, ...rest] = cleaned.split(".");
+  if (rest.length === 0) return int;
+  return `${int}.${rest.join("").slice(0, 2)}`;
+}
+
+function display(raw: string): string {
+  const [int, frac] = raw.split(".");
+  return frac === undefined ? groupDigits(int) : `${groupDigits(int)}.${frac}`;
 }
 
 export default function MoneyInput({
@@ -24,13 +41,18 @@ export default function MoneyInput({
   placeholder,
   className,
   autoFocus,
+  decimals = false,
+  disabled,
+  ariaLabel,
 }: MoneyInputProps) {
   return (
     <input
       type="text"
-      inputMode="numeric"
-      value={groupDigits(value)}
-      onChange={(e) => onChange(e.target.value.replace(/[^\d]/g, ""))}
+      inputMode={decimals ? "decimal" : "numeric"}
+      value={display(value)}
+      onChange={(e) => onChange(sanitize(e.target.value, decimals))}
+      disabled={disabled}
+      aria-label={ariaLabel}
       onFocus={(e) => e.currentTarget.select()}
       placeholder={placeholder}
       className={className}

@@ -20,7 +20,7 @@ model User {
   username     String      @unique
   name         String
   email        String?     @unique
-  password     String      // bcrypt hash
+  password     String // bcrypt hash
   role         Role        @default(USER)
   customRoleId String?
   customRole   CustomRole? @relation(fields: [customRoleId], references: [id])
@@ -29,32 +29,34 @@ model User {
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
 
-  employee     Employee?
-  sessions     Session[]
-  logs         Log[]
-  notifications Notification[]
-  dashboardSettings UserDashboardSetting?
-  paymentsCreated Payment[]  @relation("PaymentCreatedBy")
-  paymentsVoided  Payment[]  @relation("PaymentVoidedBy")
-  stockMovements  StockMovement[]
-  stockTransfers  StockTransfer[]
+  employee            Employee?
+  sessions            Session[]
+  logs                Log[]
+  notifications       Notification[]
+  dashboardSettings   UserDashboardSetting?
+  paymentsCreated     Payment[]             @relation("PaymentCreatedBy")
+  paymentsVoided      Payment[]             @relation("PaymentVoidedBy")
+  paymentsResponsible Payment[]             @relation("PaymentResponsible")
+  paymentsDeleted     Payment[]             @relation("PaymentDeletedBy")
+  stockMovements      StockMovement[]
+  stockTransfers      StockTransfer[]
 
   @@index([customRoleId])
 }
 
 enum Role {
-  SUPER_ADMIN        // legacy
-  ADMIN              // legacy
-  MANAGER            // legacy
-  USER               // legacy — default fallback
-  RAHBAR             // director / CEO — full access
-  SOTUVCHI           // seller — orders + clients + CRM
-  SEX_MUDIRI         // production manager — manufacturing orders + warehouse
-  OMBORCHI           // warehouse keeper — inventory + shipments
-  BUXGALTER          // accountant — finance + reports
-  TAMINOTCHI         // supplier — via Telegram, own shipments only
-  MIJOZ              // client — via Telegram, own orders only
-  HAYDOVCHI          // driver — via Telegram, own deliveries only
+  SUPER_ADMIN // legacy
+  ADMIN // legacy
+  MANAGER // legacy
+  USER // legacy — default fallback
+  RAHBAR // director / CEO — full access
+  SOTUVCHI // seller — orders + clients + CRM
+  SEX_MUDIRI // production manager — manufacturing orders + warehouse
+  OMBORCHI // warehouse keeper — inventory + shipments
+  BUXGALTER // accountant — finance + reports
+  TAMINOTCHI // supplier — via Telegram, own shipments only
+  MIJOZ // client — via Telegram, own orders only
+  HAYDOVCHI // driver — via Telegram, own deliveries only
   // legacy synonyms kept for compat
   SELLER
   WAREHOUSE
@@ -62,25 +64,25 @@ enum Role {
 }
 
 model CustomRole {
-  id           String   @id @default(cuid())
-  key          String   @unique
-  label        String
-  mappedRole   Role     @default(USER)
-  permissions  Json     @default("[]")   // ["orders.write", "warehouse.read", ...]
-  routeAccess  Json     @default("[]")   // ["/buyurtmalar", "/moliya"]
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
-  users        User[]
+  id          String   @id @default(cuid())
+  key         String   @unique
+  label       String
+  mappedRole  Role     @default(USER)
+  permissions Json     @default("[]") // ["orders.write", "warehouse.read", ...]
+  routeAccess Json     @default("[]") // ["/buyurtmalar", "/moliya"]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  users       User[]
 }
 
 model Session {
-  id        String   @id @default(cuid())
+  id        String    @id @default(cuid())
   userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  jwtHash   String   @unique
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jwtHash   String    @unique
   ip        String?
   userAgent String?
-  createdAt DateTime @default(now())
+  createdAt DateTime  @default(now())
   revokedAt DateTime?
 
   @@index([userId])
@@ -91,41 +93,41 @@ model Session {
 // ─────────────────────────────────────────────────────────────
 
 model Counterparty {
-  id             String              @id @default(cuid())
-  type           CounterpartyType
-  name           String
-  displayName    String?
-  phone          String?
-  phone2         String?
-  email          String?
-  telegram       String?
-  inn            String?
-  address        String?
-  locationLat    Float?
-  locationLng    Float?
-  region         String?
-  balanceValue   Float               @default(0)
-  balanceCurrency Currency           @default(UZS)
-  status         String              @default("active")
-  notes          String?
-  deletedAt      DateTime?
-  metadata       Json?
-  createdAt      DateTime            @default(now())
-  updatedAt      DateTime            @updatedAt
+  id              String           @id @default(cuid())
+  type            CounterpartyType
+  name            String
+  displayName     String?
+  phone           String?
+  phone2          String?
+  email           String?
+  telegram        String?
+  inn             String?
+  address         String?
+  locationLat     Float?
+  locationLng     Float?
+  region          String?
+  balanceValue    Float            @default(0)
+  balanceCurrency Currency         @default(UZS)
+  status          String           @default("active")
+  notes           String?
+  deletedAt       DateTime?
+  metadata        Json?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
 
   clientProfile   ClientProfile?
   supplierProfile SupplierProfile?
   employee        Employee?
 
-  ordersAsClient  Order[]             @relation("OrderClient")
-  ordersAsSeller  Order[]             @relation("OrderSeller")
-  ordersAssigned  Order[]             @relation("OrderAssigned")
-  deliveriesPaid  Order[]             @relation("OrderDeliveryPaidTo")
+  ordersAsClient         Order[]               @relation("OrderClient")
+  ordersAsSeller         Order[]               @relation("OrderSeller")
+  ordersAssigned         Order[]               @relation("OrderAssigned")
+  deliveriesPaid         Order[]               @relation("OrderDeliveryPaidTo")
   paymentsAsCounterparty Payment[]
-  callLogs        CallLog[]
-  crmHistory      CrmStageHistory[]
-  counterpartyNotes CounterpartyNote[]
-  extraExpenses   CounterpartyExpense[]
+  callLogs               CallLog[]
+  crmHistory             CrmStageHistory[]
+  counterpartyNotes      CounterpartyNote[]
+  extraExpenses          CounterpartyExpense[]
 
   @@index([type])
   @@index([deletedAt])
@@ -149,22 +151,22 @@ enum Currency {
 }
 
 model ClientProfile {
-  counterpartyId       String       @id
-  counterparty         Counterparty @relation(fields: [counterpartyId], references: [id], onDelete: Cascade)
-  customerKind         CustomerKind @default(RETAIL)
-  rating               Int?
-  funnel               CrmFunnel?
-  stage                String?
-  assignedEmployeeId   String?
-  source               String?
-  resaleScheduledAt    DateTime?
-  currentDebtCache     Float        @default(0)
+  counterpartyId      String       @id
+  counterparty        Counterparty @relation(fields: [counterpartyId], references: [id], onDelete: Cascade)
+  customerKind        CustomerKind @default(RETAIL)
+  rating              Int?
+  funnel              CrmFunnel?
+  stage               String?
+  assignedEmployeeId  String?
+  source              String?
+  resaleScheduledAt   DateTime?
+  currentDebtCache    Float        @default(0)
   // Credit limit (1-etap)
-  creditLimit          Float?
-  creditLimitCurrency  Currency     @default(UZS)
-  creditLimitEnabled   Boolean      @default(false)
-  createdAt            DateTime     @default(now())
-  updatedAt            DateTime     @updatedAt
+  creditLimit         Float?
+  creditLimitCurrency Currency     @default(UZS)
+  creditLimitEnabled  Boolean      @default(false)
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
 }
 
 enum CustomerKind {
@@ -173,32 +175,32 @@ enum CustomerKind {
 }
 
 model SupplierProfile {
-  counterpartyId       String       @id
-  counterparty         Counterparty @relation(fields: [counterpartyId], references: [id], onDelete: Cascade)
-  totalPurchasedCache  Float        @default(0)
-  ordersCountCache     Int          @default(0)
-  createdAt            DateTime     @default(now())
-  updatedAt            DateTime     @updatedAt
+  counterpartyId      String       @id
+  counterparty        Counterparty @relation(fields: [counterpartyId], references: [id], onDelete: Cascade)
+  totalPurchasedCache Float        @default(0)
+  ordersCountCache    Int          @default(0)
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
 }
 
 model Employee {
-  counterpartyId       String       @id
-  counterparty         Counterparty @relation(fields: [counterpartyId], references: [id], onDelete: Cascade)
-  userId               String?      @unique
-  user                 User?        @relation(fields: [userId], references: [id])
-  position             String?
+  counterpartyId  String           @id
+  counterparty    Counterparty     @relation(fields: [counterpartyId], references: [id], onDelete: Cascade)
+  userId          String?          @unique
+  user            User?            @relation(fields: [userId], references: [id])
+  position        String?
   // Haydovchi bo'lsa — buyurtma logistika bo'limida tanlaganda avtomatik
   // to'ldirish uchun (Yetkazish (logistika) paneli).
-  carNumber            String?
-  baseSalary           Float        @default(0)
-  salaryCurrency       Currency     @default(UZS)
-  salaryType           SalaryType   @default(FIXED)
-  kpiPercentage        Float        @default(0)
-  startDate            DateTime?
-  attendance           Attendance[]
-  payrollAccruals      PayrollAccrual[]
-  createdAt            DateTime     @default(now())
-  updatedAt            DateTime     @updatedAt
+  carNumber       String?
+  baseSalary      Float            @default(0)
+  salaryCurrency  Currency         @default(UZS)
+  salaryType      SalaryType       @default(FIXED)
+  kpiPercentage   Float            @default(0)
+  startDate       DateTime?
+  attendance      Attendance[]
+  payrollAccruals PayrollAccrual[]
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
 }
 
 enum SalaryType {
@@ -237,11 +239,11 @@ model CounterpartyExpense {
 // ─────────────────────────────────────────────────────────────
 
 model Warehouse {
-  id        String     @id @default(cuid())
-  name      String     @unique
+  id        String   @id @default(cuid())
+  name      String   @unique
   address   String?
-  isActive  Boolean    @default(true)
-  createdAt DateTime   @default(now())
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
 
   catalogProducts CatalogProduct[]
   inventoryLots   InventoryLot[]
@@ -266,57 +268,57 @@ model ProductCategory {
   createdAt DateTime          @default(now())
   updatedAt DateTime          @updatedAt
 
-  products  CatalogProduct[]
+  products CatalogProduct[]
 
   @@index([parentId])
 }
 
 model CatalogProduct {
-  id              String            @id @default(cuid())
-  sku             String            @unique
-  code            String?
-  name            String
-  displayName     String?
-  categoryId      String?
-  category        ProductCategory?  @relation(fields: [categoryId], references: [id])
-  unitType        UnitType          @default(DONA)
-  unitQuantity    Float             @default(1)
-  baseCost        Float?
-  baseCostCurrency Currency         @default(UZS)
-  basePrice       Float?
-  basePriceCurrency Currency        @default(UZS)
-  minPrice        Float?
-  minPriceCurrency Currency         @default(UZS)
-  color           String?
-  thicknessMm     Float?
-  model           String?
-  type            String?
-  weight          Float?
-  volume          Float?
-  imageUrl        String?
-  extraExpenses   Json?
-  supplierId      String?
-  warehouseId     String?
-  warehouse       Warehouse?        @relation(fields: [warehouseId], references: [id])
-  status          String            @default("active")
-  lowStockThreshold Float           @default(0)
+  id                String           @id @default(cuid())
+  sku               String           @unique
+  code              String?
+  name              String
+  displayName       String?
+  categoryId        String?
+  category          ProductCategory? @relation(fields: [categoryId], references: [id])
+  unitType          UnitType         @default(DONA)
+  unitQuantity      Float            @default(1)
+  baseCost          Float?
+  baseCostCurrency  Currency         @default(UZS)
+  basePrice         Float?
+  basePriceCurrency Currency         @default(UZS)
+  minPrice          Float?
+  minPriceCurrency  Currency         @default(UZS)
+  color             String?
+  thicknessMm       Float?
+  model             String?
+  type              String?
+  weight            Float?
+  volume            Float?
+  imageUrl          String?
+  extraExpenses     Json?
+  supplierId        String?
+  warehouseId       String?
+  warehouse         Warehouse?       @relation(fields: [warehouseId], references: [id])
+  status            String           @default("active")
+  lowStockThreshold Float            @default(0)
   // Mijozga sotiladigan tayyor mahsulotmi (true) yoki faqat retseptda
   // ishlatiladigan xomashyo (false)?  Xomashyo (bitum, folga, mel...)
   // "Yangi buyurtma" va "Kassa" mahsulot ro'yxatida ko'rinmasligi kerak —
   // ular faqat Retsept (BOM) ingredient sifatida tanlanadi.
-  isSellable      Boolean           @default(true)
-  createdAt       DateTime          @default(now())
-  updatedAt       DateTime          @updatedAt
+  isSellable        Boolean          @default(true)
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
 
-  lots            InventoryLot[]
-  rolls           InventoryRoll[]
-  remnants        Remnant[]
-  stockMovements  StockMovement[]
-  orderItems      OrderItem[]
-  priceHistory    ProductPriceHistory[]
-  recipes         Recipe[]
-  usedInRecipes   RecipeIngredient[]  @relation("RecipeMaterial")
-  transferItems   StockTransferItem[]
+  lots           InventoryLot[]
+  rolls          InventoryRoll[]
+  remnants       Remnant[]
+  stockMovements StockMovement[]
+  orderItems     OrderItem[]
+  priceHistory   ProductPriceHistory[]
+  recipes        Recipe[]
+  usedInRecipes  RecipeIngredient[]    @relation("RecipeMaterial")
+  transferItems  StockTransferItem[]
 
   @@index([categoryId])
   @@index([warehouseId])
@@ -338,36 +340,36 @@ model ProductPriceHistory {
 }
 
 enum UnitType {
-  DONA        // piece
-  METR        // linear meter
-  M2          // square meter
-  MM          // millimeter (roll width)
-  KG          // kilogram
-  LITR        // liter
+  DONA // piece
+  METR // linear meter
+  M2 // square meter
+  MM // millimeter (roll width)
+  KG // kilogram
+  LITR // liter
 }
 
 // Generic inventory lot (for non-roll goods)
 model InventoryLot {
-  id               String         @id @default(cuid())
-  catalogProductId String
-  catalogProduct   CatalogProduct @relation(fields: [catalogProductId], references: [id])
-  warehouseId      String
-  warehouse        Warehouse      @relation(fields: [warehouseId], references: [id])
-  qty              Float          @default(0)
-  unitType         UnitType       @default(DONA)
-  cost             Float?
-  costCurrency     Currency       @default(UZS)
-  price            Float?
-  priceCurrency    Currency       @default(UZS)
-  supplierId       String?
-  invoiceNo        String?
-  purchaseDate     DateTime?
-  lowStockThreshold Float         @default(0)
-  status           String         @default("active")
-  createdAt        DateTime       @default(now())
-  updatedAt        DateTime       @updatedAt
+  id                String         @id @default(cuid())
+  catalogProductId  String
+  catalogProduct    CatalogProduct @relation(fields: [catalogProductId], references: [id])
+  warehouseId       String
+  warehouse         Warehouse      @relation(fields: [warehouseId], references: [id])
+  qty               Float          @default(0)
+  unitType          UnitType       @default(DONA)
+  cost              Float?
+  costCurrency      Currency       @default(UZS)
+  price             Float?
+  priceCurrency     Currency       @default(UZS)
+  supplierId        String?
+  invoiceNo         String?
+  purchaseDate      DateTime?
+  lowStockThreshold Float          @default(0)
+  status            String         @default("active")
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
 
-  stockMovements   StockMovement[]
+  stockMovements StockMovement[]
 
   @@index([catalogProductId])
   @@index([warehouseId])
@@ -375,27 +377,27 @@ model InventoryLot {
 
 // Specialized roll lot (Beltech roll-cutting)
 model InventoryRoll {
-  id                 String         @id @default(cuid())
-  catalogProductId   String
-  catalogProduct     CatalogProduct @relation(fields: [catalogProductId], references: [id])
-  warehouseId        String?
-  warehouse          Warehouse?     @relation(fields: [warehouseId], references: [id])
-  totalWidthMm       Float
-  totalLengthMm      Float
-  remainingLengthMm  Float
-  status             RollStatus     @default(AVAILABLE)
-  batchNumber        String?
-  rollNumber         String?
-  supplierId         String?
-  receivedDate       DateTime?
-  cost               Float?
-  costCurrency       Currency       @default(UZS)
-  createdAt          DateTime       @default(now())
-  updatedAt          DateTime       @updatedAt
+  id                String         @id @default(cuid())
+  catalogProductId  String
+  catalogProduct    CatalogProduct @relation(fields: [catalogProductId], references: [id])
+  warehouseId       String?
+  warehouse         Warehouse?     @relation(fields: [warehouseId], references: [id])
+  totalWidthMm      Float
+  totalLengthMm     Float
+  remainingLengthMm Float
+  status            RollStatus     @default(AVAILABLE)
+  batchNumber       String?
+  rollNumber        String?
+  supplierId        String?
+  receivedDate      DateTime?
+  cost              Float?
+  costCurrency      Currency       @default(UZS)
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
 
-  remnants           Remnant[]      @relation("SourceRoll")
-  orderItems         OrderItem[]
-  stockMovements     StockMovement[]
+  remnants       Remnant[]       @relation("SourceRoll")
+  orderItems     OrderItem[]
+  stockMovements StockMovement[]
 
   @@index([catalogProductId])
   @@index([status])
@@ -409,61 +411,61 @@ enum RollStatus {
 }
 
 model Remnant {
-  id                String         @id @default(cuid())
-  catalogProductId  String
-  catalogProduct    CatalogProduct @relation(fields: [catalogProductId], references: [id])
-  sourceRollId      String?
-  sourceRoll        InventoryRoll? @relation("SourceRoll", fields: [sourceRollId], references: [id])
-  sourceOrderId     String?
-  sourceOrder       Order?         @relation("SourceOrder", fields: [sourceOrderId], references: [id])
-  widthMm           Float
-  lengthMm          Float
-  areaM2            Float
-  status            String         @default("available")   // available | used
-  usedInOrderId     String?
-  usedInOrder       Order?         @relation("UsedInOrder", fields: [usedInOrderId], references: [id])
-  offsetX           Float?
-  offsetY           Float?
-  createdAt         DateTime       @default(now())
-  updatedAt         DateTime       @updatedAt
+  id               String         @id @default(cuid())
+  catalogProductId String
+  catalogProduct   CatalogProduct @relation(fields: [catalogProductId], references: [id])
+  sourceRollId     String?
+  sourceRoll       InventoryRoll? @relation("SourceRoll", fields: [sourceRollId], references: [id])
+  sourceOrderId    String?
+  sourceOrder      Order?         @relation("SourceOrder", fields: [sourceOrderId], references: [id])
+  widthMm          Float
+  lengthMm         Float
+  areaM2           Float
+  status           String         @default("available") // available | used
+  usedInOrderId    String?
+  usedInOrder      Order?         @relation("UsedInOrder", fields: [usedInOrderId], references: [id])
+  offsetX          Float?
+  offsetY          Float?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
 
   @@index([catalogProductId])
   @@index([status])
 }
 
 model AdditionalProduct {
-  id                    String    @id @default(cuid())
-  name                  String
-  unitType              UnitType  @default(DONA)
-  defaultPrice          Float?
-  defaultPriceCurrency  Currency  @default(UZS)
-  createdAt             DateTime  @default(now())
-  updatedAt             DateTime  @updatedAt
+  id                   String   @id @default(cuid())
+  name                 String
+  unitType             UnitType @default(DONA)
+  defaultPrice         Float?
+  defaultPriceCurrency Currency @default(UZS)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
 
-  orderItems            OrderAdditionalItem[]
+  orderItems OrderAdditionalItem[]
 }
 
 model StockMovement {
-  id               String           @id @default(cuid())
+  id               String         @id @default(cuid())
   catalogProductId String
-  catalogProduct   CatalogProduct   @relation(fields: [catalogProductId], references: [id])
+  catalogProduct   CatalogProduct @relation(fields: [catalogProductId], references: [id])
   inventoryLotId   String?
-  inventoryLot     InventoryLot?    @relation(fields: [inventoryLotId], references: [id])
+  inventoryLot     InventoryLot?  @relation(fields: [inventoryLotId], references: [id])
   inventoryRollId  String?
-  inventoryRoll    InventoryRoll?   @relation(fields: [inventoryRollId], references: [id])
+  inventoryRoll    InventoryRoll? @relation(fields: [inventoryRollId], references: [id])
   warehouseId      String
-  warehouse        Warehouse        @relation(fields: [warehouseId], references: [id])
+  warehouse        Warehouse      @relation(fields: [warehouseId], references: [id])
   type             MovementType
   qty              Float
   cost             Float?
-  currency         Currency         @default(UZS)
+  currency         Currency       @default(UZS)
   reason           String?
   orderId          String?
-  order            Order?           @relation(fields: [orderId], references: [id])
-  paymentMode      String?          // cash | debt
+  order            Order?         @relation(fields: [orderId], references: [id])
+  paymentMode      String? // cash | debt
   createdById      String?
-  createdBy        User?            @relation(fields: [createdById], references: [id])
-  createdAt        DateTime         @default(now())
+  createdBy        User?          @relation(fields: [createdById], references: [id])
+  createdAt        DateTime       @default(now())
 
   @@index([catalogProductId])
   @@index([warehouseId])
@@ -483,77 +485,77 @@ enum MovementType {
 // ─────────────────────────────────────────────────────────────
 
 model Order {
-  id                    String        @id @default(cuid())
-  orderNumber           String        @unique
-  proposalNumber        String?       @unique
-  contractNumber        String?
-  type                  OrderType     @default(RETAIL)
-  status                OrderStatus   @default(YANGI_SOROV)
-  priority              OrderPriority @default(NORMAL)
-  channel               OrderChannel?
-  fulfillmentType       FulfillmentType?
+  id              String           @id @default(cuid())
+  orderNumber     String           @unique
+  proposalNumber  String?          @unique
+  contractNumber  String?
+  type            OrderType        @default(RETAIL)
+  status          OrderStatus      @default(YANGI_SOROV)
+  priority        OrderPriority    @default(NORMAL)
+  channel         OrderChannel?
+  fulfillmentType FulfillmentType?
 
-  clientId              String?
-  client                Counterparty? @relation("OrderClient", fields: [clientId], references: [id])
-  clientNameSnapshot    String?
-  clientPhoneSnapshot   String?
+  clientId            String?
+  client              Counterparty? @relation("OrderClient", fields: [clientId], references: [id])
+  clientNameSnapshot  String?
+  clientPhoneSnapshot String?
 
-  sellerEmployeeId      String?
-  seller                Counterparty? @relation("OrderSeller", fields: [sellerEmployeeId], references: [id])
-  assignedEmployeeId    String?
-  assignedEmployee      Counterparty? @relation("OrderAssigned", fields: [assignedEmployeeId], references: [id])
+  sellerEmployeeId   String?
+  seller             Counterparty? @relation("OrderSeller", fields: [sellerEmployeeId], references: [id])
+  assignedEmployeeId String?
+  assignedEmployee   Counterparty? @relation("OrderAssigned", fields: [assignedEmployeeId], references: [id])
 
-  estimatedAmount       Float?
-  agreedAmount          Float?
-  paidAmount            Float         @default(0)
-  discountPercent       Float         @default(0)
-  discountAmount        Float         @default(0)
-  totalAreaM2           Float?
+  estimatedAmount Float?
+  agreedAmount    Float?
+  paidAmount      Float  @default(0)
+  discountPercent Float  @default(0)
+  discountAmount  Float  @default(0)
+  totalAreaM2     Float?
 
-  orderCurrency         Currency      @default(UZS)
-  exchangeRateSnapshot  Float?
-  taxRate               Float         @default(0)
+  orderCurrency        Currency @default(UZS)
+  exchangeRateSnapshot Float?
+  taxRate              Float    @default(0)
 
-  paymentType           PaymentType?
-  scheduledAt           DateTime?
-  expectedDeliveryDate  DateTime?
-  deliveryAddress       String?
-  nextFollowupAt        DateTime?
-  followupNote          String?
+  paymentType          PaymentType?
+  scheduledAt          DateTime?
+  expectedDeliveryDate DateTime?
+  deliveryAddress      String?
+  nextFollowupAt       DateTime?
+  followupNote         String?
 
-  installmentMonthlyAmount Float?
-  installmentStartDate     DateTime?
-  installmentDueDay        Int?
-  installmentMonths        Int?
+  installmentMonthlyAmount   Float?
+  installmentStartDate       DateTime?
+  installmentDueDay          Int?
+  installmentMonths          Int?
   installmentNextPaymentDate DateTime?
 
   // Logistika (1-etap)
-  driverName            String?
-  driverPhone           String?
-  driverCarNumber       String?
-  deliveryCost          Float?
-  deliveryCostCurrency  Currency? @default(UZS)
-  deliveryPaidToId      String?
-  deliveryPaidTo        Counterparty? @relation("OrderDeliveryPaidTo", fields: [deliveryPaidToId], references: [id])
-  deliveryPaidAt        DateTime?
-  deliveredAt           DateTime?
-  receiverName          String?
-  receiverPhone         String?
-  receiverSignatureUrl  String?
-  receiverConfirmedAt   DateTime?
+  driverName           String?
+  driverPhone          String?
+  driverCarNumber      String?
+  deliveryCost         Float?
+  deliveryCostCurrency Currency?     @default(UZS)
+  deliveryPaidToId     String?
+  deliveryPaidTo       Counterparty? @relation("OrderDeliveryPaidTo", fields: [deliveryPaidToId], references: [id])
+  deliveryPaidAt       DateTime?
+  deliveredAt          DateTime?
+  receiverName         String?
+  receiverPhone        String?
+  receiverSignatureUrl String?
+  receiverConfirmedAt  DateTime?
 
-  note                  String?
-  createdAt             DateTime      @default(now())
-  updatedAt             DateTime      @updatedAt
+  note      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  items                 OrderItem[]
-  additionalItems       OrderAdditionalItem[]
-  payments              Payment[]
-  statusHistory         OrderStatusHistory[]
-  remnantsCreated       Remnant[]     @relation("SourceOrder")
-  remnantsUsed          Remnant[]     @relation("UsedInOrder")
-  stockMovements        StockMovement[]
-  extraExpenses         CounterpartyExpense[]
+  items           OrderItem[]
+  additionalItems OrderAdditionalItem[]
+  payments        Payment[]
+  statusHistory   OrderStatusHistory[]
+  remnantsCreated Remnant[]             @relation("SourceOrder")
+  remnantsUsed    Remnant[]             @relation("UsedInOrder")
+  stockMovements  StockMovement[]
+  extraExpenses   CounterpartyExpense[]
 
   @@index([clientId])
   @@index([status])
@@ -622,52 +624,52 @@ enum PaymentType {
 }
 
 model OrderItem {
-  id                  String          @id @default(cuid())
+  id                  String         @id @default(cuid())
   orderId             String
-  order               Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  order               Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
   catalogProductId    String
-  catalogProduct      CatalogProduct  @relation(fields: [catalogProductId], references: [id])
+  catalogProduct      CatalogProduct @relation(fields: [catalogProductId], references: [id])
   productNameSnapshot String
   quantity            Float
-  unitType            UnitType        @default(DONA)
+  unitType            UnitType       @default(DONA)
   unitPrice           Float
-  currency            Currency        @default(UZS)
+  currency            Currency       @default(UZS)
 
   // Zakazga qarab qaysi retsept varianti ishlatilishi (masalan
   // "arzonroq"/"standart"/"qimmatroq") — meeting: "zakazga qarab...
   // mijoz qimmatroq olaman desa, o'shanga qarab qilib beramiz."
   // Bo'sh bo'lsa — eski xatti-harakat (birinchi faol retsept) ishlatiladi.
-  recipeId            String?
-  recipe              Recipe?         @relation(fields: [recipeId], references: [id])
+  recipeId String?
+  recipe   Recipe? @relation(fields: [recipeId], references: [id])
 
   // Cut-specific (manufacturing)
-  rollId              String?
-  roll                InventoryRoll?  @relation(fields: [rollId], references: [id])
-  widthMm             Float?
-  lengthMm            Float?
-  areaM2              Float?
-  wasteAreaM2         Float?
-  joiningMethod       String?
+  rollId        String?
+  roll          InventoryRoll? @relation(fields: [rollId], references: [id])
+  widthMm       Float?
+  lengthMm      Float?
+  areaM2        Float?
+  wasteAreaM2   Float?
+  joiningMethod String?
 
-  createdAt           DateTime        @default(now())
+  createdAt DateTime @default(now())
 
   @@index([orderId])
   @@index([catalogProductId])
 }
 
 model OrderAdditionalItem {
-  id                    String              @id @default(cuid())
-  orderId               String
-  order                 Order               @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  additionalProductId   String?
-  additionalProduct     AdditionalProduct?  @relation(fields: [additionalProductId], references: [id])
-  name                  String
-  quantity              Float
-  unitPrice             Float
-  totalPrice            Float
-  currency              Currency            @default(UZS)
-  note                  String?
-  createdAt             DateTime            @default(now())
+  id                  String             @id @default(cuid())
+  orderId             String
+  order               Order              @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  additionalProductId String?
+  additionalProduct   AdditionalProduct? @relation(fields: [additionalProductId], references: [id])
+  name                String
+  quantity            Float
+  unitPrice           Float
+  totalPrice          Float
+  currency            Currency           @default(UZS)
+  note                String?
+  createdAt           DateTime           @default(now())
 
   @@index([orderId])
 }
@@ -690,16 +692,29 @@ model OrderStatusHistory {
 // ─────────────────────────────────────────────────────────────
 
 model Account {
-  id           String       @id @default(cuid())
-  name         String
-  type         AccountType
-  currency     Currency     @default(UZS)
-  balanceCache Float        @default(0)
-  isActive     Boolean      @default(true)
-  createdAt    DateTime     @default(now())
-  updatedAt    DateTime     @updatedAt
+  id             String      @id @default(cuid())
+  name           String
+  type           AccountType
+  currency       Currency    @default(UZS)
+  balanceCache   Float       @default(0)
+  isActive       Boolean     @default(true)
+  // Hisob tizimga kiritilgan paytdagi haqiqiy pul (ko'chirma shundan boshlanadi)
+  openingBalance Float       @default(0)
+  // Bank hisob raqami yoki terminal kodi
+  accountNumber  String?
+  // Kartaning rangi (emerald, indigo ...) - faqat ko'rinish uchun
+  color          String?
+  // Ekrandagi tartib
+  sortOrder      Int         @default(0)
+  // Guruh: "Naqd", "Bank hisoblari" ... - faqat ekranda guruhlash uchun
+  groupName      String?
+  notes          String?
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
 
-  payments     Payment[]
+  payments          Payment[]          @relation("PaymentAccount")
+  incomingTransfers Payment[]          @relation("PaymentTargetAccount")
+  recurringPayments RecurringPayment[]
 }
 
 enum AccountType {
@@ -708,65 +723,170 @@ enum AccountType {
 }
 
 model TransactionCategory {
-  id              String              @id @default(cuid())
-  name            String              @unique
-  type            String              // income | expense
-  counterpartyMode String?            // mijoz | hodim | other
-  createdAt       DateTime            @default(now())
+  id               String    @id @default(cuid())
+  name             String    @unique
+  type             String // income | expense
+  counterpartyMode String? // mijoz | hodim | other
+  color            String?
+  // Emoji belgi (ixtiyoriy)
+  icon             String?
+  sortOrder        Int       @default(0)
+  // Tizim kategoriyasi (komissiya, balansni to'g'rilash) - o'chirilmaydi, oynada tanlanmaydi
+  isSystem         Boolean   @default(false)
+  // Arxivda: yangi yozuvda tanlanmaydi, tarixda qoladi
+  archivedAt       DateTime?
+  createdAt        DateTime  @default(now())
 
-  subcategories   TransactionSubcategory[]
-  payments        Payment[]
+  subcategories     TransactionSubcategory[]
+  payments          Payment[]
+  recurringPayments RecurringPayment[]
 }
 
 model TransactionSubcategory {
-  id          String              @id @default(cuid())
-  categoryId  String
-  category    TransactionCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
-  name        String
-  createdAt   DateTime            @default(now())
+  id         String              @id @default(cuid())
+  categoryId String
+  category   TransactionCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  name       String
+  sortOrder  Int                 @default(0)
+  archivedAt DateTime?
+  createdAt  DateTime            @default(now())
 
-  payments    Payment[]
+  payments Payment[]
+}
+
+// Moliya bo'limi (xarajat/daromad markazi): Ishlab chiqarish, Savdo, Ma'muriyat ...
+// Operatsiyada bo'limning NOMI turadi; nom o'zgarsa operatsiyalar ham yangilanadi.
+model FinanceDepartment {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String?
+  color       String?
+  isActive    Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+// Operatsiyaga biriktirilgan fayl (chek, hisob-faktura). Bo'lingan to'lovning
+// hamma qismi bitta faylga ishora qiladi.
+model PaymentAttachment {
+  id        String   @id @default(cuid())
+  name      String
+  mime      String
+  size      Int
+  data      Bytes
+  createdAt DateTime @default(now())
+
+  payments Payment[]
+}
+
+// Takroriy to'lovlar: obunalar va doimiy xizmatlar (internet, ijara, dastur ...).
+// "To'landi" - odatdagi chiqim yoziladi va keyingi muddat suriladi.
+model RecurringPayment {
+  id               String               @id @default(cuid())
+  name             String
+  amount           Float
+  currency         Currency             @default(UZS)
+  accountId        String?
+  account          Account?             @relation(fields: [accountId], references: [id])
+  categoryId       String?
+  category         TransactionCategory? @relation(fields: [categoryId], references: [id])
+  department       String?
+  counterpartyName String?
+  // daily | weekly | monthly | yearly
+  interval         String               @default("monthly")
+  nextDueOn        DateTime             @db.Date
+  isActive         Boolean              @default(true)
+  notes            String?
+  lastPaidAt       DateTime?
+  // Qaysi muddat uchun eslatma yuborilgan (takror yubormaslik uchun)
+  remindedForDue   DateTime?            @db.Date
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+
+  payments Payment[]
+
+  @@index([isActive, nextDueOn])
 }
 
 model Payment {
-  id                       String                   @id @default(cuid())
-  date                     DateTime                 @default(now())
+  id                       String             @id @default(cuid())
+  // Odam o'qiydigan ketma-ket raqam: ekranda TR-1001
+  seq                      Int                @unique @default(autoincrement())
+  date                     DateTime           @default(now())
   type                     PaymentTxType
+  // Faqat CONFIRMED balansga va hisobotlarga kiradi
+  status                   PaymentStatus      @default(CONFIRMED)
+  paymentMethod            PaymentMethod      @default(CASH)
+  // Chek / hujjat raqami: CHK-1001, EXP-1002, TRF-1003, ADJ-1004
+  receiptNumber            String?
   accountId                String?
-  account                  Account?                 @relation(fields: [accountId], references: [id])
+  account                  Account?           @relation("PaymentAccount", fields: [accountId], references: [id])
+  // Faqat ko'chirishda (TRANSFER): qabul qiluvchi hisob
+  targetAccountId          String?
+  targetAccount            Account?           @relation("PaymentTargetAccount", fields: [targetAccountId], references: [id])
+  // Valyutalararo ko'chirishda qabul qiluvchi hisobga tushgan summa (uning valyutasida)
+  targetAmount             Float?
+  // Dollar ekvivalenti (exchangeRateSnapshot = 1 USD necha hisob valyutasida)
+  usdAmount                Float?
+  department               String?
+  project                  String?
+  // "Kim" - to'lovga mas'ul xodim (kiritgan odamdan farq qilishi mumkin)
+  responsibleId            String?
+  responsible              User?              @relation("PaymentResponsible", fields: [responsibleId], references: [id])
+  // Takroriy belgisi: daily | weekly | monthly | yearly (faqat belgi)
+  recurrence               String?
+  recurrenceNextOn         DateTime?          @db.Date
+  attachmentId             String?
+  attachment               PaymentAttachment? @relation(fields: [attachmentId], references: [id])
+  recurringPaymentId       String?
+  recurringPayment         RecurringPayment?  @relation(fields: [recurringPaymentId], references: [id])
   counterpartyId           String?
-  counterparty             Counterparty?            @relation(fields: [counterpartyId], references: [id])
+  counterparty             Counterparty?      @relation(fields: [counterpartyId], references: [id])
   counterpartyNameSnapshot String?
 
-  amount                   Float
-  currency                 Currency                 @default(UZS)
-  exchangeRateSnapshot     Float?
-  originalAmount           Float?
-  originalCurrency         Currency?
+  amount               Float
+  currency             Currency  @default(UZS)
+  exchangeRateSnapshot Float?
+  originalAmount       Float?
+  originalCurrency     Currency?
 
-  categoryId               String?
-  category                 TransactionCategory?     @relation(fields: [categoryId], references: [id])
-  subcategoryId            String?
-  subcategory              TransactionSubcategory?  @relation(fields: [subcategoryId], references: [id])
+  categoryId    String?
+  category      TransactionCategory?    @relation(fields: [categoryId], references: [id])
+  subcategoryId String?
+  subcategory   TransactionSubcategory? @relation(fields: [subcategoryId], references: [id])
 
-  description              String?
-  sourceType               PaymentSource
-  sourceId                 String?
-  sourceLabel              String?
+  description String?
+  sourceType  PaymentSource
+  sourceId    String?
+  sourceLabel String?
 
-  orderId                  String?
-  order                    Order?                   @relation(fields: [orderId], references: [id])
+  orderId String?
+  order   Order?  @relation(fields: [orderId], references: [id])
 
-  voidedAt                 DateTime?
-  voidedById               String?
-  voidedBy                 User?                    @relation("PaymentVoidedBy", fields: [voidedById], references: [id])
-  voidReason               String?
+  voidedAt   DateTime?
+  voidedById String?
+  voidedBy   User?     @relation("PaymentVoidedBy", fields: [voidedById], references: [id])
+  voidReason String?
 
-  createdById              String?
-  createdBy                User?                    @relation("PaymentCreatedBy", fields: [createdById], references: [id])
-  createdAt                DateTime                 @default(now())
+  createdById String?
+  createdBy   User?    @relation("PaymentCreatedBy", fields: [createdById], references: [id])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now()) @updatedAt
+
+  // Korzina: deletedAt + sabab. "Butunlay o'chirish" - purgedAt (yozuv bazada iz sifatida qoladi)
+  deletedAt     DateTime?
+  deletedReason String?
+  deletedById   String?
+  deletedBy     User?     @relation("PaymentDeletedBy", fields: [deletedById], references: [id])
+  purgedAt      DateTime?
 
   @@index([date])
+  @@index([deletedAt])
+  @@index([status])
+  @@index([accountId])
+  @@index([targetAccountId])
+  @@index([recurringPaymentId])
   @@index([type])
   @@index([sourceType, sourceId])
   @@index([counterpartyId])
@@ -781,7 +901,22 @@ enum PaymentTxType {
   TRANSFER
 }
 
+enum PaymentStatus {
+  CONFIRMED
+  PENDING
+  CANCELLED
+}
+
+enum PaymentMethod {
+  CASH
+  CARD
+  BANK
+  PAYME
+  CLICK
+}
+
 enum PaymentSource {
+  ADJUSTMENT
   ORDER
   EXPENSE
   PAYROLL
@@ -794,21 +929,20 @@ enum PaymentSource {
   MANUAL
 }
 
-
 // ─────────────────────────────────────────────────────────────
 //  HR / Payroll / Attendance
 // ─────────────────────────────────────────────────────────────
 
 model Attendance {
-  id            String              @id @default(cuid())
-  employeeId    String
-  employee      Employee            @relation(fields: [employeeId], references: [counterpartyId], onDelete: Cascade)
-  clockIn       DateTime
-  clockOut      DateTime?
-  totalHours    Float?
-  date          DateTime
-  pauses        AttendancePause[]
-  createdAt     DateTime            @default(now())
+  id         String            @id @default(cuid())
+  employeeId String
+  employee   Employee          @relation(fields: [employeeId], references: [counterpartyId], onDelete: Cascade)
+  clockIn    DateTime
+  clockOut   DateTime?
+  totalHours Float?
+  date       DateTime
+  pauses     AttendancePause[]
+  createdAt  DateTime          @default(now())
 
   @@index([employeeId])
   @@index([date])
@@ -826,14 +960,14 @@ model AttendancePause {
 }
 
 model PayrollAccrual {
-  id          String   @id @default(cuid())
-  employeeId  String
-  employee    Employee @relation(fields: [employeeId], references: [counterpartyId], onDelete: Cascade)
-  period      String   // YYYY-MM
-  amount      Float
-  currency    Currency @default(UZS)
-  note        String?
-  createdAt   DateTime @default(now())
+  id         String   @id @default(cuid())
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [counterpartyId], onDelete: Cascade)
+  period     String // YYYY-MM
+  amount     Float
+  currency   Currency @default(UZS)
+  note       String?
+  createdAt  DateTime @default(now())
 
   // Bitta oy ichida bir necha marta to'lanishi mumkin (avans + qolgan
   // qism) — shuning uchun employeeId+period endi unique emas, har bir
@@ -847,20 +981,20 @@ model PayrollAccrual {
 // ─────────────────────────────────────────────────────────────
 
 model CrmStageConfig {
-  id                     String     @id @default(cuid())
-  funnel                 CrmFunnel
-  stageKey               String
-  label                  String
-  order                  Int
-  color                  String?
-  isTerminal             Boolean    @default(false)
-  requiresReason         Boolean    @default(false)
-  requiresResaleDate     Boolean    @default(false)
-  triggersOrderCreation  Boolean    @default(false)
-  createdAt              DateTime   @default(now())
+  id                    String    @id @default(cuid())
+  funnel                CrmFunnel
+  stageKey              String
+  label                 String
+  order                 Int
+  color                 String?
+  isTerminal            Boolean   @default(false)
+  requiresReason        Boolean   @default(false)
+  requiresResaleDate    Boolean   @default(false)
+  triggersOrderCreation Boolean   @default(false)
+  createdAt             DateTime  @default(now())
 
-  reasons                CrmStageReason[]
-  history                CrmStageHistory[]
+  reasons CrmStageReason[]
+  history CrmStageHistory[]
 
   @@unique([funnel, stageKey])
 }
@@ -871,41 +1005,41 @@ enum CrmFunnel {
 }
 
 model CrmStageReason {
-  id           String         @id @default(cuid())
+  id            String         @id @default(cuid())
   stageConfigId String
-  stageConfig  CrmStageConfig @relation(fields: [stageConfigId], references: [id], onDelete: Cascade)
-  reasonLabel  String
-  createdAt    DateTime       @default(now())
+  stageConfig   CrmStageConfig @relation(fields: [stageConfigId], references: [id], onDelete: Cascade)
+  reasonLabel   String
+  createdAt     DateTime       @default(now())
 }
 
 model CrmStageHistory {
-  id             String          @id @default(cuid())
-  clientId       String
-  client         Counterparty    @relation(fields: [clientId], references: [id], onDelete: Cascade)
-  funnel         CrmFunnel
-  fromStage      String?
-  toStage        String
-  stageConfigId  String?
-  stageConfig    CrmStageConfig? @relation(fields: [stageConfigId], references: [id])
-  reason         String?
-  changedBy      String?
-  changedAt      DateTime        @default(now())
+  id            String          @id @default(cuid())
+  clientId      String
+  client        Counterparty    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  funnel        CrmFunnel
+  fromStage     String?
+  toStage       String
+  stageConfigId String?
+  stageConfig   CrmStageConfig? @relation(fields: [stageConfigId], references: [id])
+  reason        String?
+  changedBy     String?
+  changedAt     DateTime        @default(now())
 
   @@index([clientId])
   @@index([changedAt])
 }
 
 model CallLog {
-  id                String       @id @default(cuid())
-  externalEventId   String?      @unique
-  action            String       // call.start | call.answer | call.finish
-  direction         String       // in | out
-  phone             String
-  clientId          String?
-  client            Counterparty? @relation(fields: [clientId], references: [id])
-  recordingUrl      String?
-  rawPayload        Json?
-  occurredAt        DateTime     @default(now())
+  id              String        @id @default(cuid())
+  externalEventId String?       @unique
+  action          String // call.start | call.answer | call.finish
+  direction       String // in | out
+  phone           String
+  clientId        String?
+  client          Counterparty? @relation(fields: [clientId], references: [id])
+  recordingUrl    String?
+  rawPayload      Json?
+  occurredAt      DateTime      @default(now())
 
   @@index([clientId])
   @@index([occurredAt])
@@ -916,15 +1050,15 @@ model CallLog {
 // ─────────────────────────────────────────────────────────────
 
 model Notification {
-  id        String              @id @default(cuid())
+  id        String           @id @default(cuid())
   userId    String?
-  user      User?               @relation(fields: [userId], references: [id])
-  type      NotificationType    @default(INFO)
+  user      User?            @relation(fields: [userId], references: [id])
+  type      NotificationType @default(INFO)
   title     String
   body      String?
   link      String?
   readAt    DateTime?
-  createdAt DateTime            @default(now())
+  createdAt DateTime         @default(now())
 
   @@index([userId, readAt])
   @@index([createdAt])
@@ -944,20 +1078,20 @@ model Setting {
 }
 
 model UserDashboardSetting {
-  userId               String @id
-  user                 User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  visibleCards         Json   @default("[]")
-  warehouseColumnSettings Json? @default("{}")
-  language             String @default("uz")
-  updatedAt            DateTime @updatedAt
+  userId                  String   @id
+  user                    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  visibleCards            Json     @default("[]")
+  warehouseColumnSettings Json?    @default("{}")
+  language                String   @default("uz")
+  updatedAt               DateTime @updatedAt
 }
 
 model FxRate {
-  id           String   @id @default(cuid())
-  base         Currency
-  quote        Currency
-  rate         Float
-  effectiveAt  DateTime @default(now())
+  id          String   @id @default(cuid())
+  base        Currency
+  quote       Currency
+  rate        Float
+  effectiveAt DateTime @default(now())
 
   @@index([base, quote, effectiveAt])
 }
@@ -967,36 +1101,36 @@ model FxRate {
 // ─────────────────────────────────────────────────────────────
 
 model Recipe {
-  id                String              @id @default(cuid())
+  id                String         @id @default(cuid())
   catalogProductId  String
-  catalogProduct    CatalogProduct      @relation(fields: [catalogProductId], references: [id], onDelete: Cascade)
-  variantName       String              @default("Standart")
-  outputQty         Float               @default(1)     // 1 rulon uchun
-  outputUnit        UnitType            @default(DONA)
-  laborCost         Float?              // donaga to'lov (masalan 3000 so'm/dona)
-  laborCostCurrency Currency            @default(UZS)
-  isActive          Boolean             @default(true)
+  catalogProduct    CatalogProduct @relation(fields: [catalogProductId], references: [id], onDelete: Cascade)
+  variantName       String         @default("Standart")
+  outputQty         Float          @default(1) // 1 rulon uchun
+  outputUnit        UnitType       @default(DONA)
+  laborCost         Float? // donaga to'lov (masalan 3000 so'm/dona)
+  laborCostCurrency Currency       @default(UZS)
+  isActive          Boolean        @default(true)
   note              String?
-  createdAt         DateTime            @default(now())
-  updatedAt         DateTime            @updatedAt
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
 
-  ingredients       RecipeIngredient[]
-  orderItems        OrderItem[]
+  ingredients RecipeIngredient[]
+  orderItems  OrderItem[]
 
   @@unique([catalogProductId, variantName])
   @@index([catalogProductId])
 }
 
 model RecipeIngredient {
-  id                    String            @id @default(cuid())
-  recipeId              String
-  recipe                Recipe            @relation(fields: [recipeId], references: [id], onDelete: Cascade)
-  materialProductId     String
-  materialProduct       CatalogProduct    @relation("RecipeMaterial", fields: [materialProductId], references: [id])
-  quantity              Float
-  unit                  UnitType
-  wastePercent          Float             @default(0)  // chiqindi foizi
-  createdAt             DateTime          @default(now())
+  id                String         @id @default(cuid())
+  recipeId          String
+  recipe            Recipe         @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  materialProductId String
+  materialProduct   CatalogProduct @relation("RecipeMaterial", fields: [materialProductId], references: [id])
+  quantity          Float
+  unit              UnitType
+  wastePercent      Float          @default(0) // chiqindi foizi
+  createdAt         DateTime       @default(now())
 
   @@index([recipeId])
   @@index([materialProductId])
@@ -1007,20 +1141,20 @@ model RecipeIngredient {
 // ─────────────────────────────────────────────────────────────
 
 model StockTransfer {
-  id              String               @id @default(cuid())
-  transferNumber  String               @unique
+  id              String         @id @default(cuid())
+  transferNumber  String         @unique
   fromWarehouseId String
-  fromWarehouse   Warehouse            @relation("TransferFrom", fields: [fromWarehouseId], references: [id])
+  fromWarehouse   Warehouse      @relation("TransferFrom", fields: [fromWarehouseId], references: [id])
   toWarehouseId   String
-  toWarehouse     Warehouse            @relation("TransferTo", fields: [toWarehouseId], references: [id])
-  status          TransferStatus       @default(PENDING)
+  toWarehouse     Warehouse      @relation("TransferTo", fields: [toWarehouseId], references: [id])
+  status          TransferStatus @default(PENDING)
   note            String?
   createdById     String?
-  createdBy       User?                @relation(fields: [createdById], references: [id])
-  createdAt       DateTime             @default(now())
+  createdBy       User?          @relation(fields: [createdById], references: [id])
+  createdAt       DateTime       @default(now())
   completedAt     DateTime?
 
-  items           StockTransferItem[]
+  items StockTransferItem[]
 
   @@index([fromWarehouseId])
   @@index([toWarehouseId])
@@ -1034,13 +1168,13 @@ enum TransferStatus {
 }
 
 model StockTransferItem {
-  id                String        @id @default(cuid())
-  transferId        String
-  transfer          StockTransfer @relation(fields: [transferId], references: [id], onDelete: Cascade)
-  catalogProductId  String
-  catalogProduct    CatalogProduct @relation(fields: [catalogProductId], references: [id])
-  quantity          Float
-  unitType          UnitType
+  id               String         @id @default(cuid())
+  transferId       String
+  transfer         StockTransfer  @relation(fields: [transferId], references: [id], onDelete: Cascade)
+  catalogProductId String
+  catalogProduct   CatalogProduct @relation(fields: [catalogProductId], references: [id])
+  quantity         Float
+  unitType         UnitType
 
   @@index([transferId])
 }

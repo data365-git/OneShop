@@ -278,3 +278,20 @@ a.panel:hover, .panel-hover:hover {
 @media (prefers-reduced-motion: reduce) {
   .spark-line, .spark-area, .spark-dot, .mini-bar { animation: none; }
 }
+
+/* Chekni chop etish: sahifadan faqat chek oynasi qog'ozga chiqadi */
+@media print {
+  body:has(.receipt-print) * {
+    visibility: hidden;
+  }
+  body:has(.receipt-print) .receipt-print,
+  body:has(.receipt-print) .receipt-print * {
+    visibility: visible;
+  }
+  body:has(.receipt-print) .receipt-print {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    max-width: 100%;
+  }
+}
