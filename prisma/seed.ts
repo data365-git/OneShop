@@ -554,21 +554,22 @@ async function main() {
       }
     }
     console.log("✅ Moliya tarixi (60 kun)");
-  }
 
-  // Boshlang'ich qoldiq = joriy balans - barcha operatsiyalar ta'siri
-  // (ko'chirma va "Boshlang'ich" ustuni shu qiymatdan boshlanadi)
-  for (const acc of await prisma.account.findMany()) {
-    const sums = await prisma.payment.groupBy({
-      by: ["type"],
-      where: { accountId: acc.id, voidedAt: null, deletedAt: null, status: "CONFIRMED", type: { not: "TRANSFER" } },
-      _sum: { amount: true },
-    });
-    const net = sums.reduce(
-      (s, r) => s + (r.type === "CASH_IN" || r.type === "BANK_IN" ? 1 : -1) * (r._sum.amount ?? 0),
-      0
-    );
-    await prisma.account.update({ where: { id: acc.id }, data: { openingBalance: Math.round((acc.balanceCache - net) * 100) / 100 } });
+    // Boshlang'ich qoldiq = joriy balans - demo operatsiyalar ta'siri.
+    // Faqat shu yerda (demo to'lovlar endigina yaratilganda): seed har deployda
+    // ishlaydi va real hisoblarning qoldig'iga tegmasligi kerak.
+    for (const acc of await prisma.account.findMany()) {
+      const sums = await prisma.payment.groupBy({
+        by: ["type"],
+        where: { accountId: acc.id, voidedAt: null, deletedAt: null, status: "CONFIRMED", type: { not: "TRANSFER" } },
+        _sum: { amount: true },
+      });
+      const net = sums.reduce(
+        (s, r) => s + (r.type === "CASH_IN" || r.type === "BANK_IN" ? 1 : -1) * (r._sum.amount ?? 0),
+        0
+      );
+      await prisma.account.update({ where: { id: acc.id }, data: { openingBalance: Math.round((acc.balanceCache - net) * 100) / 100 } });
+    }
   }
 
   // ── Payroll accrual (last month) ───────────────────────────
