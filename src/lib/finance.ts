@@ -965,7 +965,8 @@ export function toPaymentRow(p: PaymentWithRelations): PaymentRow {
     responsibleName: p.responsible?.name ?? null,
     createdByName: p.createdBy?.name ?? null,
     paymentMethod: p.paymentMethod,
-    description: p.description,
+    // Eski yozuvlardagi uzun tire - ko'rinishda oddiy "-"
+    description: p.description?.replace(/\u2014/g, "-") ?? null,
     sourceType: p.sourceType,
     sourceLabel: p.sourceLabel,
     orderId: p.orderId,

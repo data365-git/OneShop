@@ -75,7 +75,7 @@ export async function PUT(
             : newAccount.balanceCache;
         if (availableAfterRefund < body.amount) {
           throw new Error(
-            `${newAccount.name}da yetarli mablag' yo'q — mavjud: ${availableAfterRefund.toLocaleString("ru-RU")} ${newAccount.currency}`
+            `${newAccount.name}da yetarli mablag' yo'q - mavjud: ${availableAfterRefund.toLocaleString("ru-RU")} ${newAccount.currency}`
           );
         }
         await tx.account.update({
@@ -95,7 +95,7 @@ export async function PUT(
             type: newAccount.type === "CASH" ? "CASH_OUT" : "BANK_OUT",
             counterpartyId: employee.counterpartyId,
             counterpartyNameSnapshot: employee.counterparty.name,
-            description: body.note?.trim() || `Oylik — ${body.period}`,
+            description: body.note?.trim() || `Oylik - ${body.period}`,
           },
         });
       }
@@ -117,7 +117,7 @@ export async function PUT(
         userId: session.id,
         screen: "/xodimlar/oylik",
         action: "UPDATE",
-        description: `Oylik to'g'irlandi: ${employee.counterparty.name} — ${body.amount} ${newAccount.currency} (${body.period})`,
+        description: `Oylik to'g'irlandi: ${employee.counterparty.name} - ${body.amount} ${newAccount.currency} (${body.period})`,
       },
     });
 
@@ -125,7 +125,7 @@ export async function PUT(
       ok: true,
       warning: adjusted.hadPayment
         ? undefined
-        : "Bu yozuv bog'liq tranzaksiyasiz edi — yozuv to'g'irlandi, lekin hech qanday hisob balansi o'zgartirilmadi.",
+        : "Bu yozuv bog'liq tranzaksiyasiz edi - yozuv to'g'irlandi, lekin hech qanday hisob balansi o'zgartirilmadi.",
     });
   } catch (e) {
     return handleError(e);
@@ -165,7 +165,7 @@ export async function DELETE(
         userId: session.id,
         screen: "/xodimlar/oylik",
         action: "DELETE",
-        description: `Oylik yozuvi o'chirildi: ${accrual.employee.counterparty.name} — ${accrual.amount} ${accrual.currency} (${accrual.period}), pul hisobga qaytarildi`,
+        description: `Oylik yozuvi o'chirildi: ${accrual.employee.counterparty.name} - ${accrual.amount} ${accrual.currency} (${accrual.period}), pul hisobga qaytarildi`,
       },
     });
 

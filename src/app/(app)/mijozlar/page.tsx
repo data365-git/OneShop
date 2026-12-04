@@ -75,6 +75,21 @@ export default async function ClientsPage({
   ]);
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
 
+  // Qarz buyurtmalardan hisoblanadi (kelishilgan - to'langan), bosh sahifa
+  // va Qarzdorliklar bilan bir xil. counterparty.balanceValue yangilanmaydi.
+  const debtOrders = await prisma.order.findMany({
+    where: { clientId: { in: visible.map((c) => c.id) }, status: { not: "CANCELLED" } },
+    select: { clientId: true, agreedAmount: true, paidAmount: true, orderCurrency: true },
+  });
+  const debtOf = new Map<string, { amount: number; currency: string }>();
+  for (const o of debtOrders) {
+    const d = (o.agreedAmount ?? 0) - o.paidAmount;
+    if (!o.clientId || d <= 0) continue;
+    const cur = debtOf.get(o.clientId) ?? { amount: 0, currency: o.orderCurrency };
+    cur.amount += d;
+    debtOf.set(o.clientId, cur);
+  }
+
   return (
     <div>
       <PageHeader
@@ -124,7 +139,7 @@ export default async function ClientsPage({
                   <th className="text-left px-5 py-3">Telefon</th>
                   <th className="text-left px-5 py-3">Turi</th>
                   <th className="text-center px-5 py-3">Buyurtmalar</th>
-                  <th className="text-right px-5 py-3">Balans</th>
+                  <th className="text-right px-5 py-3">Qarz</th>
                   <th className="text-left px-5 py-3">Qo'shildi</th>
                 </tr>
               </thead>
@@ -174,17 +189,11 @@ export default async function ClientsPage({
                       {c._count.ordersAsClient}
                     </td>
                     <td className="px-5 py-3 text-right font-semibold whitespace-nowrap">
-                      <span
-                        className={
-                          c.balanceValue < 0
-                            ? "text-danger"
-                            : c.balanceValue > 0
-                              ? "text-success"
-                              : ""
-                        }
-                      >
-                        {formatMoney(c.balanceValue, c.balanceCurrency)}
-                      </span>
+{debtOf.get(c.id) ? (
+                        <span className="text-danger">{formatMoney(debtOf.get(c.id)!.amount, debtOf.get(c.id)!.currency)}</span>
+                      ) : (
+                        <span className="text-ink-soft font-normal">-</span>
+                      )}
                     </td>
                     <td className="px-5 py-3 text-ink-soft whitespace-nowrap">
                       {formatDate(c.createdAt)}

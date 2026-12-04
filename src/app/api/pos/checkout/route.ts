@@ -35,7 +35,7 @@ export async function POST(req: Request) {
     // to'g'ridan-to'g'ri (kursiz) qo'shib bo'lmaydi, balans buziladi.
     if (account.currency !== "UZS") {
       return jsonErr(
-        "Bu hisob so'mda emas — Kassa hozircha faqat so'mlik hisoblarga tushiradi",
+        "Bu hisob so'mda emas - Kassa hozircha faqat so'mlik hisoblarga tushiradi",
         422
       );
     }
@@ -75,7 +75,7 @@ export async function POST(req: Request) {
           sourceId: order.id,
           sourceLabel: order.orderNumber,
           orderId: order.id,
-          description: `POS sotuv — ${order.orderNumber}`,
+          description: `POS sotuv - ${order.orderNumber}`,
           createdById: session.id,
         },
       });

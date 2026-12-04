@@ -56,7 +56,7 @@ async function notifyClientAboutPayment(
   const lines = open
     .map(
       (o) =>
-        `• ${escape(o.orderNumber)} — qolgan: ${((o.agreedAmount ?? 0) - o.paidAmount).toLocaleString("ru-RU")} ${o.orderCurrency}`
+        `• ${escape(o.orderNumber)} - qolgan: ${((o.agreedAmount ?? 0) - o.paidAmount).toLocaleString("ru-RU")} ${o.orderCurrency}`
     )
     .join("\n");
   await sendMessage(

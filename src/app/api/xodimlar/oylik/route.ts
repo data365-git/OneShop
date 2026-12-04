@@ -39,13 +39,13 @@ export async function POST(req: Request) {
     if (!account) return jsonErr("Hisob topilmadi", 404);
     if (account.balanceCache < body.amount) {
       return jsonErr(
-        `${account.name}da yetarli mablag' yo'q — mavjud: ${account.balanceCache.toLocaleString("ru-RU")} ${account.currency}`,
+        `${account.name}da yetarli mablag' yo'q - mavjud: ${account.balanceCache.toLocaleString("ru-RU")} ${account.currency}`,
         422
       );
     }
 
     const type = account.type === "CASH" ? "CASH_OUT" : "BANK_OUT";
-    const description = body.note?.trim() || `Oylik — ${body.period}`;
+    const description = body.note?.trim() || `Oylik - ${body.period}`;
 
     const accrual = await prisma.$transaction(async (tx) => {
       await tx.account.update({
@@ -86,7 +86,7 @@ export async function POST(req: Request) {
         userId: session.id,
         screen: "/xodimlar/oylik",
         action: "CREATE",
-        description: `Oylik to'landi: ${employee.counterparty.name} — ${body.amount} ${account.currency} (${body.period})`,
+        description: `Oylik to'landi: ${employee.counterparty.name} - ${body.amount} ${account.currency} (${body.period})`,
       },
     });
 

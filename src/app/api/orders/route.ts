@@ -155,7 +155,7 @@ export async function POST(req: Request) {
         if (!paymentAccount) throw new Error("Hisob topilmadi");
         if (paymentAccount.currency !== body.orderCurrency) {
           throw new Error(
-            `Hisob valyutasi mos emas (${paymentAccount.currency} — buyurtma ${body.orderCurrency}da)`
+            `Hisob valyutasi mos emas (${paymentAccount.currency} - buyurtma ${body.orderCurrency}da)`
           );
         }
       }
@@ -269,8 +269,8 @@ export async function POST(req: Request) {
             counterpartyNameSnapshot: client?.name,
             description:
               body.paymentType === "FULL"
-                ? `To'liq to'lov — ${created.orderNumber}`
-                : `Zaklad (boshlang'ich to'lov) — ${created.orderNumber}`,
+                ? `To'liq to'lov - ${created.orderNumber}`
+                : `Zaklad (boshlang'ich to'lov) - ${created.orderNumber}`,
             createdById: session.id,
           },
         });
@@ -295,7 +295,7 @@ export async function POST(req: Request) {
       await sendGroupMessage(
         `👑 <b>VIP buyurtma!</b>\n` +
           `📦 ${escape(order.orderNumber)}\n` +
-          `👤 ${escape(order.clientNameSnapshot ?? "—")} — ${escape(order.clientPhoneSnapshot ?? "—")}\n` +
+          `👤 ${escape(order.clientNameSnapshot ?? "-")} - ${escape(order.clientPhoneSnapshot ?? "-")}\n` +
           `💰 ${(order.agreedAmount ?? 0).toLocaleString("ru-RU")} ${order.orderCurrency}`
       ).catch(() => {});
     }

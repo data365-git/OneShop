@@ -11,6 +11,7 @@ import { CreditCard, TrendingUp, TrendingDown, Wallet } from "lucide-react";
 import { paymentEffects, round2, tashkentDayStart, tashkentToday } from "@/lib/finance-core";
 import { paymentInclude, toPaymentRow } from "@/lib/finance";
 import { DirBadge, StatusBadge } from "@/components/finance/ui";
+import { signedMoney } from "@/components/finance/account-cards";
 
 export const dynamic = "force-dynamic";
 
@@ -86,9 +87,9 @@ export default async function AccountLedgerPage({
   const totalPages = Math.max(1, Math.ceil(all.length / PAGE_SIZE));
 
   const cards = [
-    { label: "Boshlang'ich qoldiq", value: opening, icon: <Wallet size={18} />, cls: "bg-slate-500" },
-    { label: "Umumiy kirim", value: income, icon: <TrendingUp size={18} />, cls: "bg-success", sub: `Bu oy: +${formatMoney(monthIn, account.currency)}` },
-    { label: "Umumiy chiqim", value: expense, icon: <TrendingDown size={18} />, cls: "bg-danger", sub: `Bu oy: -${formatMoney(monthOut, account.currency)}` },
+    { label: "Boshlang'ich qoldiq", value: opening, icon: <Wallet size={16} />, tone: opening < 0 ? "text-danger" : "text-ink" },
+    { label: "Umumiy kirim", value: income, icon: <TrendingUp size={16} />, tone: "text-success", sub: `Bu oy: ${signedMoney(monthIn, account.currency, true)}` },
+    { label: "Umumiy chiqim", value: expense, icon: <TrendingDown size={16} />, tone: "text-danger", sub: `Bu oy: ${signedMoney(-monthOut, account.currency)}` },
   ];
 
   return (
@@ -99,27 +100,24 @@ export default async function AccountLedgerPage({
         subtitle={`${accountTypeLabel[account.type]} · ${account.currency}${account.accountNumber ? ` · ${account.accountNumber}` : ""}${account.isActive ? "" : " · arxivda"}`}
         actions={
           <div className="flex items-center gap-2">
-            <Link
-              href={`/moliya/tranzaksiyalar?account=${account.id}`}
-              className="h-9 inline-flex items-center px-3 rounded-xl border border-border text-sm font-semibold hover:bg-gray-50"
-            >
-              Filtrlangan ro&apos;yxat
-            </Link>
-            <span className={cn("chip text-base font-bold py-1.5 px-4", account.balanceCache < 0 ? "bg-danger/10 text-danger" : "bg-primary/10 text-primary")}>
-              {formatMoney(account.balanceCache, account.currency)}
+            <span className={cn("chip text-[13px] py-1.5 px-3", account.balanceCache < 0 ? "bg-rose-50 text-rose-700" : "bg-blue-50 text-blue-700")}>
+              Balans: {signedMoney(account.balanceCache, account.currency)}
             </span>
+            <Link href={`/moliya/tranzaksiyalar?account=${account.id}`} className="btn-soft">
+              Tranzaksiyalarda ochish
+            </Link>
           </div>
         }
       />
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
         {cards.map((c) => (
           <div key={c.label} className="panel p-5">
-            <div className="flex items-center gap-3 mb-2">
-              <div className={cn("w-10 h-10 rounded-xl grid place-items-center text-white", c.cls)}>{c.icon}</div>
-              <span className="text-sm text-ink-soft font-medium">{c.label}</span>
+            <div className="flex items-center gap-2.5 mb-3">
+              <div className="w-8 h-8 rounded-xl grid place-items-center bg-blue-50 text-blue-600">{c.icon}</div>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-ink-soft">{c.label}</span>
             </div>
-            <p className="text-2xl font-bold">
+            <p className={cn("text-2xl font-extrabold tabular-nums", c.tone)}>
               <AnimatedNumber value={c.value} kind="money" currency={account.currency} />
             </p>
             {c.sub && <p className="text-xs text-ink-soft mt-1">{c.sub}</p>}
@@ -128,8 +126,8 @@ export default async function AccountLedgerPage({
       </div>
 
       <div className="panel overflow-hidden">
-        <div className="p-4 border-b border-border flex items-center justify-between">
-          <h3 className="font-bold">Ko&apos;chirma</h3>
+        <div className="px-5 py-3 border-b border-border flex items-center justify-between">
+          <h3 className="font-bold text-[15px]">Ko&apos;chirma</h3>
           <span className="text-xs text-ink-soft">{all.length} ta operatsiya</span>
         </div>
         {rows.length === 0 ? (
@@ -139,14 +137,14 @@ export default async function AccountLedgerPage({
             <table className="w-full text-[13px]">
               <thead>
                 <tr className="text-[11px] tracking-wider font-bold text-ink-soft uppercase border-b border-border bg-panel-2">
-                  <th className="text-left px-4 py-3">Raqam</th>
-                  <th className="text-left px-4 py-3">Sana</th>
-                  <th className="text-left px-4 py-3">Tur</th>
-                  <th className="text-left px-4 py-3">Kim / nima</th>
-                  <th className="text-left px-4 py-3">Manba</th>
-                  <th className="text-left px-4 py-3">Holat</th>
-                  <th className="text-right px-4 py-3">Summa</th>
-                  <th className="text-right px-4 py-3">Qoldiq</th>
+                  <th className="text-left px-3 py-3">Raqam</th>
+                  <th className="text-left px-3 py-3">Sana</th>
+                  <th className="text-left px-3 py-3">Tur</th>
+                  <th className="text-left px-3 py-3">Kim / nima</th>
+                  <th className="text-left px-3 py-3">Manba</th>
+                  <th className="text-left px-3 py-3">Holat</th>
+                  <th className="text-right px-3 py-3">Summa</th>
+                  <th className="text-right px-3 py-3">Qoldiq</th>
                 </tr>
               </thead>
               <tbody>
@@ -155,46 +153,47 @@ export default async function AccountLedgerPage({
                   const after = balanceAfter.get(p.id) ?? 0;
                   const transferIn = p.dir === "TRANSFER" && p.targetAccountId === id;
                   return (
-                    <tr key={p.id} className={cn("border-b border-border/50", (p.voided || p.status !== "CONFIRMED") && "opacity-50")}>
-                      <td className="px-4 py-3 font-mono text-xs text-ink-soft">
+                    <tr key={p.id} className={cn("border-b border-border last:border-0 hover:bg-panel-2", (p.voided || p.status !== "CONFIRMED") && "opacity-50")}>
+                      <td className="px-3 py-2.5 text-xs font-semibold text-ink-soft whitespace-nowrap">
                         <Link href={`/moliya/tranzaksiyalar?q=${p.number}&open=${p.id}`} className="hover:text-primary">
                           {p.number}
                         </Link>
                       </td>
-                      <td className="px-4 py-3 text-ink-soft whitespace-nowrap">
-                        {p.dateOnly.split("-").reverse().join(".")} {p.time}
+                      <td className="px-3 py-2.5 text-ink-soft whitespace-nowrap">
+                        {p.dateOnly.split("-").reverse().join(".")}
+                        <span className="block text-[11px]">{p.time}</span>
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="px-3 py-2.5">
                         <DirBadge dir={p.dir} />
                       </td>
-                      <td className="px-4 py-3 max-w-[260px]">
+                      <td className="px-3 py-2.5 max-w-[240px]">
                         <p className="font-medium truncate">
                           {p.dir === "TRANSFER"
                             ? transferIn
                               ? `← ${p.accountName}`
                               : `→ ${p.targetAccountName}`
-                            : (p.counterpartyName ?? p.categoryName ?? "-")}
+                            : (p.counterpartyName ?? p.categoryName ?? p.description ?? "Operatsiya")}
                         </p>
-                        {p.description && <p className="text-xs text-ink-soft truncate">{p.description}</p>}
+                        {p.description && (p.counterpartyName || p.categoryName || p.dir === "TRANSFER") && <p className="text-xs text-ink-soft truncate">{p.description}</p>}
                       </td>
-                      <td className="px-4 py-3 text-ink-soft">
+                      <td className="px-3 py-2.5 text-ink-soft whitespace-nowrap">
                         {p.orderId ? (
-                          <Link href={`/buyurtmalar/${p.orderId}`} className="text-primary font-semibold">
+                          <Link href={`/buyurtmalar/${p.orderId}`} className="text-primary font-semibold whitespace-nowrap">
                             {p.orderNumber}
                           </Link>
                         ) : (
                           paymentSourceLabel[p.sourceType as keyof typeof paymentSourceLabel]
                         )}
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="px-3 py-2.5">
                         <StatusBadge status={p.status} />
                       </td>
-                      <td className={cn("px-4 py-3 text-right font-bold whitespace-nowrap tabular-nums", d > 0 ? "text-success" : d < 0 ? "text-danger" : "text-ink-soft")}>
+                      <td className={cn("px-3 py-2.5 text-right font-bold whitespace-nowrap tabular-nums", d > 0 ? "text-success" : d < 0 ? "text-danger" : "text-ink-soft")}>
                         {d > 0 ? "+" : d < 0 ? "-" : ""}
                         {formatMoney(Math.abs(d) || (transferIn ? (p.targetAmount ?? p.amount) : p.amount), account.currency)}
                       </td>
-                      <td className={cn("px-4 py-3 text-right font-semibold tabular-nums whitespace-nowrap", after < 0 && "text-danger")}>
-                        {formatMoney(after, account.currency)}
+                      <td className={cn("px-3 py-2.5 text-right font-semibold tabular-nums whitespace-nowrap", after < 0 && "text-danger")}>
+                        {signedMoney(after, account.currency)}
                       </td>
                     </tr>
                   );

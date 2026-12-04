@@ -11,7 +11,8 @@ import { monthLabel, progressPct, type LineSource, type LineType } from "@/lib/f
 import type { BudgetSummary, BudgetView } from "@/lib/budget";
 import type { FinanceCategoryOption } from "@/lib/finance-options";
 import { Field, inputClass, postJson } from "./ui";
-import { NativeSelect } from "@/components/select";
+import Select, { NativeSelect } from "@/components/select";
+import { FilterButton, FilterChips, FilterField, FilterPanel, type FilterChip } from "@/components/filters";
 
 const STATUS: Record<BudgetSummary["status"], { label: string; cls: string }> = {
   DRAFT: { label: "Qoralama", cls: "bg-amber-100 text-amber-700" },
@@ -65,6 +66,7 @@ export default function BudgetEditor({
   const [stateFilter, setStateFilter] = useState<"all" | "over" | "under">("all");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [open, setOpen] = useState<Set<string>>(new Set());
 
   const cur = budget?.currency ?? "UZS";
@@ -153,6 +155,19 @@ export default function BudgetEditor({
     return stateFilter === "over" ? over : !over;
   });
 
+  const resetFilters = () => {
+    setTypeFilter("all");
+    setStateFilter("all");
+    setFrom("");
+    setTo("");
+  };
+  const chips: FilterChip[] = [];
+  if (typeFilter !== "all") chips.push({ key: "type", label: `Moddalar: ${typeFilter === "income" ? "Kirim" : "Chiqim"}`, onRemove: () => setTypeFilter("all") });
+  if (stateFilter !== "all")
+    chips.push({ key: "state", label: stateFilter === "over" ? "Rejadan chetga chiqqan" : "Reja doirasida", onRemove: () => setStateFilter("all") });
+  if (from) chips.push({ key: "from", label: `Oydan: ${monthLabel(from)}`, onRemove: () => setFrom("") });
+  if (to) chips.push({ key: "to", label: `Oygacha: ${monthLabel(to)}`, onRemove: () => setTo("") });
+
   return (
     <div>
       {Dialog}
@@ -164,8 +179,8 @@ export default function BudgetEditor({
               key={y}
               href={`/moliya/byudjet?year=${y}`}
               className={cn(
-                "px-3 h-9 inline-flex items-center rounded-xl text-sm font-semibold border",
-                y === year ? "bg-primary text-white border-primary" : "border-border text-ink-soft hover:bg-gray-50"
+                "px-3 py-1.5 inline-flex items-center rounded-lg text-[13px] font-semibold transition-colors",
+                y === year ? "bg-[#0f172a] text-white dark:bg-slate-800 dark:text-[#0f172a]" : "text-slate-600 hover:text-ink hover:bg-slate-100"
               )}
             >
               {y}
@@ -186,7 +201,7 @@ export default function BudgetEditor({
             ))}
           </NativeSelect>
         )}
-        {budget && <span className={cn("chip text-xs font-semibold", STATUS[budget.status].cls)}>{STATUS[budget.status].label}</span>}
+        {budget && <span className={cn("chip", STATUS[budget.status].cls)}>{STATUS[budget.status].label}</span>}
         <div className="flex-1" />
         {canWrite && !editing && (
           <>
@@ -284,63 +299,54 @@ export default function BudgetEditor({
 
           <Kpis budget={budget} pick={pick} />
 
-          {/* Ko'rish filtri */}
-          <div className="panel p-3 mb-4 flex flex-wrap items-end gap-3">
-            <Field label="Moddalar">
-              <NativeSelect value={typeFilter} onChange={(e) => setTypeFilter(e.target.value as typeof typeFilter)} className={inputClass}>
-                <option value="all">Hammasi</option>
-                <option value="income">Kirim</option>
-                <option value="expense">Chiqim</option>
-              </NativeSelect>
-            </Field>
-            <Field label="Bajarilishi">
-              <NativeSelect value={stateFilter} onChange={(e) => setStateFilter(e.target.value as typeof stateFilter)} className={inputClass}>
-                <option value="all">Hammasi</option>
-                <option value="over">Rejadan chetga chiqqan</option>
-                <option value="under">Reja doirasida</option>
-              </NativeSelect>
-            </Field>
-            <Field label="Oydan">
-              <NativeSelect value={from} onChange={(e) => setFrom(e.target.value)} className={inputClass}>
-                <option value="">Boshidan</option>
-                {months.map((m) => (
-                  <option key={m} value={m}>
-                    {monthLabel(m)}
-                  </option>
-                ))}
-              </NativeSelect>
-            </Field>
-            <Field label="Oygacha">
-              <NativeSelect value={to} onChange={(e) => setTo(e.target.value)} className={inputClass}>
-                <option value="">Oxirigacha</option>
-                {months.map((m) => (
-                  <option key={m} value={m}>
-                    {monthLabel(m)}
-                  </option>
-                ))}
-              </NativeSelect>
-            </Field>
-            {(typeFilter !== "all" || stateFilter !== "all" || from || to) && (
-              <button
-                onClick={() => {
-                  setTypeFilter("all");
-                  setStateFilter("all");
-                  setFrom("");
-                  setTo("");
-                }}
-                className="h-10 px-3 text-sm font-semibold text-ink-soft hover:text-ink"
-              >
-                Tozalash
-              </button>
-            )}
-          </div>
-
           {/* Moddalar */}
           <section className="panel overflow-hidden mb-4">
-            <div className="p-4 border-b border-border flex items-center justify-between">
-              <h3 className="font-bold">Moddalar</h3>
-              <span className="text-xs text-ink-soft">{lines.length} ta</span>
+            <div className="px-5 py-3 border-b border-border flex items-center justify-between gap-2">
+              <h3 className="font-bold text-[15px] flex items-center gap-2">
+                Moddalar <span className="chip bg-slate-100 text-slate-700">{lines.length} ta</span>
+              </h3>
+              <FilterButton open={filtersOpen} activeCount={chips.length} onToggle={() => setFiltersOpen((o) => !o)} />
             </div>
+            {filtersOpen ? (
+              <div className="p-4 border-b border-border">
+                <FilterPanel activeCount={chips.length} onReset={resetFilters} onClose={() => setFiltersOpen(false)}>
+                  <FilterField label="Moddalar">
+                    <Select
+                      value={typeFilter}
+                      onChange={(v) => setTypeFilter(v as typeof typeFilter)}
+                      options={[
+                        { value: "all", label: "Hammasi" },
+                        { value: "income", label: "Kirim" },
+                        { value: "expense", label: "Chiqim" },
+                      ]}
+                    />
+                  </FilterField>
+                  <FilterField label="Bajarilishi">
+                    <Select
+                      value={stateFilter}
+                      onChange={(v) => setStateFilter(v as typeof stateFilter)}
+                      options={[
+                        { value: "all", label: "Hammasi" },
+                        { value: "over", label: "Rejadan chetga chiqqan" },
+                        { value: "under", label: "Reja doirasida" },
+                      ]}
+                    />
+                  </FilterField>
+                  <FilterField label="Oydan">
+                    <Select value={from} onChange={setFrom} options={[{ value: "", label: "Boshidan" }, ...months.map((m) => ({ value: m, label: monthLabel(m) }))]} />
+                  </FilterField>
+                  <FilterField label="Oygacha">
+                    <Select value={to} onChange={setTo} options={[{ value: "", label: "Oxirigacha" }, ...months.map((m) => ({ value: m, label: monthLabel(m) }))]} />
+                  </FilterField>
+                </FilterPanel>
+              </div>
+            ) : (
+              chips.length > 0 && (
+                <div className="px-5 py-2.5 border-b border-border">
+                  <FilterChips chips={chips} onReset={resetFilters} />
+                </div>
+              )
+            )}
             <div className="overflow-x-auto">
               <table className="w-full text-[13px]">
                 <thead>
@@ -362,7 +368,7 @@ export default function BudgetEditor({
                     const isOpen = open.has(l.id);
                     return (
                       <FragmentRow key={l.id}>
-                        <tr className="border-b border-border/50 hover:bg-gray-50/60">
+                        <tr className="border-b border-border hover:bg-panel-2">
                           <td className="px-4 py-2.5">
                             <button
                               onClick={() => setOpen((s) => {
@@ -384,11 +390,9 @@ export default function BudgetEditor({
                             {SOURCE_LABEL[l.source]}
                             {l.estimated && <span title="Oyligi hisoblanmagan oylarda taxminiy summa"> · taxmin</span>}
                           </td>
-                          <td className="px-4 py-2.5 text-right tabular-nums whitespace-nowrap">
-                            {l.source === "MANUAL" ? formatMoney(l.monthlyAmount, cur) : "-"}
-                          </td>
-                          <td className="px-4 py-2.5 text-right tabular-nums whitespace-nowrap">{formatMoney(plan, cur)}</td>
-                          <td className="px-4 py-2.5 text-right tabular-nums whitespace-nowrap font-semibold">{formatMoney(actual, cur)}</td>
+                          <MoneyCell v={l.source === "MANUAL" ? l.monthlyAmount : 0} cur={cur} />
+                          <MoneyCell v={plan} cur={cur} />
+                          <MoneyCell v={actual} cur={cur} cls="font-semibold" />
                           <td className="px-4 py-2.5">
                             {pct === null ? (
                               <span className="text-xs text-ink-soft">-</span>
@@ -437,8 +441,8 @@ export default function BudgetEditor({
 
           {/* Oyma-oy */}
           <section className="panel overflow-hidden">
-            <div className="p-4 border-b border-border">
-              <h3 className="font-bold">Oyma-oy</h3>
+            <div className="px-5 py-3 border-b border-border">
+              <h3 className="font-bold text-[15px]">Oyma-oy</h3>
               <p className="text-xs text-ink-soft">&quot;Moddasiz&quot; - hech qaysi chiqim moddasiga tushmagan xarajat</p>
             </div>
             <div className="overflow-x-auto">
@@ -458,14 +462,14 @@ export default function BudgetEditor({
                   {idx.map((i) => {
                     const net = budget.income.actual[i] - budget.expense.actual[i];
                     return (
-                      <tr key={i} className={cn("border-b border-border/50", months[i] === budget.currentMonth && "bg-primary/5")}>
+                      <tr key={i} className={cn("border-b border-border last:border-0", months[i] === budget.currentMonth && "bg-blue-50/60")}>
                         <td className="px-4 py-2.5 font-semibold">{monthLabel(months[i])}</td>
-                        <td className="px-4 py-2.5 text-right tabular-nums whitespace-nowrap text-ink-soft">{formatMoney(budget.income.plan[i], cur)}</td>
-                        <td className="px-4 py-2.5 text-right tabular-nums whitespace-nowrap text-success">{formatMoney(budget.income.actual[i], cur)}</td>
-                        <td className="px-4 py-2.5 text-right tabular-nums whitespace-nowrap text-ink-soft">{formatMoney(budget.expense.plan[i], cur)}</td>
-                        <td className="px-4 py-2.5 text-right tabular-nums whitespace-nowrap text-danger">{formatMoney(budget.expense.actual[i], cur)}</td>
-                        <td className="px-4 py-2.5 text-right tabular-nums whitespace-nowrap text-ink-soft">{formatMoney(budget.expense.unlinked[i], cur)}</td>
-                        <td className={cn("px-4 py-2.5 text-right tabular-nums whitespace-nowrap font-semibold", net < 0 && "text-danger")}>{formatMoney(net, cur)}</td>
+                        <MoneyCell v={budget.income.plan[i]} cur={cur} cls="text-ink-soft" />
+                        <MoneyCell v={budget.income.actual[i]} cur={cur} cls="text-success" />
+                        <MoneyCell v={budget.expense.plan[i]} cur={cur} cls="text-ink-soft" />
+                        <MoneyCell v={budget.expense.actual[i]} cur={cur} cls="text-danger" />
+                        <MoneyCell v={budget.expense.unlinked[i]} cur={cur} cls="text-ink-soft" />
+                        <MoneyCell v={net} cur={cur} cls={cn("font-semibold", net < 0 && "text-danger")} />
                       </tr>
                     );
                   })}
@@ -484,6 +488,16 @@ export default function BudgetEditor({
         </>
       )}
     </div>
+  );
+}
+
+/** Oyma-oy katagi: 0 - neytral "-" (bo'sh oylar ko'zni chalg'itmasin) */
+function MoneyCell({ v, cur, cls }: { v: number; cur: string; cls?: string }) {
+  const zero = Math.abs(v) < 0.005;
+  return (
+    <td className={cn("px-4 py-2.5 text-right tabular-nums whitespace-nowrap", zero ? "text-ink-soft" : cls)}>
+      {zero ? "-" : `${v < 0 ? "-" : ""}${formatMoney(Math.abs(v), cur)}`}
+    </td>
   );
 }
 
@@ -506,14 +520,26 @@ function Kpis({ budget, pick }: { budget: BudgetView; pick: (a: number[]) => num
     },
   ];
   return (
-    <div className="grid sm:grid-cols-3 gap-3 mb-4">
+    <div className="grid sm:grid-cols-3 gap-4 mb-4">
       {items.map((k) => {
         const actual = pick(k.actual);
         const planToDate = toDate(k.plan);
         return (
           <div key={k.label} className="panel p-4">
-            <p className="text-xs text-ink-soft font-medium mb-1">{k.label} (haqiqat)</p>
-            <p className={cn("text-xl font-bold tabular-nums", !k.good(actual, planToDate) && "text-danger")}>{formatMoney(actual, cur)}</p>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-ink-soft mb-1.5">{k.label} (haqiqat)</p>
+            <p
+              className={cn(
+                "text-xl font-extrabold tabular-nums",
+                // Kirim doim yashil; chiqim rejadan oshsa va balans manfiy bo'lsa - qizil
+                k.label === "Kirim" ? "text-success" : !k.good(actual, planToDate) ? "text-danger" : "text-ink"
+              )}
+            >
+              {actual < 0 ? "-" : ""}
+              {formatMoney(Math.abs(actual), cur)}
+            </p>
+            {k.label === "Kirim" && !k.good(actual, planToDate) && planToDate > 0 && (
+              <p className="text-xs text-amber-700 font-semibold">Rejadan {formatMoney(planToDate - actual, cur)} kam</p>
+            )}
             <p className="text-xs text-ink-soft tabular-nums">
               Shu oygacha reja: {formatMoney(planToDate, cur)} · Yil: {formatMoney(pick(k.plan), cur)}
             </p>

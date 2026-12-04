@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import Select from "@/components/select";
 import { useDialog } from "@/components/use-dialog";
 import { Overlay } from "./modals";
+import PageHeader from "@/components/page-header";
 import { Field, inputClass, postJson, COLOR_NAMES, COLOR_DOT, ColorDot } from "./ui";
 
 export interface ManagedCategory {
@@ -99,38 +100,49 @@ export default function CategoriesManager({ categories }: { categories: ManagedC
     setDeleting(c);
   }
 
+  const slot = "w-[30px] h-[30px] grid place-items-center rounded-lg";
+
   return (
     <div>
       {Dialog}
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-        <div className="inline-flex p-1 rounded-xl bg-gray-100">
-          {(["expense", "income"] as const).map((t) => (
-            <button
-              key={t}
-              onClick={() => setTab(t)}
-              className={cn("px-4 py-1.5 rounded-lg text-sm font-semibold", tab === t ? "bg-panel shadow-sm text-ink" : "text-ink-soft")}
-            >
-              {t === "income" ? "Kirim" : "Chiqim"} ({categories.filter((c) => c.type === t && !c.archived).length})
-            </button>
-          ))}
-        </div>
-        <div className="flex items-center gap-3">
-          <label className="flex items-center gap-1.5 text-sm text-ink-soft">
-            <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> Arxivdagilar
-          </label>
+      <PageHeader
+        title="Kategoriyalar"
+        subtitle="Kirim va chiqim moddalari: asosiy va subkategoriyalar"
+        actions={
           <button
             onClick={() => {
               setErr("");
               setDraft({ mode: "category", name: "", type: tab, color: "", icon: "" });
             }}
-            className="inline-flex items-center gap-1.5 h-9 px-3.5 text-sm font-semibold rounded-xl bg-primary text-white hover:bg-primary-dark"
+            className="btn-primary"
           >
             <Plus size={15} /> Kategoriya
           </button>
+        }
+      />
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div className="flex items-center gap-1">
+          {(["expense", "income"] as const).map((t) => (
+            <button
+              key={t}
+              onClick={() => setTab(t)}
+              className={cn(
+                "px-3 py-1.5 rounded-lg text-[13px] font-semibold transition-colors",
+                tab === t ? "bg-[#0f172a] text-white dark:bg-slate-800 dark:text-[#0f172a]" : "text-slate-600 hover:text-ink hover:bg-slate-100"
+              )}
+            >
+              {t === "income" ? "Kirim" : "Chiqim"} ({categories.filter((c) => c.type === t && !c.archived).length})
+            </button>
+          ))}
         </div>
+        <label className="flex items-center gap-1.5 text-[13px] text-ink-soft cursor-pointer">
+          <input type="checkbox" className="accent-primary" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> Arxivdagilarni
+          ko&apos;rsatish
+        </label>
       </div>
 
-      <p className="text-xs text-ink-soft mb-2">Tartibni o&apos;zgartirish uchun qatorni chapdagi belgidan ushlab sudrang.</p>
+      <section className="panel p-3">
+      <p className="text-xs text-ink-soft mb-2 px-1">Tartibni o&apos;zgartirish uchun qatorni chapdagi belgidan ushlab sudrang.</p>
       <div className="space-y-1.5">
         {list.map((c) => {
           const open = expanded.has(c.id);
@@ -144,7 +156,7 @@ export default function CategoriesManager({ categories }: { categories: ManagedC
               onDrop={() => drop(c.id)}
               className={cn("rounded-xl border border-border bg-panel", dragged === c.id && "opacity-50", c.archived && "opacity-60")}
             >
-              <div className="flex items-center gap-2 px-3 py-2.5">
+              <div className="flex items-center gap-2 px-3 py-2">
                 <GripVertical size={15} className="text-ink-soft cursor-grab shrink-0" aria-hidden />
                 <button
                   onClick={() => setExpanded((s) => {
@@ -159,7 +171,7 @@ export default function CategoriesManager({ categories }: { categories: ManagedC
                   <ChevronRight size={15} className={cn("transition-transform", open && "rotate-90")} />
                 </button>
                 <ColorDot color={c.color} className="w-2.5 h-2.5" />
-                <span className="font-semibold flex-1 min-w-0 truncate">
+                <span className="text-[13px] font-semibold flex-1 min-w-0 truncate">
                   {c.icon && `${c.icon} `}
                   {c.name}
                   {c.isSystem && (
@@ -173,8 +185,10 @@ export default function CategoriesManager({ categories }: { categories: ManagedC
                   {c.subcategories.length > 0 && `${c.subcategories.length} sub · `}
                   {c.usage} ta yozuv
                 </span>
-                <div className="flex items-center gap-0.5">
-                  {!c.isSystem && (
+                <div className="flex items-center gap-0.5 shrink-0">
+                  {c.isSystem ? (
+                    <span className={slot} />
+                  ) : (
                     <button
                       onClick={() => {
                         setErr("");
@@ -182,7 +196,7 @@ export default function CategoriesManager({ categories }: { categories: ManagedC
                       }}
                       title="Subkategoriya qo'shish"
                       aria-label={`Subkategoriya qo'shish: ${c.name}`}
-                      className="p-1.5 rounded-lg hover:bg-gray-100 text-ink-soft"
+                      className={cn(slot, "hover:bg-slate-100 text-ink-soft hover:text-ink")}
                     >
                       <Plus size={14} />
                     </button>
@@ -192,19 +206,30 @@ export default function CategoriesManager({ categories }: { categories: ManagedC
                       setErr("");
                       setDraft({ mode: "category", id: c.id, name: c.name, type: c.type, color: c.color ?? "", icon: c.icon ?? "" });
                     }}
+                    title="Tahrirlash"
                     aria-label={`Tahrirlash: ${c.name}`}
-                    className="p-1.5 rounded-lg hover:bg-gray-100 text-ink-soft"
+                    className={cn(slot, "hover:bg-slate-100 text-ink-soft hover:text-ink")}
                   >
                     <Pencil size={14} />
                   </button>
-                  {!c.isSystem && (
+                  {c.isSystem ? (
+                    <>
+                      <span className={slot} />
+                      <span className={slot} />
+                    </>
+                  ) : (
                     <>
                       <ArchiveButton
                         archived={c.archived}
                         name={c.name}
                         onClick={() => act(() => postJson(`/api/moliya/kategoriyalar/${c.id}`, { archived: !c.archived }, "PATCH"))}
                       />
-                      <button onClick={() => removeCategory(c)} aria-label={`O'chirish: ${c.name}`} className="p-1.5 rounded-lg hover:bg-danger/5 text-danger">
+                      <button
+                        onClick={() => removeCategory(c)}
+                        title="O'chirish"
+                        aria-label={`O'chirish: ${c.name}`}
+                        className={cn(slot, "hover:bg-rose-50 text-ink-soft hover:text-danger")}
+                      >
                         <Trash2 size={14} />
                       </button>
                     </>
@@ -221,7 +246,7 @@ export default function CategoriesManager({ categories }: { categories: ManagedC
                     .map((s) => (
                       <div key={s.id} className={cn("flex items-center gap-2 py-1.5 pl-8", s.archived && "opacity-60")}>
                         <CornerDownRight size={13} className="text-ink-soft" />
-                        <span className="flex-1 text-sm">{s.name}</span>
+                        <span className="flex-1 text-[13px]">{s.name}</span>
                         <span className="text-xs text-ink-soft">{s.usage} ta</span>
                         <button
                           onClick={() => {
@@ -256,8 +281,9 @@ export default function CategoriesManager({ categories }: { categories: ManagedC
             </div>
           );
         })}
-        {list.length === 0 && <p className="text-sm text-ink-soft py-6 text-center">Kategoriya yo&apos;q</p>}
+        {list.length === 0 && <p className="text-[13px] text-ink-soft py-6 text-center">Kategoriya yo&apos;q</p>}
       </div>
+      </section>
 
       {draft && (
         <Overlay

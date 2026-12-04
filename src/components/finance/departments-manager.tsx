@@ -58,34 +58,34 @@ export default function DepartmentsManager({ departments }: { departments: Manag
     <div>
       {Dialog}
       <div className="flex items-center justify-between mb-3">
-        <h3 className="font-bold">Bo&apos;limlar ro&apos;yxati</h3>
+        <h3 className="font-bold text-[15px]">Bo&apos;limlar ro&apos;yxati</h3>
         <button
           onClick={() => {
             setErr("");
             setDraft({ name: "", description: "", color: "" });
           }}
-          className="inline-flex items-center gap-1.5 h-9 px-3.5 text-sm font-semibold rounded-xl bg-primary text-white hover:bg-primary-dark"
+          className="btn-soft h-8 px-3 text-xs"
         >
-          <Plus size={15} /> Bo&apos;lim
+          <Plus size={14} /> Bo&apos;lim
         </button>
       </div>
       {departments.length === 0 && (
-        <p className="text-sm text-ink-soft py-4">
+        <p className="text-[13px] text-ink-soft py-4">
           Hali bo&apos;lim yo&apos;q. Masalan: Ishlab chiqarish, Savdo, Logistika, Ma&apos;muriyat.
         </p>
       )}
       <div className="space-y-1.5">
         {departments.map((d) => (
-          <div key={d.id} className={cn("flex items-center gap-2 rounded-xl border border-border px-3 py-2.5", !d.isActive && "opacity-60")}>
+          <div key={d.id} className={cn("flex items-center gap-2 rounded-xl border border-border px-3 py-2 hover:bg-panel-2", !d.isActive && "opacity-60")}>
             <ColorDot color={d.color} className="w-2.5 h-2.5" />
             <div className="flex-1 min-w-0">
-              <p className="font-semibold truncate">
+              <p className="text-[13px] font-semibold truncate">
                 {d.name}
                 {!d.isActive && <span className="ml-2 text-[10px] font-bold uppercase text-ink-soft">arxiv</span>}
               </p>
               {d.description && <p className="text-xs text-ink-soft truncate">{d.description}</p>}
             </div>
-            <span className="text-xs text-ink-soft">{d.usage} ta</span>
+            <span className="text-xs text-ink-soft whitespace-nowrap">{d.usage} ta</span>
             <button
               onClick={() => {
                 setErr("");
@@ -111,7 +111,7 @@ export default function DepartmentsManager({ departments }: { departments: Manag
                 await act(() => postJson(`/api/moliya/bolimlar/${d.id}`, undefined, "DELETE"));
               }}
               aria-label={`O'chirish: ${d.name}`}
-              className="p-1.5 rounded-lg hover:bg-danger/5 text-danger"
+              className="p-1.5 rounded-lg hover:bg-rose-50 text-ink-soft hover:text-danger"
             >
               <Trash2 size={14} />
             </button>

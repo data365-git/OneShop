@@ -15,6 +15,12 @@ export interface AccountCardData {
   accountNumber: string | null;
 }
 
+/** Ishora valyuta belgisidan oldin: "-$10.00", "+1 000 so'm" */
+export function signedMoney(v: number, currency: string, plus = false): string {
+  const sign = v < 0 ? "-" : plus && v > 0 ? "+" : "";
+  return `${sign}${formatMoney(Math.abs(v), currency)}`;
+}
+
 /** Valyuta bo'yicha jami: "12 345 000 so'm · $1,200.00" */
 export function totalsByCurrency(items: { currency: string; balanceCache: number }[]): [string, number][] {
   const m = new Map<string, number>();
@@ -51,12 +57,18 @@ export default function AccountCards({
               <p className="text-[11px] font-bold uppercase tracking-wider text-ink-soft">{group || "Guruhsiz"}</p>
               <p className="text-xs text-ink-soft tabular-nums">
                 {totalsByCurrency(items)
-                  .map(([c, s]) => formatMoney(s, c))
+                  .map(([c, s]) => signedMoney(s, c))
                   .join(" · ")}
               </p>
             </div>
           )}
-          <div className="flex gap-3 overflow-x-auto pb-1 sm:grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 sm:overflow-visible">
+          <div
+            className={cn(
+              "flex gap-3 overflow-x-auto pb-1 sm:grid sm:grid-cols-2 sm:overflow-visible",
+              // 3 ta hisob bo'lsa - qator to'liq to'lsin (4-ustun bo'sh qolmasin)
+              items.length === 3 ? "lg:grid-cols-3" : items.length >= 4 ? "lg:grid-cols-3 xl:grid-cols-4" : ""
+            )}
+          >
             {items.map((a) => {
               const delta = monthDelta.get(a.id) ?? 0;
               const last = lastActivity.get(a.id);
@@ -85,7 +97,7 @@ export default function AccountCards({
                     )}
                   </div>
                   <p className={cn("mt-3 text-[20px] font-bold tabular-nums leading-tight", a.balanceCache < 0 ? "text-danger" : "text-ink")}>
-                    {formatMoney(a.balanceCache, a.currency)}
+                    {signedMoney(a.balanceCache, a.currency)}
                   </p>
                   <p
                     className={cn(
@@ -94,8 +106,7 @@ export default function AccountCards({
                     )}
                   >
                     {delta >= 0 ? <TrendingUp size={12} /> : <TrendingDown size={12} />}
-                    Bu oy: {delta > 0 ? "+" : ""}
-                    {formatMoney(delta, a.currency)}
+                    Bu oy: {signedMoney(delta, a.currency, true)}
                   </p>
                 </Link>
               );

@@ -505,11 +505,34 @@ async function main() {
     const allClients = clientRecords;
     const allOrders = await prisma.order.findMany({ take: 8 });
 
-    // Income (client payments) across last 60 days
+    // Buyurtma to'lovlari - aynan buyurtmaning paidAmount'iga teng, shunda
+    // buyurtma kartochkasi, qarzdorliklar va bosh sahifa bir xil raqam ko'rsatadi
+    for (const order of allOrders) {
+      if (order.paidAmount <= 0) continue;
+      await prisma.payment.create({
+        data: {
+          date: order.createdAt,
+          type: "CASH_IN",
+          accountId: kassaId,
+          counterpartyId: order.clientId,
+          counterpartyNameSnapshot: order.clientNameSnapshot,
+          amount: order.paidAmount,
+          currency: order.orderCurrency,
+          categoryId: txCategoryMap["Sotuv"],
+          orderId: order.id,
+          sourceType: "ORDER",
+          sourceId: order.id,
+          sourceLabel: order.orderNumber,
+          description: `To'lov - ${order.orderNumber}`,
+        },
+      });
+    }
+
+    // Boshqa kirimlar (buyurtmaga bog'lanmagan savdo) - oxirgi 60 kun
     for (let i = 0; i < 30; i++) {
       const daysAgo = Math.floor(Math.random() * 60);
       const client = allClients[i % allClients.length];
-      const order = allOrders[i % allOrders.length];
+      const order = null as { id: string; orderNumber: string } | null;
       const amount = 500_000 + Math.floor(Math.random() * 5_000_000);
       const useBank = i % 3 === 0;
       await prisma.payment.create({
@@ -523,10 +546,10 @@ async function main() {
           currency: "UZS",
           categoryId: txCategoryMap["Sotuv"],
           orderId: order?.id ?? null,
-          sourceType: "ORDER",
+          sourceType: "MANUAL",
           sourceId: order?.id ?? null,
           sourceLabel: order?.orderNumber,
-          description: `To'lov — ${client.name}`,
+          description: `To'lov - ${client.name}`,
         },
       });
     }
@@ -598,7 +621,7 @@ async function main() {
         {
           type: "SUCCESS",
           title: "Yangi buyurtma yaratildi",
-          body: "BZ-DEMO-1000 — 5 200 000 so'm",
+          body: "BZ-DEMO-1000 - 5 200 000 so'm",
           link: "/buyurtmalar",
         },
         {
@@ -758,13 +781,17 @@ async function main() {
   });
 
   // ── Notifications ─────────────────────────────────────────
-  await prisma.notification.create({
-    data: {
-      type: "SUCCESS",
-      title: "Tizim ishga tushdi",
-      body: "OneShop ERP muvaffaqiyatli o'rnatildi. admin/admin123 bilan kirishingiz mumkin.",
-    },
-  });
+  // Bir marta - seed qayta ishga tushsa takrorlanmasin. Parol matnda
+  // ko'rsatilmaydi (bildirishnomani hamma ko'radi).
+  if (!(await prisma.notification.findFirst({ where: { title: "Tizim ishga tushdi" } }))) {
+    await prisma.notification.create({
+      data: {
+        type: "SUCCESS",
+        title: "Tizim ishga tushdi",
+        body: "OneShop ERP muvaffaqiyatli o'rnatildi.",
+      },
+    });
+  }
 
   console.log("✨ Seed tugadi!");
 }

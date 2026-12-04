@@ -1,5 +1,33 @@
 [
   {
+    "id": "2026-12-05-bolimlar-tartibi",
+    "date": "2026-12-05",
+    "area": "umumiy",
+    "where": "Barcha bo'limlar",
+    "text": "Tiqilib qolgan va g'alati turgan joylar tartibga keltirildi: tugmalar sarlavhaga chiqdi, ochiq turgan filtrlar «Filtrlar» paneliga yig'ildi (Vazifalar, Byudjet, Prognoz, Omborxona), sanalar 05.12.2026 ko'rinishida, telefon raqamlari +998 95 567 89 01 ko'rinishida."
+  },
+  {
+    "id": "2026-12-05-qarzlar-togri",
+    "date": "2026-12-05",
+    "area": "moliya",
+    "where": "Moliya → Qarzdorliklar, Mijozlar",
+    "text": "Mijozlar qarzi endi buyurtmalardan hisoblanadi - Qarzdorliklar, Mijozlar ro'yxati va bosh sahifa bir xil summani ko'rsatadi."
+  },
+  {
+    "id": "2026-12-05-xabarnomalar",
+    "date": "2026-12-05",
+    "area": "umumiy",
+    "where": "Xabarnomalar",
+    "text": "Xabarnomalarda o'qilgan/o'qilmagan holat va «Hammasini o'qilgan qilish» tugmasi; takror xabarlar bir marta ko'rinadi."
+  },
+  {
+    "id": "2026-12-05-pos-telefonda",
+    "date": "2026-12-05",
+    "area": "savdo",
+    "where": "Kassa (POS)",
+    "text": "Telefonda kategoriyalar gorizontal, pastda doim Jami va «Yakunlash» tugmasi ko'rinadi."
+  },
+  {
     "id": "2026-12-05-sahifa-sozlamalari",
     "date": "2026-12-05",
     "area": "umumiy",

@@ -20,7 +20,8 @@ import type { BudgetView, ForecastData, PlannedView } from "@/lib/budget";
 import type { FinanceCategoryOption } from "@/lib/finance-options";
 import { Overlay } from "./modals";
 import { Field, inputClass, postJson } from "./ui";
-import { NativeSelect } from "@/components/select";
+import Select, { NativeSelect } from "@/components/select";
+import { FilterButton, FilterChips, FilterField, FilterPanel, type FilterChip } from "@/components/filters";
 
 const STATUS_LABEL = { DRAFT: "qoralama", APPROVED: "tasdiqlangan", ARCHIVED: "arxiv" } as const;
 const PLANNED_STATUS = {
@@ -47,6 +48,7 @@ export default function ForecastView({
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [showWarnings, setShowWarnings] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   const p = useMemo(() => project(data, w), [data, w]);
   const base = useMemo(() => project(data), [data]);
@@ -84,6 +86,16 @@ export default function ForecastView({
     data.warnings.noRate.length > 0 && { text: `Kurs kiritilmagan valyutalar: ${data.warnings.noRate.join(", ")} - ular prognozga kirmaydi` },
   ].filter(Boolean) as { text: string; href?: string; link?: string; list?: { href: string; label: string; amount: number }[] }[];
 
+  const chips: FilterChip[] = [];
+  if (cur !== "UZS") chips.push({ key: "cur", label: `Valyuta: ${cur}`, onRemove: () => go({ currency: "UZS" }) });
+  if (from) chips.push({ key: "from", label: `Oydan: ${monthLabel(from)}`, onRemove: () => setFrom("") });
+  if (to) chips.push({ key: "to", label: `Oygacha: ${monthLabel(to)}`, onRemove: () => setTo("") });
+  const resetFilters = () => {
+    setFrom("");
+    setTo("");
+    if (cur !== "UZS") go({ currency: "UZS" });
+  };
+
   // Hisobot faqat chop etish paytida body ichiga chiqariladi
   const [printing, setPrinting] = useState(false);
   function printReport() {
@@ -100,63 +112,31 @@ export default function ForecastView({
 
   return (
     <div>
-      {/* Filtr paneli */}
-      <div className="panel p-3 mb-4 flex flex-wrap items-end gap-3">
-        <Field label="Yil">
-          <NativeSelect value={data.year} onChange={(e) => go({ year: e.target.value, budget: null })} className={inputClass}>
-            {[data.year - 1, data.year, data.year + 1].map((y) => (
-              <option key={y}>{y}</option>
-            ))}
-          </NativeSelect>
-        </Field>
-        <Field label="Byudjet versiyasi">
-          <NativeSelect
-            value={data.budget?.id ?? ""}
-            onChange={(e) => go({ budget: e.target.value || null })}
-            className={cn(inputClass, "min-w-[200px]")}
-            disabled={data.budgets.length === 0}
-          >
-            {data.budgets.length === 0 && <option value="">Byudjet yo&apos;q</option>}
-            {data.budgets.map((b) => (
-              <option key={b.id} value={b.id}>
-                v{b.version} · {b.name} ({STATUS_LABEL[b.status]})
-              </option>
-            ))}
-          </NativeSelect>
-        </Field>
-        <Field label="Valyuta">
-          <NativeSelect value={cur} onChange={(e) => go({ currency: e.target.value })} className={inputClass}>
-            {["UZS", "USD"].map((c) => (
-              <option key={c}>{c}</option>
-            ))}
-          </NativeSelect>
-        </Field>
-        <Field label="Oydan">
-          <NativeSelect value={from} onChange={(e) => setFrom(e.target.value)} className={inputClass}>
-            <option value="">Boshidan</option>
-            {data.months.map((m) => (
-              <option key={m} value={m}>
-                {monthLabel(m)}
-              </option>
-            ))}
-          </NativeSelect>
-        </Field>
-        <Field label="Oygacha">
-          <NativeSelect value={to} onChange={(e) => setTo(e.target.value)} className={inputClass}>
-            <option value="">Oxirigacha</option>
-            {data.months.map((m) => (
-              <option key={m} value={m}>
-                {monthLabel(m)}
-              </option>
-            ))}
-          </NativeSelect>
-        </Field>
+      {/* Yil + «Filtrlar» (versiya, valyuta, oylar) + ogohlantirish va chop etish */}
+      <div className="flex flex-wrap items-center gap-2 mb-3">
+        <div className="flex items-center gap-1">
+          {[data.year - 1, data.year, data.year + 1].map((y) => (
+            <button
+              key={y}
+              type="button"
+              onClick={() => go({ year: String(y), budget: null })}
+              className={cn(
+                "px-3 py-1.5 rounded-lg text-[13px] font-semibold transition-colors",
+                y === data.year ? "bg-[#0f172a] text-white dark:bg-slate-800 dark:text-[#0f172a]" : "text-slate-600 hover:text-ink hover:bg-slate-100"
+              )}
+            >
+              {y}
+            </button>
+          ))}
+        </div>
+        <FilterButton open={filtersOpen} activeCount={chips.length} onToggle={() => setFiltersOpen((o) => !o)} />
         <div className="flex-1" />
         {warnings.length > 0 && (
           <button
             onClick={() => setShowWarnings((v) => !v)}
             className={cn("btn-soft", showWarnings && "bg-amber-50")}
             aria-expanded={showWarnings}
+            title="Ogohlantirishlar"
           >
             <AlertTriangle size={15} className="text-amber-600" /> {warnings.length}
           </button>
@@ -165,6 +145,34 @@ export default function ForecastView({
           <Printer size={15} /> PDF / chop etish
         </button>
       </div>
+      {filtersOpen ? (
+        <div className="mb-4">
+          <FilterPanel activeCount={chips.length} onReset={resetFilters} onClose={() => setFiltersOpen(false)}>
+            <FilterField label="Byudjet versiyasi">
+              <Select
+                value={data.budget?.id ?? ""}
+                onChange={(v) => go({ budget: v || null })}
+                disabled={data.budgets.length === 0}
+                placeholder="Byudjet yo'q"
+                options={data.budgets.map((b) => ({ value: b.id, label: `v${b.version} · ${b.name} (${STATUS_LABEL[b.status]})` }))}
+              />
+            </FilterField>
+            <FilterField label="Valyuta">
+              <Select value={cur} onChange={(v) => go({ currency: v })} options={["UZS", "USD"].map((c) => ({ value: c, label: c }))} />
+            </FilterField>
+            <FilterField label="Oydan">
+              <Select value={from} onChange={setFrom} options={[{ value: "", label: "Boshidan" }, ...data.months.map((m) => ({ value: m, label: monthLabel(m) }))]} />
+            </FilterField>
+            <FilterField label="Oygacha">
+              <Select value={to} onChange={setTo} options={[{ value: "", label: "Oxirigacha" }, ...data.months.map((m) => ({ value: m, label: monthLabel(m) }))]} />
+            </FilterField>
+          </FilterPanel>
+        </div>
+      ) : (
+        <div className="mb-4 empty:hidden">
+          <FilterChips chips={chips} onReset={resetFilters} />
+        </div>
+      )}
 
       {showWarnings && warnings.length > 0 && (
         <div className="panel p-4 mb-4 border-amber-200 bg-amber-50/60 space-y-3 text-sm">
@@ -202,7 +210,7 @@ export default function ForecastView({
       )}
 
       {/* KPI */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
         <Kpi label="Kutilayotgan tushum (yil)" value={p.income} base={base.income} cur={cur} whatIf={whatIfOn} />
         <Kpi label="Rejalashtirilgan xarajat (yil)" value={p.expense} base={base.expense} cur={cur} whatIf={whatIfOn} />
         <Kpi label="Kutilayotgan balans" value={p.balance} base={base.balance} cur={cur} whatIf={whatIfOn} danger={p.balance < 0} />
@@ -214,7 +222,7 @@ export default function ForecastView({
         <WhatIfPanel w={w} setW={setW} months={data.months.filter((m) => m >= data.currentMonth)} cur={cur} salaryShare={p.salaryShare} />
       </div>
 
-      <div className="grid lg:grid-cols-2 gap-4 mb-4 items-start">
+      <div className="grid lg:grid-cols-2 gap-4 mb-4">
         <Composition data={data} cur={cur} />
         <Advice advice={advice} cur={cur} data={data} />
       </div>
@@ -250,8 +258,11 @@ function Kpi({
   const diff = value - base;
   return (
     <div className="panel p-4">
-      <p className="text-xs text-ink-soft font-medium mb-1">{label}</p>
-      <p className={cn("text-xl font-bold tabular-nums", danger && "text-danger")}>{formatMoney(value, cur)}</p>
+      <p className="text-[11px] font-bold uppercase tracking-wider text-ink-soft mb-1.5">{label}</p>
+      <p className={cn("text-xl font-extrabold tabular-nums", danger && "text-danger")}>
+        {value < 0 ? "-" : ""}
+        {formatMoney(Math.abs(value), cur)}
+      </p>
       {whatIf && Math.abs(diff) > 0.5 ? (
         <p className="text-xs tabular-nums text-ink-soft">
           Agar...: {diff > 0 ? "+" : "-"}
@@ -378,7 +389,7 @@ function WhatIfPanel({
           className="flex-1 accent-[var(--color-primary)]"
           aria-label={label}
         />
-        <span className="w-12 text-right text-sm tabular-nums font-semibold">
+        <span className={cn("w-12 text-right text-[13px] tabular-nums font-semibold", w[key] === 0 && "text-ink-soft")}>
           {w[key] > 0 ? "+" : ""}
           {w[key]}%
         </span>
@@ -386,9 +397,9 @@ function WhatIfPanel({
     </Field>
   );
   return (
-    <section className="panel p-4">
+    <section className="panel p-5">
       <div className="flex items-center justify-between mb-2">
-        <h3 className="font-bold">Agar...</h3>
+        <h3 className="font-bold text-[15px]">Agar...</h3>
         <button onClick={() => setW({ ...NO_WHAT_IF, fromMonth: months[0] ?? "" })} className="text-xs font-semibold text-ink-soft inline-flex items-center gap-1 hover:text-ink">
           <RotateCcw size={12} /> Qaytarish
         </button>
@@ -433,8 +444,8 @@ function Composition({ data, cur }: { data: ForecastData; cur: string }) {
     { label: "Ta'minotchilarga qarz", value: data.payables },
   ];
   return (
-    <section className="panel p-4">
-      <h3 className="font-bold mb-3">Yil oxirigacha (joriy oydan)</h3>
+    <section className="panel p-5 h-full">
+      <h3 className="font-bold text-[15px] mb-3">Yil oxirigacha (joriy oydan)</h3>
       <div className="grid sm:grid-cols-2 gap-5">
         <CompositionBlock title="Kutilayotgan tushum" list={items} cls="text-success" cur={cur} />
         <CompositionBlock title="Kutilayotgan to'lovlar" list={outs} cls="text-danger" cur={cur} />
@@ -469,11 +480,15 @@ function Advice({ advice, cur, data }: { advice: ReturnType<typeof deficitAdvice
   if (!advice) return null;
   const ok = advice.deficit <= 0;
   return (
-    <section className={cn("panel p-4", !ok && "border-danger/30")}>
-      <h3 className="font-bold mb-2">{ok ? "Kassa yetarli" : "Kassa defitsiti"}</h3>
+    <section className={cn("panel p-5 h-full", !ok && "border-rose-200")}>
+      <h3 className="font-bold text-[15px] mb-2 flex items-center gap-2">
+        {ok ? "Kassa yetarli" : "Kassa defitsiti"}
+        <span className={cn("chip", ok ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700")}>{ok ? "Yaxshi" : "Diqqat"}</span>
+      </h3>
       {ok ? (
-        <p className="text-sm text-ink-soft">
-          Yil oxirigacha kassa manfiyga tushmaydi. Eng past nuqta: {monthLabel(advice.minMonth)} - {formatMoney(advice.minCash, cur)}.
+        <p className="text-[13px] text-ink-soft">
+          Yil oxirigacha kassa manfiyga tushmaydi. Kassadagi eng kam qoldiq {monthLabel(advice.minMonth)} oyida kutiladi:{" "}
+          <b className="text-ink tabular-nums whitespace-nowrap">{formatMoney(advice.minCash, cur)}</b>.
         </p>
       ) : (
         <>
@@ -502,12 +517,17 @@ function Advice({ advice, cur, data }: { advice: ReturnType<typeof deficitAdvice
   );
 }
 
+/** 0 - neytral "-" (bo'sh oylar ko'zni chalg'itmasin) */
+function nz(v: number, cur: string): string {
+  return Math.abs(v) < 0.005 ? "-" : formatMoney(v, cur);
+}
+
 function MonthlyTable({ data, rows, cur }: { data: ForecastData; rows: Projection["rows"]; cur: string }) {
   const byMonth = new Map(data.monthly.map((m) => [m.month, m]));
   return (
     <section className="panel overflow-hidden mb-4">
-      <div className="p-4 border-b border-border">
-        <h3 className="font-bold">Oyma-oy jadval</h3>
+      <div className="px-5 py-3 border-b border-border">
+        <h3 className="font-bold text-[15px]">Oyma-oy jadval</h3>
       </div>
       <div className="overflow-x-auto">
         <table className="w-full text-[13px]">
@@ -528,19 +548,28 @@ function MonthlyTable({ data, rows, cur }: { data: ForecastData; rows: Projectio
               const m = byMonth.get(r.month)!;
               const net = r.income - r.expense;
               return (
-                <tr key={r.month} className={cn("border-b border-border/50", r.current && "bg-primary/5", r.actual && "text-ink-soft")}>
+                <tr key={r.month} className={cn("border-b border-border last:border-0", r.current && "bg-blue-50/60", r.actual && "text-ink-soft")}>
                   <td className="px-4 py-2.5 font-semibold text-ink whitespace-nowrap">
                     {monthLabel(r.month)}
                     <span className="ml-2 text-[10px] font-bold uppercase text-ink-soft">{r.actual ? "haqiqat" : r.current ? "joriy" : "prognoz"}</span>
                   </td>
-                  <td className="px-4 py-2.5 text-right tabular-nums whitespace-nowrap">{r.actual ? "-" : formatMoney(m.receivables + (r.current ? data.overdueReceivables : 0), cur)}</td>
-                  <td className="px-4 py-2.5 text-right tabular-nums whitespace-nowrap">{r.actual ? "-" : formatMoney(m.incomePlan, cur)}</td>
+                  <td className="px-4 py-2.5 text-right tabular-nums whitespace-nowrap">{r.actual ? "-" : nz(m.receivables + (r.current ? data.overdueReceivables : 0), cur)}</td>
+                  <td className="px-4 py-2.5 text-right tabular-nums whitespace-nowrap">{r.actual ? "-" : nz(m.incomePlan, cur)}</td>
                   <td className="px-4 py-2.5 text-right tabular-nums whitespace-nowrap">
-                    {r.actual ? "-" : `+${formatMoney(m.plannedIn, cur)} / -${formatMoney(m.plannedOut, cur)}`}
+                    {r.actual || (!m.plannedIn && !m.plannedOut) ? (
+                      "-"
+                    ) : (
+                      <>
+                        {m.plannedIn > 0 && <span className="block text-success">+{formatMoney(m.plannedIn, cur)}</span>}
+                        {m.plannedOut > 0 && <span className="block text-danger">-{formatMoney(m.plannedOut, cur)}</span>}
+                      </>
+                    )}
                   </td>
-                  <td className="px-4 py-2.5 text-right tabular-nums whitespace-nowrap text-success">{formatMoney(r.income, cur)}</td>
-                  <td className="px-4 py-2.5 text-right tabular-nums whitespace-nowrap text-danger">{formatMoney(r.expense, cur)}</td>
-                  <td className={cn("px-4 py-2.5 text-right tabular-nums whitespace-nowrap font-semibold", net < 0 && "text-danger")}>{formatMoney(net, cur)}</td>
+                  <td className={cn("px-4 py-2.5 text-right tabular-nums whitespace-nowrap", r.income && "text-success")}>{nz(r.income, cur)}</td>
+                  <td className={cn("px-4 py-2.5 text-right tabular-nums whitespace-nowrap", r.expense && "text-danger")}>{nz(r.expense, cur)}</td>
+                  <td className={cn("px-4 py-2.5 text-right tabular-nums whitespace-nowrap font-semibold", net < 0 && "text-danger")}>
+                    {net === 0 ? "-" : `${net < 0 ? "-" : ""}${formatMoney(Math.abs(net), cur)}`}
+                  </td>
                   <td className={cn("px-4 py-2.5 text-right tabular-nums whitespace-nowrap font-bold", (r.cash ?? 0) < 0 && "text-danger")}>
                     {r.cash === null ? "-" : formatMoney(r.cash, cur)}
                   </td>

@@ -1,11 +1,10 @@
 import { prisma } from "@/lib/prisma";
-import PageHeader from "@/components/page-header";
 import EmptyState from "@/components/empty-state";
 import Pagination from "@/components/pagination";
 import { Trash2 } from "lucide-react";
 import { getSession, hasPermission } from "@/lib/auth";
 import { buildPaymentWhere, paymentInclude, toPaymentRow } from "@/lib/finance";
-import TrashTable from "@/components/finance/trash-table";
+import TrashTable, { TrashHeader } from "@/components/finance/trash-table";
 
 export const dynamic = "force-dynamic";
 
@@ -28,7 +27,7 @@ export default async function TrashPage({ searchParams }: { searchParams: Promis
   ]);
   return (
     <div>
-      <PageHeader title="Korzina" subtitle="O'chirilgan operatsiyalar: tiklash yoki butunlay o'chirish" />
+      <TrashHeader count={total} canManage={hasPermission(session, "finance.manage")} />
       <div className="panel overflow-hidden">
         {rows.length === 0 ? (
           <EmptyState title="Korzina bo'sh" icon={<Trash2 size={22} />} />

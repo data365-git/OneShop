@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { RotateCcw, Trash2, Eraser } from "lucide-react";
+import PageHeader from "@/components/page-header";
 import { formatDateTime, formatMoney, cn } from "@/lib/utils";
 import { useDialog } from "@/components/use-dialog";
 import type { PaymentRow } from "@/lib/finance";
@@ -10,6 +11,45 @@ import { DirBadge, postJson } from "./ui";
 
 // Korzina: "Tiklash" - yozuv ro'yxatga va ta'siri balansga qaytadi.
 // "Butunlay o'chirish" va "Korzinani tozalash" - faqat finance.manage.
+/** Sahifa sarlavhasi: «Korzinani tozalash» shu yerda (jadval ustida alohida qator emas) */
+export function TrashHeader({ count, canManage }: { count: number; canManage: boolean }) {
+  const router = useRouter();
+  const { confirm, alert, Dialog } = useDialog();
+  const [busy, setBusy] = useState(false);
+  return (
+    <>
+      {Dialog}
+      <PageHeader
+        title="Korzina"
+        subtitle={`O'chirilgan operatsiyalar: tiklash yoki butunlay o'chirish${count ? ` · ${count} ta` : ""}`}
+        actions={
+          canManage && count > 0 ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={async () => {
+                if (!(await confirm("Korzinadagi hamma operatsiya butunlay o'chirilsinmi? Ularni qaytarib bo'lmaydi.", { danger: true }))) return;
+                setBusy(true);
+                try {
+                  await postJson("/api/moliya/korzina", undefined, "DELETE");
+                  router.refresh();
+                } catch (e) {
+                  alert(e instanceof Error ? e.message : "Xatolik");
+                } finally {
+                  setBusy(false);
+                }
+              }}
+              className="btn-soft text-danger"
+            >
+              <Eraser size={15} /> Korzinani tozalash
+            </button>
+          ) : undefined
+        }
+      />
+    </>
+  );
+}
+
 export default function TrashTable({
   rows,
   canWrite,
@@ -38,21 +78,6 @@ export default function TrashTable({
   return (
     <>
       {Dialog}
-      {canManage && rows.length > 0 && (
-        <div className="flex justify-end px-4 pt-3">
-          <button
-            type="button"
-            disabled={busy !== null}
-            onClick={async () => {
-              if (!(await confirm("Korzinadagi hamma operatsiya butunlay o'chirilsinmi? Ularni qaytarib bo'lmaydi."))) return;
-              await run("all", () => postJson("/api/moliya/korzina", undefined, "DELETE"));
-            }}
-            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-danger/30 text-danger text-xs font-semibold hover:bg-danger/5 disabled:opacity-50"
-          >
-            <Eraser size={14} /> Korzinani tozalash
-          </button>
-        </div>
-      )}
       <div className="overflow-x-auto">
         <table className="w-full text-[13px]">
           <thead>
@@ -70,7 +95,7 @@ export default function TrashTable({
           <tbody>
             {rows.map((r) => (
               <tr key={r.id} className="border-b border-border/50">
-                <td className="px-4 py-3 font-mono text-xs text-ink-soft">{r.number}</td>
+                <td className="px-4 py-3 text-xs font-semibold text-ink-soft whitespace-nowrap">{r.number}</td>
                 <td className="px-4 py-3">
                   <DirBadge dir={r.dir} />
                 </td>
@@ -89,7 +114,7 @@ export default function TrashTable({
                 <td className="px-4 py-3 text-xs">
                   <p className="text-ink">{formatDateTime(r.deletedAt)}</p>
                   <p className="text-ink-soft">{r.deletedByName ?? "-"}</p>
-                  {r.deletedReason && <p className="text-ink-soft italic truncate max-w-[220px]" title={r.deletedReason}>{r.deletedReason}</p>}
+                  {r.deletedReason && <p className="text-ink-soft line-clamp-2 max-w-[260px]" title={r.deletedReason}>Sabab: {r.deletedReason}</p>}
                 </td>
                 <td className="px-4 py-3 text-right whitespace-nowrap">
                   {canWrite && (

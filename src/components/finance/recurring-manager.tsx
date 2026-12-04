@@ -167,60 +167,53 @@ export default function RecurringManager({
   return (
     <div>
       {Dialog}
-      <div className="grid sm:grid-cols-3 gap-3 mb-4">
-        <div className="panel p-4">
-          <p className="text-xs text-ink-soft font-medium">Faol to&apos;lovlar</p>
-          <p className="text-2xl font-bold">{active.length}</p>
-        </div>
-        <div className="panel p-4">
-          <p className="text-xs text-ink-soft font-medium">Shu oy kutilayotgan</p>
-          <p className="text-2xl font-bold">{thisMonth.length}</p>
-        </div>
-        <div className="panel p-4">
-          <p className="text-xs text-ink-soft font-medium">Shu oy summasi</p>
+      <div className="grid sm:grid-cols-3 gap-4 mb-4">
+        <Kpi label="Faol to'lovlar">{active.length}</Kpi>
+        <Kpi label="Shu oy kutilayotgan">{thisMonth.length || <span className="text-ink-soft">-</span>}</Kpi>
+        <Kpi label="Shu oy summasi">
           {expected.size === 0 ? (
-            <p className="text-2xl font-bold">0</p>
+            <span className="text-ink-soft">-</span>
           ) : (
             [...expected].map(([c, v]) => (
-              <p key={c} className="text-lg font-bold tabular-nums">
+              <span key={c} className="block">
                 {formatMoney(v, c)}
-              </p>
+              </span>
             ))
           )}
-        </div>
+        </Kpi>
       </div>
 
       <section className="panel p-5">
         <div className="flex items-center justify-between mb-3">
-          <h3 className="font-bold">Ro&apos;yxat</h3>
+          <h3 className="font-bold text-[15px]">Ro&apos;yxat</h3>
           {canWrite && (
             <button
               onClick={() => openDraft()}
-              className="inline-flex items-center gap-1.5 h-9 px-3.5 text-sm font-semibold rounded-xl bg-primary text-white hover:bg-primary-dark"
+              className="btn-primary h-8 px-3 text-xs"
             >
-              <Plus size={15} /> Takroriy to&apos;lov
+              <Plus size={14} /> Takroriy to&apos;lov
             </button>
           )}
         </div>
         {items.length === 0 && (
-          <p className="text-sm text-ink-soft py-4">Hali takroriy to&apos;lov yo&apos;q. Masalan: ijara, internet, kommunal, dasturiy obuna.</p>
+          <p className="text-[13px] text-ink-soft py-4">Hali takroriy to&apos;lov yo&apos;q. Masalan: ijara, internet, kommunal, dasturiy obuna.</p>
         )}
         <div className="space-y-1.5">
           {items.map((i) => {
             const days = daysUntil(i.nextDueOn, today);
             const badge = !i.isActive
-              ? { text: "To'xtatilgan", cls: "bg-gray-100 text-ink-soft" }
+              ? { text: "To'xtatilgan", cls: "bg-slate-100 text-slate-600" }
               : days < 0
-                ? { text: `${-days} kun kechikdi`, cls: "bg-danger/10 text-danger" }
+                ? { text: `${-days} kun kechikdi`, cls: "bg-rose-50 text-rose-700" }
                 : days === 0
-                  ? { text: "Bugun", cls: "bg-amber-100 text-amber-700" }
+                  ? { text: "Bugun", cls: "bg-amber-50 text-amber-700" }
                   : days <= 3
-                    ? { text: `${days} kundan keyin`, cls: "bg-amber-100 text-amber-700" }
-                    : { text: `${days} kundan keyin`, cls: "bg-gray-100 text-ink-soft" };
+                    ? { text: `${days} kundan keyin`, cls: "bg-amber-50 text-amber-700" }
+                    : { text: `${days} kundan keyin`, cls: "bg-slate-100 text-slate-600" };
             return (
-              <div key={i.id} className={cn("flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-border px-3 py-2.5", !i.isActive && "opacity-60")}>
+              <div key={i.id} className={cn("flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-border px-3 py-2.5 hover:bg-panel-2", !i.isActive && "opacity-60")}>
                 <div className="flex-1 min-w-[180px]">
-                  <p className="font-semibold">{i.name}</p>
+                  <p className="text-[13px] font-semibold">{i.name}</p>
                   <p className="text-xs text-ink-soft">
                     {recurrenceLabel[i.interval]}
                     {i.categoryName ? ` · ${i.categoryName}` : ""}
@@ -230,19 +223,22 @@ export default function RecurringManager({
                     {i.paymentsCount > 0 ? ` · ${i.paymentsCount} marta to'langan` : ""}
                   </p>
                 </div>
-                <div className="text-right">
-                  <p className="font-bold tabular-nums">{formatMoney(i.amount, i.currency)}</p>
+                <div className="text-right sm:w-[130px]">
+                  <p className="text-[13px] font-bold tabular-nums">{formatMoney(i.amount, i.currency)}</p>
                   <p className="text-xs text-ink-soft">{i.nextDueOn.split("-").reverse().join(".")}</p>
                 </div>
-                <span className={cn("chip text-xs font-semibold", badge.cls)}>{badge.text}</span>
+                <span className="sm:w-[120px] flex sm:justify-center">
+                  <span className={cn("chip", badge.cls)}>{badge.text}</span>
+                </span>
                 {canWrite && (
                   <div className="flex items-center gap-1">
                     {i.isActive && (
                       <button
                         onClick={() => pay(i)}
-                        className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg bg-success/10 text-success text-xs font-semibold hover:bg-success/20"
+                        title="To'lovni yozish - keyingi muddat avtomatik suriladi"
+                        className="btn-soft h-8 px-3 text-xs"
                       >
-                        <CheckCircle2 size={14} /> To&apos;landi
+                        <CheckCircle2 size={14} /> To&apos;lash
                       </button>
                     )}
                     <button
@@ -261,7 +257,7 @@ export default function RecurringManager({
                         await act(() => postJson(`/api/moliya/takroriy/${i.id}`, undefined, "DELETE"));
                       }}
                       aria-label={`O'chirish: ${i.name}`}
-                      className="p-1.5 rounded-lg hover:bg-danger/5 text-danger"
+                      className="p-1.5 rounded-lg hover:bg-rose-50 text-ink-soft hover:text-danger"
                     >
                       <Trash2 size={14} />
                     </button>
@@ -367,6 +363,15 @@ export default function RecurringManager({
       )}
 
       <PaymentModal open={!!preset} onClose={() => setPreset(null)} options={options} preset={preset} />
+    </div>
+  );
+}
+
+function Kpi({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="panel p-4">
+      <p className="text-[11px] font-bold uppercase tracking-wider text-ink-soft">{label}</p>
+      <p className="mt-1.5 text-xl font-extrabold tabular-nums">{children}</p>
     </div>
   );
 }

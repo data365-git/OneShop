@@ -1,9 +1,12 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { prisma } from "@/lib/prisma";
 import PageHeader from "@/components/page-header";
 import DepartmentsManager from "@/components/finance/departments-manager";
 import { ColorDot } from "@/components/finance/ui";
-import { cn, formatMoney } from "@/lib/utils";
+import { formatMoney } from "@/lib/utils";
+import { fmtDate } from "@/lib/date-format";
+import PeriodSelect from "@/components/finance/period-select";
 import { EFFECTIVE_PAYMENT_WHERE, IN_TYPES, PERIODS, periodLabel, periodRange, tashkentDayEnd, tashkentDayStart, tashkentToday, type Period } from "@/lib/finance-core";
 
 export const dynamic = "force-dynamic";
@@ -56,35 +59,26 @@ export default async function DepartmentsPage({ searchParams }: { searchParams: 
             }))}
           />
         </section>
-        <section className="panel p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <h3 className="font-bold">Bo&apos;limlar bo&apos;yicha hisobot</h3>
-            <div className="flex flex-wrap gap-1">
-              {PERIODS.map((p) => (
-                <Link
-                  key={p}
-                  href={`/moliya/bolimlar?period=${p}`}
-                  className={cn(
-                    "px-2.5 py-1 rounded-lg text-xs font-semibold border",
-                    p === period ? "bg-primary text-white border-primary" : "border-border text-ink-soft hover:bg-gray-50"
-                  )}
-                >
-                  {periodLabel[p]}
-                </Link>
-              ))}
+        <section className="panel overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 border-b border-border">
+            <div>
+              <h3 className="font-bold text-[15px]">Bo&apos;limlar bo&apos;yicha hisobot</h3>
+              <p className="text-xs text-ink-soft mt-0.5">
+                {fmtDate(from)} - {fmtDate(to)} · faqat tasdiqlangan, ko&apos;chirishlarsiz
+              </p>
             </div>
+            <Suspense>
+              <PeriodSelect value={period} options={PERIODS.map((p) => ({ value: p, label: periodLabel[p] }))} />
+            </Suspense>
           </div>
-          <p className="text-xs text-ink-soft mb-3">
-            {from} - {to}, faqat tasdiqlangan operatsiyalar (ko&apos;chirishlarsiz)
-          </p>
           <div className="overflow-x-auto">
             <table className="w-full text-[13px]">
               <thead>
                 <tr className="text-[11px] tracking-wider font-bold text-ink-soft uppercase border-b border-border bg-panel-2">
-                  <th className="text-left px-3 py-2">Bo&apos;lim</th>
-                  <th className="text-right px-3 py-2">Kirim</th>
-                  <th className="text-right px-3 py-2">Chiqim</th>
-                  <th className="text-right px-3 py-2">Farq</th>
+                  <th className="text-left px-5 py-2.5">Bo&apos;lim</th>
+                  <th className="text-right px-3 py-2.5">Kirim</th>
+                  <th className="text-right px-3 py-2.5">Chiqim</th>
+                  <th className="text-right px-5 py-2.5">Farq</th>
                 </tr>
               </thead>
               <tbody>
@@ -92,28 +86,16 @@ export default async function DepartmentsPage({ searchParams }: { searchParams: 
                   const byCur = [...(report.get(name)?.entries() ?? [])];
                   const href = `/moliya/tranzaksiyalar?department=${encodeURIComponent(name || "none")}&from=${from}&to=${to}`;
                   return (
-                    <tr key={name || "_none"} className="border-b border-border/50 align-top">
-                      <td className="px-3 py-2.5">
-                        <Link href={href} className="inline-flex items-center gap-2 font-semibold hover:text-primary">
+                    <tr key={name || "_none"} className="border-b border-border last:border-0 align-top hover:bg-panel-2">
+                      <td className="px-5 py-2.5">
+                        <Link href={href} className="inline-flex items-center gap-2 text-[13px] font-semibold hover:text-primary">
                           <ColorDot color={colorOf.get(name)} />
                           {name || "Belgilanmagan"}
                         </Link>
                       </td>
-                      {byCur.length === 0 ? (
-                        <td colSpan={3} className="px-3 py-2.5 text-right text-ink-soft">-</td>
-                      ) : (
-                        <>
-                          <td className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap text-success">
-                            {byCur.map(([c, t]) => <div key={c}>{formatMoney(t.in, c)}</div>)}
-                          </td>
-                          <td className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap text-danger">
-                            {byCur.map(([c, t]) => <div key={c}>{formatMoney(t.out, c)}</div>)}
-                          </td>
-                          <td className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap font-bold">
-                            {byCur.map(([c, t]) => <div key={c}>{formatMoney(t.in - t.out, c)}</div>)}
-                          </td>
-                        </>
-                      )}
+                      <Cell values={byCur.map(([c, t]) => [c, t.in])} tone="text-success" />
+                      <Cell values={byCur.map(([c, t]) => [c, t.out])} tone="text-danger" />
+                      <Cell values={byCur.map(([c, t]) => [c, t.in - t.out])} bold last />
                     </tr>
                   );
                 })}
@@ -123,5 +105,24 @@ export default async function DepartmentsPage({ searchParams }: { searchParams: 
         </section>
       </div>
     </div>
+  );
+}
+
+// Summa katakchasi: 0 yoki ma'lumot yo'q - neytral "-"
+function Cell({ values, tone, bold, last }: { values: [string, number][]; tone?: string; bold?: boolean; last?: boolean }) {
+  const nonZero = values.filter(([, v]) => Math.abs(v) > 0.009);
+  return (
+    <td className={`${last ? "pl-3 pr-5" : "px-3"} py-2.5 text-right tabular-nums whitespace-nowrap ${bold ? "font-bold" : ""}`}>
+      {nonZero.length === 0 ? (
+        <span className="text-ink-soft font-normal">-</span>
+      ) : (
+        nonZero.map(([c, v]) => (
+          <div key={c} className={tone ?? (v < 0 ? "text-danger" : "text-ink")}>
+            {v < 0 ? "-" : ""}
+            {formatMoney(Math.abs(v), c)}
+          </div>
+        ))
+      )}
+    </td>
   );
 }

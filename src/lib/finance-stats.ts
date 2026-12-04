@@ -45,11 +45,31 @@ export async function accountActivity(): Promise<{
 
 /** Hisoblar boshqaruvi uchun: har hisobdagi operatsiyalar soni bilan */
 export async function loadManagedAccounts() {
-  const [accounts, byAccount, byTarget] = await Promise.all([
+  const [accounts, byAccount, byTarget, effective] = await Promise.all([
     prisma.account.findMany({ orderBy: [{ isActive: "desc" }, { sortOrder: "asc" }, { name: "asc" }] }),
     prisma.payment.groupBy({ by: ["accountId"], _count: true }),
     prisma.payment.groupBy({ by: ["targetAccountId"], _count: true }),
+    prisma.payment.findMany({
+      where: EFFECTIVE_PAYMENT_WHERE,
+      select: {
+        type: true,
+        amount: true,
+        status: true,
+        accountId: true,
+        targetAccountId: true,
+        targetAmount: true,
+        deletedAt: true,
+        voidedAt: true,
+      },
+    }),
   ]);
+  // Boshlang'ich qoldiq = joriy balans - barcha operatsiyalar ta'siri.
+  // Hisob ko'chirmasi sahifasi ham aynan shunday hisoblaydi - ikkala joyda
+  // bir xil raqam chiqadi.
+  const net = new Map<string, number>();
+  for (const p of effective) {
+    for (const [id, d] of Object.entries(paymentEffects(p).accounts)) net.set(id, (net.get(id) ?? 0) + d);
+  }
   const usage = new Map<string, number>();
   for (const g of byAccount) if (g.accountId) usage.set(g.accountId, (usage.get(g.accountId) ?? 0) + g._count);
   for (const g of byTarget) if (g.targetAccountId) usage.set(g.targetAccountId, (usage.get(g.targetAccountId) ?? 0) + g._count);
@@ -59,7 +79,7 @@ export async function loadManagedAccounts() {
     type: a.type,
     currency: a.currency,
     balanceCache: a.balanceCache,
-    openingBalance: a.openingBalance,
+    openingBalance: Math.round((a.balanceCache - (net.get(a.id) ?? 0)) * 100) / 100,
     isActive: a.isActive,
     accountNumber: a.accountNumber,
     color: a.color,

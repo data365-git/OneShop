@@ -3,8 +3,10 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import ArchiveButton from "@/components/finance/archive-button";
-import { Plus, Pencil, Trash2, ArrowUp, ArrowDown, Scale, Wallet, Landmark } from "lucide-react";
+import { Plus, Pencil, Trash2, ArrowUp, ArrowDown, Scale, Wallet, Landmark, FolderDown, FolderUp } from "lucide-react";
+import PageHeader from "@/components/page-header";
+import RowMenu from "./row-menu";
+import { signedMoney } from "./account-cards";
 import { cn, formatMoney } from "@/lib/utils";
 import Select from "@/components/select";
 import MoneyInput from "@/components/money-input";
@@ -12,6 +14,7 @@ import { useDialog } from "@/components/use-dialog";
 import { accountTypeLabel } from "@/lib/labels";
 import { Overlay } from "./modals";
 import { Field, inputClass, postJson, COLOR_NAMES, COLOR_DOT } from "./ui";
+import type { ReactNode } from "react";
 
 export interface ManagedAccount {
   id: string;
@@ -49,9 +52,15 @@ const EMPTY: Draft = { name: "", type: "CASH", currency: "UZS", opening: "", acc
 export default function AccountsManager({
   accounts,
   canManage,
+  header,
+  children,
 }: {
   accounts: ManagedAccount[];
   canManage: boolean;
+  /** Berilsa - sahifa sarlavhasi shu yerda chiziladi va «Yangi hisob» unga chiqadi */
+  header?: { title: string; subtitle?: string };
+  /** Sarlavha bilan jadval orasidagi kontent (masalan hisob kartalari) */
+  children?: ReactNode;
 }) {
   const router = useRouter();
   const { confirm, alert, Dialog } = useDialog();
@@ -135,39 +144,47 @@ export default function AccountsManager({
     ? accounts.filter((x) => x.id !== deleting.id && x.isActive && x.currency === deleting.currency)
     : [];
 
+  const newButton = (
+    <button
+      onClick={() => {
+        setErr("");
+        setDraft({ ...EMPTY });
+      }}
+      className={header ? "btn-primary" : "btn-soft h-8 px-3 text-xs"}
+    >
+      <Plus size={15} /> Yangi hisob
+    </button>
+  );
+
   return (
     <div>
       {Dialog}
-      <div className="flex justify-end mb-3">
-        <button
-          onClick={() => {
-            setErr("");
-            setDraft({ ...EMPTY });
-          }}
-          className="inline-flex items-center gap-1.5 h-9 px-3.5 text-sm font-semibold rounded-xl bg-primary text-white hover:bg-primary-dark"
-        >
-          <Plus size={15} /> Yangi hisob
-        </button>
-      </div>
+      {header ? (
+        <PageHeader title={header.title} subtitle={header.subtitle} actions={newButton} />
+      ) : (
+        <div className="flex justify-end mb-3">{newButton}</div>
+      )}
+      {children}
 
+      <section className={cn(header && "panel overflow-hidden")}>
       <div className="overflow-x-auto">
         <table className="w-full text-[13px]">
           <thead>
             <tr className="text-[11px] tracking-wider font-bold text-ink-soft uppercase border-b border-border bg-panel-2">
-              <th className="text-left px-3 py-2">Hisob</th>
-              <th className="text-left px-3 py-2">Guruh</th>
-              <th className="text-right px-3 py-2">Boshlang&apos;ich</th>
-              <th className="text-right px-3 py-2">Balans</th>
-              <th className="text-left px-3 py-2">Holat</th>
-              <th className="text-right px-3 py-2">Amallar</th>
+              <th className="text-left px-4 py-3">Hisob</th>
+              <th className="text-left px-4 py-3">Guruh</th>
+              <th className="text-right px-4 py-3">Boshlang&apos;ich</th>
+              <th className="text-right px-4 py-3">Balans</th>
+              <th className="text-left px-4 py-3">Holat</th>
+              <th className="text-right px-4 py-3">Amallar</th>
             </tr>
           </thead>
           <tbody>
             {sorted.map((a) => (
-              <tr key={a.id} className={cn("border-b border-border/50", !a.isActive && "opacity-60")}>
-                <td className="px-3 py-2.5">
+              <tr key={a.id} className={cn("border-b border-border last:border-0 hover:bg-panel-2", !a.isActive && "opacity-60")}>
+                <td className="px-4 py-2.5">
                   <Link href={`/moliya/hisoblar/${a.id}`} className="flex items-center gap-2 font-semibold hover:text-primary">
-                    <span className={cn("w-7 h-7 rounded-lg grid place-items-center text-white shrink-0", COLOR_DOT[a.color ?? ""] ?? "bg-indigo-500")}>
+                    <span className="w-8 h-8 rounded-xl grid place-items-center bg-blue-50 text-blue-600 shrink-0">
                       {a.type === "BANK" ? <Landmark size={14} /> : <Wallet size={14} />}
                     </span>
                     <span>
@@ -179,38 +196,18 @@ export default function AccountsManager({
                     </span>
                   </Link>
                 </td>
-                <td className="px-3 py-2.5 text-ink-soft">{a.groupName ?? "-"}</td>
-                <td className="px-3 py-2.5 text-right tabular-nums text-ink-soft">{formatMoney(a.openingBalance, a.currency)}</td>
+                <td className="px-4 py-2.5 text-ink-soft">{a.groupName ?? "-"}</td>
+                <td className="px-4 py-2.5 text-right tabular-nums text-ink-soft">{signedMoney(a.openingBalance, a.currency)}</td>
                 <td className={cn("px-3 py-2.5 text-right tabular-nums font-bold", a.balanceCache < 0 && "text-danger")}>
-                  {formatMoney(a.balanceCache, a.currency)}
+                  {signedMoney(a.balanceCache, a.currency)}
                 </td>
-                <td className="px-3 py-2.5">
+                <td className="px-4 py-2.5">
                   <span className={cn("chip text-[11px]", a.isActive ? "bg-emerald-50 text-emerald-700" : "bg-gray-100 text-gray-600")}>
                     {a.isActive ? "Faol" : "Arxivda"}
                   </span>
                 </td>
-                <td className="px-3 py-2.5">
+                <td className="px-4 py-2.5">
                   <div className="flex items-center justify-end gap-0.5">
-                    <button onClick={() => move(a, -1)} aria-label={`Yuqoriga: ${a.name}`} className="p-1.5 rounded-lg hover:bg-gray-100 text-ink-soft">
-                      <ArrowUp size={14} />
-                    </button>
-                    <button onClick={() => move(a, 1)} aria-label={`Pastga: ${a.name}`} className="p-1.5 rounded-lg hover:bg-gray-100 text-ink-soft">
-                      <ArrowDown size={14} />
-                    </button>
-                    {canManage && (
-                      <button
-                        onClick={() => {
-                          setActual(String(a.balanceCache));
-                          setAdjustNote("");
-                          setAdjusting(a);
-                        }}
-                        title="Balansni to'g'rilash"
-                        aria-label={`Balansni to'g'rilash: ${a.name}`}
-                        className="p-1.5 rounded-lg hover:bg-gray-100 text-ink-soft"
-                      >
-                        <Scale size={14} />
-                      </button>
-                    )}
                     <button
                       onClick={() => {
                         setErr("");
@@ -226,19 +223,35 @@ export default function AccountsManager({
                           notes: a.notes ?? "",
                         });
                       }}
+                      title="Tahrirlash"
                       aria-label={`Tahrirlash: ${a.name}`}
-                      className="p-1.5 rounded-lg hover:bg-gray-100 text-ink-soft"
+                      className="p-1.5 rounded-lg hover:bg-slate-100 text-ink-soft hover:text-ink"
                     >
-                      <Pencil size={14} />
+                      <Pencil size={15} />
                     </button>
-                    <ArchiveButton
-                      archived={!a.isActive}
-                      name={a.name}
-                      onClick={() => act(() => postJson(`/api/accounts/${a.id}`, { isActive: !a.isActive }, "PATCH"))}
+                    <RowMenu
+                      label={a.name}
+                      items={[
+                        { label: "Yuqoriga", icon: <ArrowUp size={14} />, onClick: () => move(a, -1) },
+                        { label: "Pastga", icon: <ArrowDown size={14} />, onClick: () => move(a, 1) },
+                        {
+                          label: "Balansni to'g'rilash",
+                          icon: <Scale size={14} />,
+                          hidden: !canManage,
+                          onClick: () => {
+                            setActual(String(a.balanceCache));
+                            setAdjustNote("");
+                            setAdjusting(a);
+                          },
+                        },
+                        {
+                          label: a.isActive ? "Arxivlash" : "Arxivdan qaytarish",
+                          icon: a.isActive ? <FolderDown size={14} /> : <FolderUp size={14} />,
+                          onClick: () => act(() => postJson(`/api/accounts/${a.id}`, { isActive: !a.isActive }, "PATCH")),
+                        },
+                        { label: "O'chirish", icon: <Trash2 size={14} />, danger: true, onClick: () => startDelete(a) },
+                      ]}
                     />
-                    <button onClick={() => startDelete(a)} aria-label={`O'chirish: ${a.name}`} className="p-1.5 rounded-lg hover:bg-danger/5 text-danger">
-                      <Trash2 size={14} />
-                    </button>
                   </div>
                 </td>
               </tr>
@@ -246,6 +259,7 @@ export default function AccountsManager({
           </tbody>
         </table>
       </div>
+      </section>
 
       {draft && (
         <Overlay

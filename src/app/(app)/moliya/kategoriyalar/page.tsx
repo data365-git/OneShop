@@ -1,5 +1,4 @@
 import { prisma } from "@/lib/prisma";
-import PageHeader from "@/components/page-header";
 import CategoriesManager from "@/components/finance/categories-manager";
 
 export const dynamic = "force-dynamic";
@@ -16,10 +15,7 @@ export default async function CategoriesPage() {
   const count = new Map(usage.map((u) => [u.categoryId, u._count]));
   const subCount = new Map(subUsage.map((u) => [u.subcategoryId, u._count]));
   return (
-    <div>
-      <PageHeader title="Kategoriyalar" subtitle="Kirim va chiqim moddalari: asosiy va subkategoriyalar" />
-      <section className="panel p-5">
-        <CategoriesManager
+    <CategoriesManager
           categories={categories.map((c) => ({
             id: c.id,
             name: c.name,
@@ -37,7 +33,5 @@ export default async function CategoriesPage() {
             })),
           }))}
         />
-      </section>
-    </div>
   );
 }
