@@ -21,16 +21,22 @@ export async function POST(req: Request) {
       return jsonErr("Audio fayl topilmadi", 400);
     }
 
+    const t0 = Date.now();
     const accounts = await prisma.account.findMany({
       where: { isActive: true },
       select: { id: true, name: true, currency: true },
     });
 
     const buffer = Buffer.from(await file.arrayBuffer());
+    const t1 = Date.now();
     const result = await parseVoiceTransaction(
       buffer,
       file.type || "audio/webm",
       accounts.map((a) => a.name)
+    );
+    // Sekinlik qayerda ekanini loglardan ko'rish uchun
+    console.log(
+      `[voice] audio=${Math.round(buffer.length / 1024)}KB tayyorlash=${t1 - t0}ms gemini=${Date.now() - t1}ms`
     );
 
     const matchedAccount =

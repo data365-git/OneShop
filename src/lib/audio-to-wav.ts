@@ -11,17 +11,31 @@ export async function blobToWav(blob: Blob): Promise<Blob> {
   const audioBuffer = await ctx.decodeAudioData(arrayBuffer);
   await ctx.close();
 
-  const numChannels = audioBuffer.numberOfChannels;
-  const sampleRate = audioBuffer.sampleRate;
-  const length = audioBuffer.length;
-
-  // Mono'ga tekislaymiz (kanallarni o'rtachalaymiz) — nutq uchun yetarli va
-  // fayl hajmini kichraytiradi.
-  const mono = new Float32Array(length);
-  for (let ch = 0; ch < numChannels; ch++) {
-    const data = audioBuffer.getChannelData(ch);
-    for (let i = 0; i < length; i++) mono[i] += data[i] / numChannels;
+  // Gemini audioni baribir ~16 kHz ga tushirib oladi, shuning uchun uni
+  // brauzerning o'zida 16 kHz mono'ga o'tkazamiz: fayl odatdagi 48 kHz'ga
+  // nisbatan 3 baravar kichik, yuborish tezroq, aniqlik esa o'zgarmaydi.
+  const TARGET_RATE = 16_000;
+  let mono: Float32Array;
+  let sampleRate = TARGET_RATE;
+  try {
+    const frames = Math.max(1, Math.ceil(audioBuffer.duration * TARGET_RATE));
+    const offline = new OfflineAudioContext(1, frames, TARGET_RATE);
+    const src = offline.createBufferSource();
+    src.buffer = audioBuffer;
+    src.connect(offline.destination);
+    src.start();
+    mono = (await offline.startRendering()).getChannelData(0);
+  } catch {
+    // Eski brauzerlar: asl chastotada, kanallarni o'rtachalab
+    const numChannels = audioBuffer.numberOfChannels;
+    sampleRate = audioBuffer.sampleRate;
+    mono = new Float32Array(audioBuffer.length);
+    for (let ch = 0; ch < numChannels; ch++) {
+      const data = audioBuffer.getChannelData(ch);
+      for (let i = 0; i < mono.length; i++) mono[i] += data[i] / numChannels;
+    }
   }
+  const length = mono.length;
 
   const bytesPerSample = 2;
   const dataSize = length * bytesPerSample;

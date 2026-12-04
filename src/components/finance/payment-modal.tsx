@@ -127,6 +127,9 @@ function PaymentForm({
   const [recording, setRecording] = useState(false);
   const [voiceLoading, setVoiceLoading] = useState(false);
   const [voiceTranscript, setVoiceTranscript] = useState("");
+  // Tahlil necha soniyadan beri davom etayotgani (kutayotganda "qotib qolgandek" bo'lmasin)
+  const [voiceSecs, setVoiceSecs] = useState(0);
+  const voiceStartRef = useRef(0);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -185,6 +188,12 @@ function PaymentForm({
     setError("");
   }
 
+  useEffect(() => {
+    if (!voiceLoading) return;
+    const id = setInterval(() => setVoiceSecs(Math.floor((Date.now() - voiceStartRef.current) / 1000)), 1000);
+    return () => clearInterval(id);
+  }, [voiceLoading]);
+
   async function startRecording() {
     setError("");
     setVoiceTranscript("");
@@ -213,6 +222,8 @@ function PaymentForm({
   }
 
   async function submitVoice(blob: Blob) {
+    voiceStartRef.current = Date.now();
+    setVoiceSecs(0);
     setVoiceLoading(true);
     try {
       const wav = await blobToWav(blob);
@@ -360,7 +371,7 @@ function PaymentForm({
                     <Square size={14} /> To&apos;xtatish
                   </>
                 ) : voiceLoading ? (
-                  "Tinglab tahlil qilinmoqda..."
+                  `Tahlil qilinmoqda... ${voiceSecs} s`
                 ) : (
                   <>
                     <Mic size={15} /> Ovozli aytib kiriting
