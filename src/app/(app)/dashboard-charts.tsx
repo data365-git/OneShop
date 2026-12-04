@@ -19,6 +19,8 @@ export interface CashflowPoint {
 
 const H = 260;
 const PAD = { top: 12, right: 8, bottom: 28, left: 52 };
+// Y o'qi yozuvi uchun taxminiy kenglik (11px shrift, ~6.2px bir belgi)
+const labelWidth = (s: string) => Math.ceil(s.length * 6.2) + 14;
 const GAP = 2;
 
 // Y o'qi uchun "chiroyli" qadam: 1/2/5 × 10^k
@@ -53,14 +55,16 @@ export function CashflowChart({ data }: { data: CashflowPoint[] }) {
 
   const peak = Math.max(0, ...data.flatMap((d) => [d.income, d.expense]));
   const { max, step } = niceMax(peak);
-  const innerW = W - PAD.left - PAD.right;
+  const ticks = Array.from({ length: 5 }, (_, i) => i * step);
+  // Chap chekka eng uzun yozuvga moslashadi - raqamlar karta tashqarisiga chiqmasin
+  const padLeft = Math.max(PAD.left, ...ticks.map((t) => labelWidth(compact(t))));
+  const innerW = W - padLeft - PAD.right;
   const innerH = H - PAD.top - PAD.bottom;
   const slot = innerW / Math.max(1, data.length);
   const BAR = Math.max(4, Math.min(9, (slot - 8) / 2 - GAP));
   // Tor ekranda oy nomlari bir-birini bosmasin — har ikkinchisini yozamiz
   const labelEvery = slot < 34 ? 2 : 1;
   const y = (v: number) => PAD.top + innerH - (v / max) * innerH;
-  const ticks = Array.from({ length: 5 }, (_, i) => i * step);
 
   const totalIn = data.reduce((s, d) => s + d.income, 0);
   const totalOut = data.reduce((s, d) => s + d.expense, 0);
@@ -98,7 +102,7 @@ export function CashflowChart({ data }: { data: CashflowPoint[] }) {
           {ticks.map((t) => (
             <g key={t}>
               <line
-                x1={PAD.left}
+                x1={padLeft}
                 x2={W - PAD.right}
                 y1={y(t)}
                 y2={y(t)}
@@ -106,7 +110,7 @@ export function CashflowChart({ data }: { data: CashflowPoint[] }) {
                 strokeWidth={1}
               />
               <text
-                x={PAD.left - 10}
+                x={padLeft - 10}
                 y={y(t)}
                 textAnchor="end"
                 dominantBaseline="middle"
@@ -119,7 +123,7 @@ export function CashflowChart({ data }: { data: CashflowPoint[] }) {
           ))}
 
           {data.map((d, i) => {
-            const cx = PAD.left + slot * i + slot / 2;
+            const cx = padLeft + slot * i + slot / 2;
             const active = hover === i;
             const dim = hover !== null && !active;
             const bars = [
@@ -188,7 +192,7 @@ export function CashflowChart({ data }: { data: CashflowPoint[] }) {
             // tooltip ustunga emas, grafik kengligi bo'ylab joylashadi.
             className="absolute top-2 pointer-events-none z-10 min-w-[180px] max-sm:left-2! max-sm:right-2! max-sm:translate-none! max-sm:min-w-0! rounded-2xl border border-border bg-panel shadow-lg px-3.5 py-3 text-xs animate-fadeIn"
             style={{
-              left: `${((PAD.left + slot * hover + slot / 2) / W) * 100}%`,
+              left: `${((padLeft + slot * hover + slot / 2) / W) * 100}%`,
               translate:
                 hover > data.length / 2 ? "calc(-100% - 18px) 0" : "18px 0",
             }}

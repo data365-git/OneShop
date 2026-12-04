@@ -24,6 +24,7 @@ const DURATION = 900;
 // 40 000 000 → "40 mln", 1 500 000 000 → "1,5 mlrd"
 export function compactNumber(n: number): string {
   const a = Math.abs(n);
+  if (a >= 1e12) return `${+(n / 1e12).toFixed(1)} trln`.replace(".", ",");
   if (a >= 1e9) return `${+(n / 1e9).toFixed(1)} mlrd`.replace(".", ",");
   if (a >= 1e6) return `${+(n / 1e6).toFixed(1)} mln`.replace(".", ",");
   if (a >= 1e3) return `${Math.round(n / 1e3)} ming`;
