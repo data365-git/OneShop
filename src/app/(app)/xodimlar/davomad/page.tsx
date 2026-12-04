@@ -8,7 +8,7 @@ import { STAFF_TABS } from "@/components/staff/staff-tabs";
 import { tashkentToday } from "@/lib/finance-core";
 import { cn } from "@/lib/utils";
 import { fmtDate } from "@/lib/date-format";
-import { WEEKDAY_SHORT, attendanceSummary, lateMinutes, parseWorkSchedule, tashkentClock, type WorkDay } from "@/lib/staff-core";
+import { WEEKDAY_SHORT, attendanceSummary, fmtDuration, hoursToMinutes, lateMinutes, parseWorkSchedule, tashkentClock, type WorkDay } from "@/lib/staff-core";
 
 export const dynamic = "force-dynamic";
 
@@ -94,7 +94,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
             <tr className="text-xs text-ink-soft uppercase border-b border-border bg-gray-50/50">
               <th className="text-left px-5 py-3">Xodim</th>
               <th className="text-right px-5 py-3">Kelgan kun</th>
-              <th className="text-right px-5 py-3">Soat</th>
+              <th className="text-right px-5 py-3">Ishlagan vaqt</th>
               <th className="text-right px-5 py-3">Kechikkan kun</th>
               <th className="text-right px-5 py-3">Jami kechikish</th>
             </tr>
@@ -109,7 +109,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
                   {!s.hasSchedule && <span className="ml-2 text-[11px] text-ink-soft">ish jadvali yo&apos;q</span>}
                 </td>
                 <td className="px-5 py-2.5 text-right tabular-nums">{s.days}</td>
-                <td className="px-5 py-2.5 text-right tabular-nums">{s.hours}</td>
+                <td className="px-5 py-2.5 text-right tabular-nums whitespace-nowrap">{fmtDuration(s.minutes)}</td>
                 <td className={cn("px-5 py-2.5 text-right tabular-nums", s.lateDays > 0 && "text-danger font-semibold")}>
                   {s.hasSchedule ? s.lateDays : "-"}
                 </td>
@@ -136,7 +136,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
                 <th className="text-left px-5 py-3">Sana</th>
                 <th className="text-left px-5 py-3">Keldi</th>
                 <th className="text-left px-5 py-3">Ketdi</th>
-                <th className="text-right px-5 py-3">Soat</th>
+                <th className="text-right px-5 py-3">Ishlagan vaqt</th>
                 <th className="text-right px-5 py-3">Kechikish</th>
               </tr>
             </thead>
@@ -149,7 +149,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
                   </td>
                   <td className="px-5 py-2.5 tabular-nums">{c.time}</td>
                   <td className="px-5 py-2.5 tabular-nums">{r.clockOut ? tashkentClock(r.clockOut).time : "-"}</td>
-                  <td className="px-5 py-2.5 text-right tabular-nums">{r.totalHours?.toFixed(1) ?? "-"}</td>
+                  <td className="px-5 py-2.5 text-right tabular-nums whitespace-nowrap">{r.clockOut ? fmtDuration(hoursToMinutes(r.totalHours)) : <span className="chip bg-emerald-100 text-emerald-700">Ishda</span>}</td>
                   <td className="px-5 py-2.5 text-right">
                     {late > 0 ? <span className="chip bg-rose-500/15 text-rose-700 dark:text-rose-300">{late} daq.</span> : <span className="text-ink-soft">-</span>}
                   </td>

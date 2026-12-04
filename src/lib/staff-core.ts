@@ -198,12 +198,12 @@ export interface AttendanceRow {
  */
 export function attendanceSummary(rows: readonly AttendanceRow[], schedule: readonly WorkDay[], grace = 5) {
   const firstByDay = new Map<string, { weekday: number; time: string }>();
-  let hours = 0;
+  let minutes = 0;
   for (const r of rows) {
     const c = tashkentClock(r.clockIn);
     const prev = firstByDay.get(c.date);
     if (!prev || c.time < prev.time) firstByDay.set(c.date, { weekday: c.weekday, time: c.time });
-    hours += r.totalHours ?? 0;
+    minutes += hoursToMinutes(r.totalHours);
   }
   let lateDays = 0;
   let lateTotal = 0;
@@ -214,7 +214,7 @@ export function attendanceSummary(rows: readonly AttendanceRow[], schedule: read
       lateTotal += m;
     }
   }
-  return { days: firstByDay.size, hours: Math.round(hours * 10) / 10, lateDays, lateMinutes: lateTotal };
+  return { days: firstByDay.size, hours: Math.round((minutes / 60) * 10) / 10, minutes, lateDays, lateMinutes: lateTotal };
 }
 
 // ── Davomat: kelish / tanaffus / ketish ────────────────────────
@@ -255,4 +255,18 @@ export function autoCloseAt(clockIn: Date | string, schedule: readonly WorkDay[]
     if (end > inAt) return end;
   }
   return inAt;
+}
+
+/** Bazadagi o'nlik soat (0.43) -> butun daqiqa (26) */
+export function hoursToMinutes(hours: number | null | undefined): number {
+  return hours ? Math.round(hours * 60) : 0;
+}
+
+/** Ishlagan vaqt odam o'qiydigan ko'rinishda: "26 daq", "7 soat", "7 soat 05 daq" */
+export function fmtDuration(minutes: number): string {
+  const m = Math.max(0, Math.round(minutes));
+  const h = Math.floor(m / 60);
+  const r = m % 60;
+  if (h === 0) return `${r} daq`;
+  return r === 0 ? `${h} soat` : `${h} soat ${String(r).padStart(2, "0")} daq`;
 }

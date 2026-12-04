@@ -6,7 +6,7 @@ import EmptyState from "@/components/empty-state";
 import Pagination from "@/components/pagination";
 import { formatMoney } from "@/lib/utils";
 import { getSession, hasPermission } from "@/lib/auth";
-import { CreditCard, ArrowDownLeft, ArrowUpRight, Download, AlertTriangle, Clock, CircleAlert, Repeat } from "lucide-react";
+import { CreditCard, ArrowDownLeft, ArrowUpRight, AlertTriangle, Clock, CircleAlert, Repeat } from "lucide-react";
 import { buildPaymentWhere, paymentInclude, toPaymentRow, type PaymentFilters } from "@/lib/finance";
 import { EFFECTIVE_PAYMENT_WHERE, IN_TYPES, OUT_TYPES, shiftDay, tashkentDayEnd, tashkentToday } from "@/lib/finance-core";
 import { loadFinanceOptions } from "@/lib/finance-options";
@@ -15,6 +15,7 @@ import FinanceTabs from "@/components/finance/finance-tabs";
 import FinanceFilters from "@/components/finance/filters";
 import NewPaymentButtons from "@/components/finance/new-payment-button";
 import TransactionsTable from "@/components/finance/transactions-table";
+import ExportCsvButton from "@/components/finance/export-csv-button";
 import AccountCards, { totalsByCurrency } from "@/components/finance/account-cards";
 import type { Prisma } from "@prisma/client";
 
@@ -110,9 +111,6 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
     });
   }
 
-  const exportQs = new URLSearchParams(
-    Object.entries(sp).filter(([k, v]) => typeof v === "string" && v && k !== "page" && k !== "open") as [string, string][]
-  ).toString();
   function hrefFor(p: number) {
     const params = new URLSearchParams(
       Object.entries(sp).filter(([k, v]) => typeof v === "string" && v && k !== "open") as [string, string][]
@@ -219,13 +217,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
         <div className="flex-1">
           <FinanceFilters options={options} />
         </div>
-        <a
-          href={`/api/moliya/tranzaksiyalar/export${exportQs ? `?${exportQs}` : ""}`}
-          className="inline-flex items-center gap-1.5 h-[42px] px-3.5 rounded-xl border border-border bg-panel text-sm font-semibold text-ink-soft hover:bg-gray-50 shrink-0"
-          title="Filtrlangan ro'yxatni CSV (Excel) faylga yuklab olish"
-        >
-          <Download size={15} /> <span className="hidden sm:inline">CSV</span>
-        </a>
+        <ExportCsvButton />
       </div>
 
       <div className="panel overflow-hidden">

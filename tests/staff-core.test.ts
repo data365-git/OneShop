@@ -144,8 +144,8 @@ describe("davomat", () => {
       ],
       s
     );
-    expect(r).toEqual({ days: 3, hours: 10.7, lateDays: 1, lateMinutes: 20 });
-    expect(attendanceSummary([], s)).toEqual({ days: 0, hours: 0, lateDays: 0, lateMinutes: 0 });
+    expect(r).toEqual({ days: 3, hours: 10.7, minutes: 642, lateDays: 1, lateMinutes: 20 });
+    expect(attendanceSummary([], s)).toEqual({ days: 0, hours: 0, minutes: 0, lateDays: 0, lateMinutes: 0 });
   });
 });
 
@@ -171,5 +171,17 @@ describe("davomat: workedMinutes / autoCloseAt", () => {
     expect(autoCloseAt(inAt, []).toISOString()).toBe(inAt);
     // Jadval tugaganidan keyin kelgan bo'lsa - 0 soat
     expect(autoCloseAt("2026-12-03T14:00:00.000Z", sched).toISOString()).toBe("2026-12-03T14:00:00.000Z");
+  });
+});
+
+describe("davomat: fmtDuration / hoursToMinutes", () => {
+  it("o'nlik soatni daqiqaga va o'qiladigan ko'rinishga o'giradi", async () => {
+    const { fmtDuration, hoursToMinutes } = await import("@/lib/staff-core");
+    expect(hoursToMinutes(0.43)).toBe(26);
+    expect(hoursToMinutes(null)).toBe(0);
+    expect(fmtDuration(26)).toBe("26 daq");
+    expect(fmtDuration(0)).toBe("0 daq");
+    expect(fmtDuration(420)).toBe("7 soat");
+    expect(fmtDuration(425)).toBe("7 soat 05 daq");
   });
 });

@@ -26,6 +26,8 @@ import PageHeader from "@/components/page-header";
 import { fmtDate, fmtDateTime } from "@/lib/date-format";
 import {
   attendanceSummary,
+  fmtDuration,
+  hoursToMinutes,
   daysToBirthday,
   parseWorkSchedule,
   summarizeWorkSchedule,
@@ -334,8 +336,8 @@ export default async function EmployeeProfilePage({ params }: { params: Promise<
               <div className="text-xl font-bold">{att.days}</div>
             </div>
             <div className="rounded-xl border border-border px-3 py-2">
-              <div className="text-[11px] text-ink-soft">Ishlagan soat</div>
-              <div className="text-xl font-bold">{att.hours}</div>
+              <div className="text-[11px] text-ink-soft">Ishlagan vaqt</div>
+              <div className="text-xl font-bold">{fmtDuration(att.minutes)}</div>
             </div>
             <div className="rounded-xl border border-border px-3 py-2">
               <div className="text-[11px] text-ink-soft">Kechikkan</div>
@@ -363,7 +365,7 @@ export default async function EmployeeProfilePage({ params }: { params: Promise<
                       </td>
                       <td className="py-1.5 text-right">
                         {late > 0 && <span className="chip bg-rose-500/15 text-rose-700 dark:text-rose-300 mr-2">{late} daq. kech</span>}
-                        <span className="tabular-nums">{a.totalHours != null ? `${a.totalHours.toFixed(1)} soat` : ""}</span>
+                        <span className="tabular-nums">{a.clockOut ? fmtDuration(hoursToMinutes(a.totalHours)) : "ishda"}</span>
                       </td>
                     </tr>
                   );

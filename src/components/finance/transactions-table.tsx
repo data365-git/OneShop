@@ -10,7 +10,8 @@ import {
   RotateCcw,
   Edit2,
   Trash2,
-  Printer,
+  ReceiptText,
+  Download,
   Paperclip,
   Repeat,
   ArrowLeftRight,
@@ -19,6 +20,7 @@ import {
   X,
 } from "lucide-react";
 import { cn, formatMoney } from "@/lib/utils";
+import { downloadTransactionsCsv, useTxSelection } from "./tx-selection";
 import { useDialog } from "@/components/use-dialog";
 import { paymentMethodLabel, paymentSourceLabel } from "@/lib/labels";
 import type { FinanceOptions } from "@/lib/finance-options";
@@ -200,6 +202,12 @@ export default function TransactionsTable({
     if (row) setEditing(row);
   }, [openId, rows]);
 
+  // Tanlov sahifa tepasidagi CSV tugmasiga ham ko'rinsin
+  useEffect(() => {
+    useTxSelection.getState().setIds(selected);
+  }, [selected]);
+  useEffect(() => () => useTxSelection.getState().setIds([]), []);
+
   // Sahifa (filtr) o'zgarsa - endi ko'rinmaydigan qatorlar tanlovdan chiqadi
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- ro'yxat almashganda tanlovni moslash
@@ -257,6 +265,18 @@ export default function TransactionsTable({
     const next = cols.order.filter((k) => k !== dragged);
     next.splice(next.indexOf(target), 0, dragged);
     cols.reorder(next);
+  }
+
+  const [exporting, setExporting] = useState(false);
+  async function exportSelected() {
+    setExporting(true);
+    try {
+      await downloadTransactionsCsv(selected);
+    } catch (e) {
+      window.alert(e instanceof Error ? e.message : "Xatolik");
+    } finally {
+      setExporting(false);
+    }
   }
 
   async function trashSelected() {
@@ -377,7 +397,7 @@ export default function TransactionsTable({
               aria-label={`Chek: ${r.number}`}
               className="p-1.5 rounded-lg text-ink-soft hover:bg-gray-100 hover:text-ink"
             >
-              <Printer size={14} />
+              <ReceiptText size={15} />
             </button>
             <button
               type="button"
@@ -541,7 +561,9 @@ export default function TransactionsTable({
           aria-label="Tanlangan operatsiyalar"
           className="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 w-max max-w-[calc(100vw-2rem)] animate-fadeIn"
         >
-          <div className="panel !rounded-2xl flex flex-wrap items-center gap-x-1 gap-y-2 p-2 shadow-[0_18px_48px_-16px_rgb(var(--c-shadow)/0.35)] dark:shadow-[0_18px_48px_-12px_rgb(0_0_0/0.7)]">
+          {/* Jadval ustida "suzib" turadi: yashil chegara + halo, yashilga moyil
+              fon va chuqur soya - orqadagi qatorlar bilan qo'shilib ketmasin */}
+          <div className="flex flex-wrap items-center gap-x-1 gap-y-2 p-2 rounded-2xl border-2 border-primary/45 bg-[color-mix(in_oklab,var(--color-panel)_90%,var(--color-primary))] shadow-[0_0_0_6px_color-mix(in_oklab,var(--color-primary)_14%,transparent),0_24px_56px_-12px_rgb(var(--c-shadow)/0.5)] dark:shadow-[0_0_0_6px_color-mix(in_oklab,var(--color-primary)_22%,transparent),0_24px_56px_-8px_rgb(0_0_0/0.85)]">
             <span className="inline-flex items-center gap-2 h-9 pl-1.5 pr-3 rounded-xl bg-accent-soft text-primary text-sm font-semibold">
               <span className="grid place-items-center min-w-6 h-6 px-1.5 rounded-lg bg-primary text-white text-xs font-bold tabular-nums">
                 {selected.length}
@@ -581,6 +603,16 @@ export default function TransactionsTable({
             <span className="hidden sm:block w-px h-7 bg-border mx-1" />
 
             <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={exporting}
+                onClick={exportSelected}
+                title="Tanlanganlarni CSV (Excel) faylga yuklab olish"
+                className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-border bg-panel text-sm font-semibold text-ink hover:border-primary/40 hover:bg-accent-soft transition-colors disabled:opacity-50"
+              >
+                <Download size={14} className="text-primary" />
+                CSV
+              </button>
               {canWrite && (
                 <>
                   <button
