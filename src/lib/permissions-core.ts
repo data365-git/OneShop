@@ -40,7 +40,6 @@ export const ACCESS_GROUPS: readonly AccessGroup[] = [
     cells: { read: "Qoldiqlar va harakatlar", write: "Kirim-chiqim, ko'chirish, mahsulot va retseptlar, omborlar" },
   },
   { key: "catalog", label: "Katalog", cells: { read: "Mahsulotlar katalogi", write: "Ishlab chiqarish bo'limi vazifalari" } },
-  { key: "shipments", label: "Konteynerlar", cells: { read: "Yuk va konteynerlar", write: "Logistika bo'limi vazifalari" } },
   { key: "clients", label: "Mijozlar", cells: { read: "Mijozlar ro'yxati va kartochkasi", write: "Kredit limiti va mijoz ma'lumotlari" } },
   { key: "crm", label: "CRM (lidlar)", cells: { read: "Lidlar voronkasi" } },
   { key: "counterparties", label: "Kontragentlar", cells: { read: "Kontragentlar ro'yxati", write: "Qo'shish, tahrirlash, o'chirish" } },
@@ -176,7 +175,7 @@ export function effectivePermissions(input: {
 export function defaultPermissionsForRole(role: Role): string[] {
   // Meetingdan (1:13:17 va 1:01:41): har rolga faqat kerakli bo'limlar
   // ko'rinishi kerak. Buxgalter'ga: mijozlar ro'yxati + moliya + hisobot.
-  // Sotuvchi: buyurtma + mijoz + CRM + POS. Omborchi: ombor + konteyner.
+  // Sotuvchi: buyurtma + mijoz + CRM + POS. Omborchi: ombor.
   switch (role) {
     // ── Bosh admin / Rahbar — barchasi ochiq ──
     case "SUPER_ADMIN":
@@ -188,7 +187,7 @@ export function defaultPermissionsForRole(role: Role): string[] {
       return [
         "dashboard.read",
         "orders.*", "pos.*",
-        "warehouse.*", "catalog.*", "shipments.*",
+        "warehouse.*", "catalog.*",
         "clients.*", "counterparties.*", "crm.*",
         "finance.*", "employees.*", "payroll.*",
         "reports.*", "settings.*",
@@ -228,17 +227,16 @@ export function defaultPermissionsForRole(role: Role): string[] {
         "orders.read", "orders.write",
         "warehouse.read", "warehouse.write",
         "catalog.read", "catalog.write",     // retsept (BOM)
-        "shipments.read",
         "employees.read",
         "tasks.read", "tasks.write",
       ];
 
-    // ── Omborchi ── ombor + konteyner + katalog + buyurtma (o'qish)
+    // ── Omborchi ── ombor + katalog + buyurtma (o'qish)
     case "OMBORCHI":
     case "WAREHOUSE":
       return [
         "dashboard.read",
-        "warehouse.*", "shipments.*", "catalog.read",
+        "warehouse.*", "catalog.read",
         "orders.read",
         "tasks.read", "tasks.write",
       ];

@@ -14,7 +14,7 @@ import {
 } from "@/lib/tasks-core";
 
 const seller = { id: "u1", permissions: ["orders.read", "orders.write", "clients.read", "clients.write", "crm.*", "tasks.read", "tasks.write"] };
-const keeper = { id: "u2", permissions: ["warehouse.*", "shipments.*", "catalog.read", "tasks.read", "tasks.write"] };
+const keeper = { id: "u2", permissions: ["warehouse.*", "catalog.read", "tasks.read", "tasks.write"] };
 const accountant = { id: "u3", permissions: ["finance.*", "reports.*", "tasks.read", "tasks.write"] };
 const boss = { id: "u4", permissions: ["*"] };
 const admin = { id: "u5", permissions: ["tasks.*"] };

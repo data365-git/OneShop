@@ -54,7 +54,7 @@ export function departmentsFor(user: PermUser): TaskDepartment[] {
   if (has(user, "catalog.write")) out.add("production");
   if (has(user, "warehouse.write")) out.add("warehouse");
   if (has(user, "finance.write")) out.add("finance");
-  if (has(user, "shipments.write")) out.add("logistics");
+  if (has(user, "warehouse.write")) out.add("logistics");
   return TASK_DEPARTMENTS.filter((d) => out.has(d));
 }
 
