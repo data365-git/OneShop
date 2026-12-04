@@ -47,7 +47,7 @@ export default async function ProductRecipePage({
     <div>
       <PageHeader
         back="/katalog"
-        title={`Retsept — ${product.name}`}
+        title={`Retsept - ${product.name}`}
         subtitle={`SKU: ${product.sku} • Har 1 ${product.unitType.toLowerCase()} uchun qancha xomashyo`}
       />
 

@@ -11,7 +11,7 @@ import {
 } from "@/lib/labels";
 import Link from "next/link";
 import { FileText, FlaskConical, Phone, User } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, formatPhone } from "@/lib/utils";
 import StageStepper from "./stage-stepper";
 import LogisticsPanel from "./logistics-panel";
 import LinkedTasks from "@/components/tasks/linked-tasks";
@@ -121,7 +121,7 @@ export default async function OrderDetailPage({
         )}
         {clientPhone && (
           <a href={`tel:${clientPhone}`} className="inline-flex items-center gap-1 text-xs text-ink-soft hover:text-primary tabular-nums">
-            <Phone size={11} /> {clientPhone}
+            <Phone size={11} /> {formatPhone(clientPhone)}
           </a>
         )}
       </div>

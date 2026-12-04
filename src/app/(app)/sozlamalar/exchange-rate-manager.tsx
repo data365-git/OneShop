@@ -30,19 +30,19 @@ export default function ExchangeRateManager({ current }: { current: number }) {
 
   return (
     <div className="flex items-center gap-3">
-      <label className="text-sm font-medium whitespace-nowrap">1 USD =</label>
+      <label className="text-[13px] font-semibold whitespace-nowrap">1 USD =</label>
       <input
         type="number" onFocus={(e) => e.currentTarget.select()}
         min={1}
         value={rate}
         onChange={(e) => setRate(Number(e.target.value))}
-        className="flex-1 max-w-xs px-3 py-2 rounded-xl border border-border bg-panel"
+        className="flex-1 max-w-xs px-3 py-2 rounded-xl border border-border bg-panel text-[13px] font-semibold tabular-nums"
       />
       <span className="text-sm text-ink-soft">so'm</span>
       <button
         onClick={save}
         disabled={saving}
-        className="btn-primary"
+        className="btn-soft"
       >
         <Save size={14} />
         {saving ? "..." : "Saqlash"}

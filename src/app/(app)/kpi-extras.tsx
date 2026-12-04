@@ -6,10 +6,10 @@ import { ArrowDownRight, ArrowUpRight } from "lucide-react";
 // KPI kartochkalari uchun mayda analitika (Vessa referensi): o'zgarish
 // foizi chipi va 30 kunlik trend chizig'i (sparkline).
 
-/** ↗ 6,2% / ↘ 3,1% — oldingi davrga nisbatan. null = taqqoslab bo'lmaydi. */
+/** ↗ 6,2% / ↘ 3,1% - oldingi davrga nisbatan. null = taqqoslab bo'lmaydi (chip ko'rsatilmaydi). */
 export function DeltaChip({ value }: { value: number | null }) {
   if (value === null || !Number.isFinite(value)) {
-    return <span className="text-xs text-ink-soft">—</span>;
+    return null;
   }
   const up = value >= 0;
   const Icon = up ? ArrowUpRight : ArrowDownRight;

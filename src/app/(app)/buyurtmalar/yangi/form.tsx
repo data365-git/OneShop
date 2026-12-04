@@ -401,7 +401,7 @@ export default function NewOrderForm({
           <h3 className="font-bold text-ink mb-3">Umumiy ma'lumot</h3>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div className="md:col-span-2">
-              <label className="block text-sm font-medium mb-1.5">Mijoz</label>
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-ink-soft mb-1.5">Mijoz</label>
               <div className="relative">
                 <div
                   onClick={() => setClientPanelOpen((v) => !v)}
@@ -410,8 +410,8 @@ export default function NewOrderForm({
                   <User size={15} className="text-ink-soft shrink-0" />
                   <span className="flex-1 text-sm truncate">
                     {selectedClient
-                      ? `${selectedClient.name}${selectedClient.phone ? ` — ${selectedClient.phone}` : ""}`
-                      : "— tanlang —"}
+                      ? `${selectedClient.name}${selectedClient.phone ? ` - ${selectedClient.phone}` : ""}`
+                      : "Tanlang"}
                   </span>
                   {selectedClient && (
                     <button
@@ -465,7 +465,7 @@ export default function NewOrderForm({
                           >
                             <span className="font-medium">{c.name}</span>
                             {c.phone && (
-                              <span className="text-ink-soft"> — {c.phone}</span>
+                              <span className="text-ink-soft"> - {c.phone}</span>
                             )}
                           </button>
                         ))}
@@ -501,7 +501,7 @@ export default function NewOrderForm({
             </div>
 
             <div>
-              <label className="block text-sm font-medium mb-1.5">Buyurtma turi</label>
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-ink-soft mb-1.5">Buyurtma turi</label>
               <Select
                 value={type}
                 onChange={(v) => setType(v as never)}
@@ -513,7 +513,7 @@ export default function NewOrderForm({
               />
             </div>
             <div>
-              <label className="block text-sm font-medium mb-1.5">Ustuvorlik</label>
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-ink-soft mb-1.5">Ustuvorlik</label>
               <Select
                 value={priority}
                 onChange={(v) => setPriority(v as never)}
@@ -743,7 +743,7 @@ export default function NewOrderForm({
                         value={l.recipeId ?? ""}
                         onChange={(v) => updateLine(i, { recipeId: v || undefined })}
                         error={!l.recipeId}
-                        placeholder="— tanlang —"
+                        placeholder="Tanlang"
                         options={recipeOptions.map((r) => ({
                           value: r.id,
                           label: r.variantName,
@@ -768,7 +768,7 @@ export default function NewOrderForm({
           <h3 className="font-bold text-ink mb-4">Narx va to'lov</h3>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4">
             <div>
-              <label className="block text-sm font-medium mb-1.5">Valyuta</label>
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-ink-soft mb-1.5">Valyuta</label>
               <Select
                 value={currency}
                 onChange={(v) => {
@@ -794,7 +794,7 @@ export default function NewOrderForm({
               />
             </div>
             <div>
-              <label className="block text-sm font-medium mb-1.5">QQS</label>
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-ink-soft mb-1.5">QQS</label>
               <div className="flex gap-1">
                 <MoneyInput
                   value={taxText}
@@ -813,8 +813,8 @@ export default function NewOrderForm({
             </div>
             {currency !== "UZS" && (
               <div className="md:col-span-2">
-                <label className="block text-sm font-medium mb-1.5">
-                  Valyuta kursi (saqlanadi) — 1 {currency} = ? UZS
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-ink-soft mb-1.5">
+                  Valyuta kursi (saqlanadi) - 1 {currency} = ? UZS
                 </label>
                 <input
                   type="number" onFocus={(e) => e.currentTarget.select()}
@@ -874,13 +874,13 @@ export default function NewOrderForm({
               {discountExceedsSubtotal && (
                 <p className="text-xs text-danger mt-1">
                   Chegirma mahsulotlar summasidan ({formatMoney(subtotal, currency)}) katta
-                  bo'lolmaydi — shu summagacha cheklandi.
+                  bo'lolmaydi - shu summagacha cheklandi.
                 </p>
               )}
             </div>
             {discountMode === "PERCENT" && (
               <div className="grid grid-cols-4 gap-2">
-                {[15, 30, 50, 75].map((p) => (
+                {[5, 10, 15, 20].map((p) => (
                   <button
                     key={p}
                     type="button"
@@ -912,7 +912,7 @@ export default function NewOrderForm({
               </button>
             </div>
             <p className="text-xs text-ink-soft italic mb-3">
-              Qo'shimcha xarajatlar narxga qo'shilmaydi — Moliyaga alohida xarajat
+              Qo'shimcha xarajatlar narxga qo'shilmaydi - Moliyaga alohida xarajat
               sifatida yoziladi.
             </p>
             {extraExpenses.length > 0 && (
@@ -953,7 +953,7 @@ export default function NewOrderForm({
                     {exp.expenseType === "Logistika" && (
                       <div className="mt-2 p-3 rounded-xl bg-panel border border-border space-y-2 text-sm">
                         <div>
-                          <label className="block text-xs text-ink-soft mb-1">Manzil</label>
+                          <label className="block text-[11px] font-bold uppercase tracking-wider text-ink-soft mb-1">Manzil</label>
                           <input
                             value={deliveryAddress}
                             onChange={(e) => setDeliveryAddress(e.target.value)}
@@ -962,11 +962,11 @@ export default function NewOrderForm({
                           />
                         </div>
                         <div>
-                          <label className="block text-xs text-ink-soft mb-1">Haydovchi</label>
+                          <label className="block text-[11px] font-bold uppercase tracking-wider text-ink-soft mb-1">Haydovchi</label>
                           <Select
                             value={driverId}
                             onChange={setDriverId}
-                            placeholder="— tanlang —"
+                            placeholder="Tanlang"
                             options={driversList.map((d) => ({
                               value: d.id,
                               label: d.name + (d.phone ? ` (${d.phone})` : ""),
@@ -1008,7 +1008,7 @@ export default function NewOrderForm({
                           </div>
                         </div>
                         <div>
-                          <label className="block text-xs text-ink-soft mb-1">
+                          <label className="block text-[11px] font-bold uppercase tracking-wider text-ink-soft mb-1">
                             Rejalashtirilgan sana
                           </label>
                           <DatePicker
@@ -1018,7 +1018,7 @@ export default function NewOrderForm({
                         </div>
                         <div className="grid grid-cols-2 gap-2">
                           <div>
-                            <label className="block text-xs text-ink-soft mb-1">
+                            <label className="block text-[11px] font-bold uppercase tracking-wider text-ink-soft mb-1">
                               Qabul qiluvchi
                             </label>
                             <input
@@ -1028,7 +1028,7 @@ export default function NewOrderForm({
                             />
                           </div>
                           <div>
-                            <label className="block text-xs text-ink-soft mb-1">Telefon</label>
+                            <label className="block text-[11px] font-bold uppercase tracking-wider text-ink-soft mb-1">Telefon</label>
                             <PhoneInput
                               value={receiverPhone}
                               onChange={setReceiverPhone}
@@ -1046,7 +1046,7 @@ export default function NewOrderForm({
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div className="md:col-span-2">
-              <label className="block text-sm font-medium mb-1.5">To'lov usuli</label>
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-ink-soft mb-1.5">To'lov usuli</label>
               <div className="grid grid-cols-3 gap-2">
                 <button
                   type="button"
@@ -1106,12 +1106,12 @@ export default function NewOrderForm({
                       To'lov qabul qilingan hisob
                     </label>
                     <p className="text-xs text-ink-soft normal-case font-normal mb-1.5">
-                      Pul shu kassa/bank hisobiga tushadi — Moliyada balans shuncha oshadi.
+                      Pul shu kassa/bank hisobiga tushadi - Moliyada balans shuncha oshadi.
                     </p>
                     <Select
                       value={paymentAccountId}
                       onChange={setPaymentAccountId}
-                      placeholder="— hisobni tanlang —"
+                      placeholder="Hisobni tanlang"
                       options={availableAccounts.map((a) => ({
                         value: a.id,
                         label: `${a.name} (${a.currency})`,
@@ -1119,7 +1119,7 @@ export default function NewOrderForm({
                     />
                     {availableAccounts.length === 0 && (
                       <p className="text-xs text-danger mt-1">
-                        {currency} valyutasida faol hisob yo'q — avval Sozlamalardan qo'shing.
+                        {currency} valyutasida faol hisob yo'q - avval Sozlamalardan qo'shing.
                       </p>
                     )}
                   </div>
@@ -1135,13 +1135,13 @@ export default function NewOrderForm({
               )}
               {paymentType === "DEFERRED" && (
                 <p className="text-xs text-ink-soft mt-1.5">
-                  Hech qanday to'lov olinmaydi — butun summa mijoz qarzi sifatida yoziladi.
+                  Hech qanday to'lov olinmaydi - butun summa mijoz qarzi sifatida yoziladi.
                 </p>
               )}
             </div>
 
             <div className="md:col-span-2">
-              <label className="block text-sm font-medium mb-1.5">Izoh</label>
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-ink-soft mb-1.5">Izoh</label>
               <textarea
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
@@ -1202,7 +1202,7 @@ export default function NewOrderForm({
       )}
 
       <div className="space-y-4">
-        <div className="panel p-5 sticky top-1/2 -translate-y-1/2">
+        <div className="panel p-5 lg:sticky lg:top-[88px]">
           <h3 className="font-bold text-ink mb-3">Yakuniy hisob</h3>
           <div className="space-y-2 text-sm">
             <div className="flex justify-between">
@@ -1216,7 +1216,7 @@ export default function NewOrderForm({
                   {discountMode === "PERCENT" ? ` (${discountValue}%)` : ""}
                 </span>
                 <span className="font-semibold text-warning">
-                  −<AnimatedNumber value={discountAmount} kind="money" currency={currency} />
+                  -<AnimatedNumber value={discountAmount} kind="money" currency={currency} />
                 </span>
               </div>
             )}

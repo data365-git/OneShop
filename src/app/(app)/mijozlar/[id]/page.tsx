@@ -5,7 +5,7 @@ import { getSession, hasPermission } from "@/lib/auth";
 import { EFFECTIVE_PAYMENT_WHERE, tashkentToday } from "@/lib/finance-core";
 import PageHeader from "@/components/page-header";
 import LinkedTasks from "@/components/tasks/linked-tasks";
-import { formatMoney, formatDate, formatDateTime } from "@/lib/utils";
+import { formatMoney, formatDate, formatDateTime, formatPhone } from "@/lib/utils";
 import {
   customerKindLabel,
   orderStatusLabel,
@@ -85,18 +85,13 @@ export default async function ClientDetailPage({
         }
         actions={
           <div className="flex items-center gap-2">
-            <div
-              className={`chip py-1.5 px-4 ${
-                debt > 0
-                  ? "bg-danger-light/40 text-danger"
-                  : "bg-success/20 text-success"
-              }`}
-            >
-              <span className="text-xs font-normal">Qarz:</span>
-              <span className="font-bold ml-1">
-                {formatMoney(debt, client.balanceCurrency)}
+            {/* Qarz bo'lsagina ko'rsatiladi - "Qarz: 0" ortiqcha shovqin */}
+            {debt > 0 && (
+              <span className="chip bg-rose-50 text-rose-700 py-1.5 px-3">
+                <span className="font-semibold">Qarz:</span>
+                <span className="font-bold ml-1 tabular-nums">{formatMoney(debt, client.balanceCurrency)}</span>
               </span>
-            </div>
+            )}
             <Link
               href={`/buyurtmalar/yangi?client=${client.id}`}
               className="btn-primary"
@@ -107,11 +102,11 @@ export default async function ClientDetailPage({
         }
       />
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
         <div className="space-y-4">
           <div className="panel p-5">
-            <h3 className="font-bold mb-3">Kontakt</h3>
-            <dl className="space-y-2 text-sm">
+            <h3 className="font-bold text-[15px] mb-3">Kontakt</h3>
+            <dl className="space-y-2 text-[13px]">
               {client.phone && (
                 <div className="flex items-center gap-2">
                   <Phone size={14} className="text-ink-soft" />
@@ -119,14 +114,14 @@ export default async function ClientDetailPage({
                     href={`tel:${client.phone}`}
                     className="font-semibold text-primary"
                   >
-                    {client.phone}
+                    {formatPhone(client.phone)}
                   </a>
                 </div>
               )}
               {client.phone2 && (
                 <div className="flex items-center gap-2">
                   <Phone size={14} className="text-ink-soft" />
-                  <span>{client.phone2}</span>
+                  <span>{formatPhone(client.phone2)}</span>
                 </div>
               )}
               {client.telegram && (
@@ -173,8 +168,8 @@ export default async function ClientDetailPage({
           />
 
           <div className="panel p-5">
-            <h3 className="font-bold mb-3">Statistika</h3>
-            <dl className="space-y-2 text-sm">
+            <h3 className="font-bold text-[15px] mb-3">Statistika</h3>
+            <dl className="space-y-2 text-[13px]">
               <div className="flex justify-between">
                 <dt className="text-ink-soft">Buyurtmalar</dt>
                 <dd className="font-semibold">{ordersAggregate._count} ta</dd>
@@ -252,16 +247,15 @@ export default async function ClientDetailPage({
                               {orderStatusLabel[o.status]}
                             </span>
                           </td>
-                          <td className="px-5 py-2 text-right font-semibold">
+                          <td className="px-5 py-2 text-right font-semibold whitespace-nowrap tabular-nums">
                             {formatMoney(o.agreedAmount ?? 0, o.orderCurrency)}
                           </td>
                           <td
-                            className={`px-5 py-2 text-right font-bold ${
-                              d > 0 ? "text-danger" : "text-success"
+                            className={`px-5 py-2 text-right font-semibold whitespace-nowrap tabular-nums ${
+                              d > 0 ? "text-danger" : "text-ink-soft"
                             }`}
                           >
-                            {d > 0 ? "−" : "✓"}
-                            {formatMoney(Math.abs(d), o.orderCurrency)}
+                            {d > 0 ? formatMoney(d, o.orderCurrency) : "-"}
                           </td>
                         </tr>
                       );
@@ -286,7 +280,7 @@ export default async function ClientDetailPage({
                 {payments.map((p) => (
                   <div
                     key={p.id}
-                    className="flex justify-between items-center p-2 rounded-lg hover:bg-gray-50"
+                    className="flex justify-between items-center p-2 rounded-lg hover:bg-panel-2"
                   >
                     <div>
                       <p className="text-sm font-semibold">
@@ -297,13 +291,13 @@ export default async function ClientDetailPage({
                       </p>
                     </div>
                     <span
-                      className={`font-bold ${
+                      className={`text-[13px] font-semibold whitespace-nowrap tabular-nums ${
                         ["CASH_IN", "BANK_IN"].includes(p.type)
                           ? "text-success"
                           : "text-danger"
                       }`}
                     >
-                      {["CASH_IN", "BANK_IN"].includes(p.type) ? "+" : "−"}
+                      {["CASH_IN", "BANK_IN"].includes(p.type) ? "+" : "-"}
                       {formatMoney(p.amount, p.currency)}
                     </span>
                   </div>
@@ -324,10 +318,10 @@ export default async function ClientDetailPage({
 
           {client.counterpartyNotes.length > 0 && (
             <div className="panel p-5">
-              <h3 className="font-bold mb-3">Izohlar</h3>
+              <h3 className="font-bold text-[15px] mb-3">Izohlar</h3>
               <ul className="space-y-2">
                 {client.counterpartyNotes.map((n) => (
-                  <li key={n.id} className="text-sm p-2 rounded-lg bg-gray-50">
+                  <li key={n.id} className="text-[13px] p-2 rounded-lg border border-border">
                     <p>{n.text}</p>
                     <p className="text-xs text-ink-soft mt-1">
                       {formatDateTime(n.createdAt)}

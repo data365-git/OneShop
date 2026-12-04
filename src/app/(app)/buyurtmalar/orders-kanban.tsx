@@ -26,19 +26,19 @@ import { canTransition } from "@/lib/state-machine";
 import { formatMoney } from "@/lib/utils";
 import { useDialog } from "@/components/use-dialog";
 
-// Referens dizayn (isell)dagi kabi — har bir bosqich to'liq rangli sarlavha
+// Referens dizayn (isell)dagi kabi - har bir bosqich to'liq rangli sarlavha
 // panelida, o'ziga xos ikonka bilan.
 const STAGE_STYLE: Record<OrderStatus, { bg: string; icon: LucideIcon }> = {
   YANGI_SOROV: { bg: "border-l-slate-400", icon: ClipboardList },
-  MASLAHAT_BERILDI: { bg: "border-l-sky-500", icon: MessageCircle },
-  NARX_KELISHILDI: { bg: "border-l-indigo-500", icon: Tag },
+  MASLAHAT_BERILDI: { bg: "border-l-slate-400", icon: MessageCircle },
+  NARX_KELISHILDI: { bg: "border-l-blue-500", icon: Tag },
   BUYURTMA_OLINDI: { bg: "border-l-amber-500", icon: ShoppingCart },
   YETKAZILMOQDA: { bg: "border-l-blue-500", icon: Truck },
   YAKUNLANDI: { bg: "border-l-emerald-500", icon: CheckCircle2 },
   PROPOSAL: { bg: "border-l-slate-400", icon: FileText },
-  NEW: { bg: "border-l-sky-500", icon: Sparkles },
+  NEW: { bg: "border-l-slate-400", icon: Sparkles },
   PROCESSING: { bg: "border-l-amber-500", icon: Loader },
-  READY: { bg: "border-l-indigo-500", icon: PackageCheck },
+  READY: { bg: "border-l-blue-500", icon: PackageCheck },
   DELIVERED: { bg: "border-l-emerald-500", icon: CheckCheck },
   CANCELLED: { bg: "border-l-rose-500", icon: XCircle },
 };
@@ -259,7 +259,8 @@ export default function OrdersKanban({
         onDragOver={handleContainerDragOver}
         className="overflow-x-auto pb-4"
       >
-      <div className="flex gap-4 min-w-max">
+      {/* Ustunlar ekranga sig'sa - teng bo'lib to'ladi, sig'masa - yonga suriladi */}
+      <div className="flex gap-3">
         {columns.map((col) => {
           const columnTotal = col.orders.reduce((s, o) => s + o.total, 0);
           const style = STAGE_STYLE[col.status];
@@ -276,7 +277,7 @@ export default function OrdersKanban({
                 e.preventDefault();
                 handleDrop(col.status);
               }}
-              className={`w-80 flex-shrink-0 rounded-2xl bg-panel border border-border overflow-hidden ${
+              className={`flex-1 basis-0 min-w-[260px] max-w-[380px] flex flex-col rounded-2xl bg-panel border border-border overflow-hidden ${
                 dragOverStatus === col.status ? "ring-2 ring-primary" : ""
               }`}
             >
@@ -296,7 +297,7 @@ export default function OrdersKanban({
                   {formatMoney(columnTotal, "UZS")}
                 </p>
               </div>
-              <div className="space-y-2.5 p-3 bg-panel-2 max-h-[65vh] overflow-y-auto">
+              <div className="flex-1 space-y-2.5 p-3 bg-panel-2 max-h-[65vh] overflow-y-auto">
                 {col.orders.map((o) => (
                   <div
                     key={o.id}
@@ -325,7 +326,7 @@ export default function OrdersKanban({
                   </div>
                 ))}
                 {col.orders.length === 0 && (
-                  <p className="text-xs text-ink-soft text-center py-6">Bo'sh</p>
+                  <p className="text-xs text-ink-soft text-center py-3">Bo&apos;sh</p>
                 )}
               </div>
             </div>

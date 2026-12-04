@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import PageHeader from "@/components/page-header";
-import { formatDate } from "@/lib/utils";
+import Link from "next/link";
+import { formatDate, formatPhone } from "@/lib/utils";
 import { Target } from "lucide-react";
 
 export default async function CrmPage() {
@@ -31,13 +32,13 @@ export default async function CrmPage() {
   return (
     <div>
       <PageHeader
-        title="CRM — Lead voronka"
+        title="CRM - Lead voronka"
         subtitle="Mijozlarning bosqichma-bosqich holati"
       />
 
       {stages.length === 0 ? (
         <div className="panel p-10 text-center">
-          <div className="mx-auto w-14 h-14 rounded-full bg-gray-100 grid place-items-center text-ink-soft mb-4">
+          <div className="mx-auto w-14 h-14 rounded-2xl bg-slate-100 grid place-items-center text-ink-soft mb-4">
             <Target size={24} />
           </div>
           <h3 className="font-semibold">CRM bosqichlari sozlanmagan</h3>
@@ -47,40 +48,33 @@ export default async function CrmPage() {
         </div>
       ) : (
         <div className="overflow-x-auto pb-4">
-          <div className="flex gap-4 min-w-max">
-            {stages.map((s) => {
+          {/* Ustunlar sig'sa - teng to'ladi, sig'masa - yonga suriladi */}
+          <div className="flex gap-3 items-start">
+            {stages.map((s, i) => {
               const list = byStage.get(s.stageKey) ?? [];
               return (
                 <div
                   key={s.id}
-                  className="w-72 flex-shrink-0 panel p-3"
-                  style={s.color ? { borderTopColor: s.color, borderTopWidth: 4 } : {}}
+                  className="flex-1 basis-0 min-w-[240px] max-w-[360px] rounded-2xl bg-panel border border-border overflow-hidden"
                 >
-                  <div className="flex items-center justify-between mb-3 px-2">
-                    <span className="font-bold text-sm">{s.label}</span>
-                    <span className="chip bg-gray-100 text-gray-700">
-                      {list.length}
-                    </span>
+                  <div className={`border-l-[3px] ${stripeFor(s.stageKey, i, stages.length)} border-b border-b-border px-4 py-3 flex items-center justify-between gap-2`}>
+                    <span className="font-bold text-[13px] truncate">{s.label}</span>
+                    <span className="chip bg-slate-100 text-slate-700 tabular-nums shrink-0">{list.length}</span>
                   </div>
-                  <div className="space-y-2">
-                    {list.slice(0, 20).map((c) => (
-                      <div
+                  <div className="space-y-2 p-3 bg-panel-2 max-h-[65vh] overflow-y-auto">
+                    {list.slice(0, 50).map((c) => (
+                      <Link
                         key={c.id}
-                        className="p-3 rounded-xl bg-gray-50 hover:bg-panel hover:shadow-sm cursor-pointer transition"
+                        href={`/mijozlar/${encodeURIComponent(c.id)}`}
+                        className="block p-3 rounded-xl bg-panel border border-border hover:border-blue-300 transition-colors"
                       >
-                        <p className="font-semibold text-sm">{c.name}</p>
-                        {c.phone && (
-                          <p className="text-xs text-ink-soft">{c.phone}</p>
-                        )}
-                        <p className="text-xs text-ink-soft mt-1">
-                          {formatDate(c.createdAt)}
-                        </p>
-                      </div>
+                        <p className="font-semibold text-[13px] truncate">{c.name}</p>
+                        {c.phone && <p className="text-xs text-ink-soft">{formatPhone(c.phone)}</p>}
+                        <p className="text-xs text-ink-soft mt-1">{formatDate(c.createdAt)}</p>
+                      </Link>
                     ))}
                     {list.length === 0 && (
-                      <p className="text-xs text-ink-soft text-center py-4">
-                        Bo'sh
-                      </p>
+                      <p className="text-xs text-ink-soft text-center py-3">Bo&apos;sh</p>
                     )}
                   </div>
                 </div>
@@ -91,4 +85,15 @@ export default async function CrmPage() {
       )}
     </div>
   );
+}
+
+// Bosqich rangi faqat chapdagi 3px chiziqda, ruxsat etilgan ranglardan:
+// rad etilgan - qizil, yutilgan - yashil, birinchisi - kulrang, qolganlari -
+// ko'k/sariq navbatma-navbat
+function stripeFor(key: string, i: number, total: number): string {
+  const k = key.toLowerCase();
+  if (/(lost|rad|cancel|bekor|yutqaz)/.test(k)) return "border-l-rose-500";
+  if (/(won|yutil|success|yakun|done|mijoz)/.test(k) || i === total - 1) return "border-l-emerald-500";
+  if (i === 0) return "border-l-slate-400";
+  return i % 2 ? "border-l-blue-500" : "border-l-amber-500";
 }

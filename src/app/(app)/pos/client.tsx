@@ -181,7 +181,7 @@ export default function PosClient({
     if (lines.length === 0) return;
     const finalClientId = clientId ?? walkInId;
     if (!finalClientId) {
-      alert("Walk-in mijoz topilmadi — seed skriptini ishga tushiring");
+      alert("Walk-in mijoz topilmadi - seed skriptini ishga tushiring");
       return;
     }
     setLoading(true);
@@ -213,15 +213,15 @@ export default function PosClient({
   }
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-[200px_1fr_360px] gap-4 items-start">
-      {/* Kategoriyalar — chapda */}
-      <div className="panel p-2 space-y-1">
+    <div className="grid grid-cols-1 lg:grid-cols-[200px_1fr_360px] gap-4 items-start lg:items-stretch pb-24 lg:pb-0">
+      {/* Kategoriyalar - chapda (telefonda gorizontal chiplar) */}
+      <div className="panel p-2 flex lg:flex-col gap-1 overflow-x-auto lg:overflow-visible lg:self-start">
         <button
           onClick={() => setActiveCategory(ALL)}
-          className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-sm font-semibold transition ${
+          className={`shrink-0 lg:w-full flex items-center justify-between gap-2 px-3 py-2 lg:py-2.5 rounded-xl text-[13px] font-semibold whitespace-nowrap transition-colors ${
             activeCategory === ALL
-              ? "bg-primary/10 text-primary"
-              : "text-ink-soft hover:bg-gray-50"
+              ? "bg-blue-50 text-blue-700"
+              : "text-ink-soft hover:bg-panel-2 hover:text-ink"
           }`}
         >
           <span className="flex items-center gap-2">
@@ -233,13 +233,13 @@ export default function PosClient({
           <button
             key={c.id}
             onClick={() => setActiveCategory(c.id)}
-            className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-sm font-semibold transition ${
+            className={`shrink-0 lg:w-full flex items-center justify-between gap-2 px-3 py-2 lg:py-2.5 rounded-xl text-[13px] font-semibold whitespace-nowrap transition-colors ${
               activeCategory === c.id
-                ? "bg-primary/10 text-primary"
-                : "text-ink-soft hover:bg-gray-50"
+                ? "bg-blue-50 text-blue-700"
+                : "text-ink-soft hover:bg-panel-2 hover:text-ink"
             }`}
           >
-            <span className="truncate">{c.name}</span>
+            <span className="lg:truncate">{c.name}</span>
             <span className="text-xs font-bold shrink-0">
               {counts.get(c.id) ?? 0}
             </span>
@@ -247,8 +247,8 @@ export default function PosClient({
         ))}
       </div>
 
-      {/* Mahsulotlar ro'yxati — o'rtada */}
-      <div className="panel p-5">
+      {/* Mahsulotlar ro'yxati - o'rtada */}
+      <div className="panel p-4 md:p-5 min-w-0">
         <div className="relative mb-4">
           <Search
             size={16}
@@ -268,22 +268,22 @@ export default function PosClient({
             <div className="flex items-center gap-2 mb-2 text-xs text-ink-soft font-semibold uppercase">
               <Clock size={12} /> Oxirgi sotuvlar (bosing → nusxa)
             </div>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {recentOrders.slice(0, 3).map((o) => (
                 <button
                   key={o.id}
                   type="button"
                   onClick={() => copyFrom(o)}
                   className="text-left p-2 rounded-xl border border-border bg-panel hover:bg-panel-2 hover:border-primary transition"
-                  title={`${o.items.map((i) => i.productName).join(", ")} — bosib chekka nusxa`}
+                  title={`${o.items.map((i) => i.productName).join(", ")} - bosib chekka nusxa`}
                 >
-                  <p className="text-xs font-mono text-primary truncate">
+                  <p className="text-xs font-semibold text-primary truncate">
                     {o.orderNumber}
                   </p>
                   <p className="text-xs text-ink-soft truncate">
                     {o.items.length} ta mahsulot
                   </p>
-                  <p className="text-sm font-bold">
+                  <p className="text-[13px] font-bold whitespace-nowrap">
                     {formatMoney(o.amount, o.currency)}
                   </p>
                 </button>
@@ -300,13 +300,13 @@ export default function PosClient({
                 key={p.id}
                 onClick={() => !outOfStock && add(p)}
                 disabled={outOfStock}
-                className="w-full flex items-center gap-3 p-2.5 rounded-xl border border-transparent hover:border-border hover:bg-gray-50 transition text-left disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full flex items-center gap-3 p-2.5 rounded-xl border border-transparent hover:border-border hover:bg-panel-2 transition-colors text-left disabled:opacity-60 disabled:cursor-not-allowed"
               >
-                <div className="w-9 h-9 rounded-lg bg-primary/10 text-primary grid place-items-center font-bold text-sm shrink-0">
+                <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 grid place-items-center font-bold text-xs shrink-0">
                   {initials(p.name)}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="font-semibold text-sm truncate">{p.name}</p>
+                  <p className="font-semibold text-[13px] line-clamp-2 sm:line-clamp-1 break-words">{p.name}</p>
                   <p className="text-xs text-ink-soft">
                     SKU {p.sku} ·{" "}
                     {outOfStock ? (
@@ -316,14 +316,12 @@ export default function PosClient({
                     )}
                   </p>
                 </div>
-                <p className="font-bold whitespace-nowrap">
+                <p className="text-[13px] font-bold whitespace-nowrap tabular-nums">
                   {formatMoney(p.basePrice ?? 0, p.basePriceCurrency)}
                 </p>
                 <span
                   className={`w-8 h-8 rounded-lg grid place-items-center shrink-0 ${
-                    outOfStock
-                      ? "bg-gray-100 text-ink-soft"
-                      : "bg-primary text-white"
+                    outOfStock ? "bg-slate-100 text-ink-soft" : "bg-blue-50 text-blue-600"
                   }`}
                 >
                   <Plus size={16} />
@@ -339,8 +337,8 @@ export default function PosClient({
         </div>
       </div>
 
-      {/* Tranzaksiya — o'ngda */}
-      <div className="panel p-5">
+      {/* Tranzaksiya - o'ngda */}
+      <div id="pos-cart" className="panel p-4 md:p-5 flex flex-col min-w-0">
         <h3 className="font-bold mb-3 flex items-center gap-2">
           <Receipt size={18} /> Tranzaksiya
         </h3>
@@ -403,7 +401,7 @@ export default function PosClient({
                   >
                     <span className="font-medium">{c.name}</span>
                     {c.phone && (
-                      <span className="text-ink-soft"> — {c.phone}</span>
+                      <span className="text-ink-soft"> - {c.phone}</span>
                     )}
                   </button>
                 ))}
@@ -421,7 +419,7 @@ export default function PosClient({
           {lines.map((l) => (
             <div
               key={l.id}
-              className="flex items-center gap-2 p-2 rounded-xl bg-gray-50"
+              className="flex items-center gap-2 p-2 rounded-xl border border-border"
             >
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-semibold truncate">{l.name}</p>
@@ -467,8 +465,8 @@ export default function PosClient({
           )}
         </div>
 
-        <div className="mb-3">
-          <label className="block text-xs text-ink-soft mb-1">
+        <div className="mb-3 mt-auto">
+          <label className="block text-[11px] font-bold uppercase tracking-wider text-ink-soft mb-1">
             Kassaga tushadi:
           </label>
           <Select
@@ -481,10 +479,10 @@ export default function PosClient({
           />
         </div>
 
-        <div className="p-3 rounded-xl bg-primary/5 border border-primary/20 mb-3">
-          <div className="flex justify-between">
-            <span className="text-sm text-ink-soft">Jami</span>
-            <span className="text-xl font-bold text-primary">
+        <div className="p-3 rounded-xl bg-panel-2 border border-border mb-3">
+          <div className="flex items-baseline justify-between">
+            <span className="text-[13px] font-semibold text-ink-soft">Jami</span>
+            <span className="text-xl font-extrabold text-ink tabular-nums">
               <AnimatedNumber value={total} kind="money" />
             </span>
           </div>
@@ -493,9 +491,26 @@ export default function PosClient({
         <button
           onClick={checkout}
           disabled={loading || lines.length === 0}
-          className="w-full py-2.5 rounded-xl bg-primary text-white font-semibold hover:bg-primary-dark disabled:opacity-50"
+          className="btn-primary w-full h-11 disabled:bg-slate-100 disabled:text-ink-soft disabled:border-border disabled:cursor-not-allowed"
         >
           {loading ? "Amalga oshirilmoqda..." : "Sotuvni yakunlash"}
+        </button>
+      </div>
+
+      {/* Telefonda: jami va yakunlash tugmasi doim pastda ko'rinib turadi */}
+      <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-panel border-t border-border px-4 py-3 flex items-center gap-3" data-print-hide>
+        <a href="#pos-cart" className="flex-1 min-w-0">
+          <span className="block text-[11px] font-bold uppercase tracking-wider text-ink-soft">
+            Jami · {lines.reduce((n, l) => n + l.quantity, 0)} ta
+          </span>
+          <span className="block text-lg font-extrabold text-ink tabular-nums truncate">{formatMoney(total, "UZS")}</span>
+        </a>
+        <button
+          onClick={checkout}
+          disabled={loading || lines.length === 0}
+          className="btn-primary h-11 px-5 disabled:bg-slate-100 disabled:text-ink-soft disabled:border-border disabled:cursor-not-allowed"
+        >
+          {loading ? "..." : "Yakunlash"}
         </button>
       </div>
       {Dialog}

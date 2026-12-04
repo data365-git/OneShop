@@ -3,6 +3,7 @@
 // qisqa ro'yxat. Har muddat uchun bir marta (`remindedForDue`). Ichki
 // rejalashtiruvchi har kuni 09:00 dan keyin chaqiradi.
 import { prisma } from "@/lib/prisma";
+import { fmtDate } from "@/lib/date-format";
 import { sendGroupMessage, escape } from "@/lib/telegram";
 import { tashkentToday } from "@/lib/finance-core";
 
@@ -30,12 +31,12 @@ export async function runTaskReminderJob(today = tashkentToday()): Promise<{ rem
         userId: t.assigneeId,
         type: overdue ? "DANGER" : "WARNING",
         title: `${overdue ? "Muddati o'tgan" : "Bugun muddat"}: #${t.number}`,
-        body: `${t.title} (muddat ${iso})`,
+        body: `${t.title} (muddat ${fmtDate(iso)})`,
         link: `/vazifalar?task=${t.id}`,
       },
     });
     await prisma.task.update({ where: { id: t.id }, data: { remindedForDue: t.dueDate } });
-    lines.push(`• #${t.number} ${escape(t.title)} - ${escape(t.assignee?.name ?? "")} (${overdue ? `muddat ${iso}` : "bugun"})`);
+    lines.push(`• #${t.number} ${escape(t.title)} - ${escape(t.assignee?.name ?? "")} (${overdue ? `muddat ${fmtDate(iso)}` : "bugun"})`);
   }
   await sendGroupMessage(`📋 <b>Vazifalar muddati</b>\n\n${lines.slice(0, 30).join("\n")}`).catch(() => {});
   return { reminded: pending.length };

@@ -278,7 +278,7 @@ export default function RecipeEditor({ productId, recipes, materials }: Props) {
                             {formatNumber(withWaste)} {unitTypeLabel[it.unit]}
                           </td>
                           <td className="py-2 text-right">
-                            {it.wastePercent > 0 ? `+${it.wastePercent}%` : "—"}
+                            {it.wastePercent > 0 ? `+${it.wastePercent}%` : "-"}
                           </td>
                           <td className="py-2 text-right">
                             {formatMoney(it.cost, it.costCurrency)}

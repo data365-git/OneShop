@@ -1,35 +1,12 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import PageHeader from "@/components/page-header";
-import { Layers, Package, Zap, Battery, Plug, Cable } from "lucide-react";
-import ProductManager from "./product-manager";
+import ProductManager, { NewProductButton } from "./product-manager";
 import ListToolbar from "@/components/list-toolbar";
 import Pagination from "@/components/pagination";
 import SectionTabs from "@/components/section-tabs";
 
 export const dynamic = "force-dynamic";
-
-// Category → icon + static Tailwind classes (avoid dynamic template strings)
-const CATEGORY_STYLES: Record<
-  string,
-  { icon: React.ReactNode; bg: string; text: string }
-> = {
-  Generatorlar: { icon: <Zap size={22} />, bg: "bg-blue-50", text: "text-blue-600" },
-  Stabilizatorlar: { icon: <Battery size={22} />, bg: "bg-blue-50", text: "text-blue-600" },
-  UPS: { icon: <Plug size={22} />, bg: "bg-blue-50", text: "text-blue-600" },
-  Kabellar: { icon: <Cable size={22} />, bg: "bg-blue-50", text: "text-blue-600" },
-  Aksessuarlar: { icon: <Package size={22} />, bg: "bg-blue-50", text: "text-blue-600" },
-};
-
-function getStyle(name: string) {
-  return (
-    CATEGORY_STYLES[name] ?? {
-      icon: <Layers size={22} />,
-      bg: "bg-primary/10",
-      text: "text-primary",
-    }
-  );
-}
 
 export default async function CatalogPage({
   searchParams,
@@ -99,9 +76,10 @@ export default async function CatalogPage({
         title="Katalog"
         subtitle={
           activeCategory
-            ? `${activeCategory.name} — ${matchingCount} ta mahsulot`
-            : `${totalCount} ta mahsulot • ${categories.length} ta kategoriya`
+            ? `${activeCategory.name} - ${matchingCount} ta mahsulot`
+            : `${totalCount} ta mahsulot · ${categories.length} ta kategoriya`
         }
+        actions={<NewProductButton />}
       />
 
       <SectionTabs
@@ -111,54 +89,30 @@ export default async function CatalogPage({
         ]}
       />
 
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-4">
-        {/* Kategoriya kartochkalari — chapda */}
-        <div className="lg:col-span-1 space-y-2">
-          <Link
-            href="/katalog"
-            className={`panel p-4 flex items-center gap-3 hover:border-primary transition ${
-              !categoryId || categoryId === "all"
-                ? "border-primary bg-primary/5"
-                : ""
-            }`}
-          >
-            <div className="w-11 h-11 rounded-xl bg-primary/10 text-primary grid place-items-center">
-              <Layers size={22} />
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="font-bold text-sm">Barchasi</p>
-              <p className="text-xs text-ink-soft">{totalCount} ta mahsulot</p>
-            </div>
-          </Link>
-
-          {categories.map((c) => {
-            const style = getStyle(c.name);
-            const active = categoryId === c.id;
-            const count = countMap[c.id] ?? 0;
-            return (
-              <Link
-                key={c.id}
-                href={`/katalog?cat=${c.id}`}
-                className={`panel p-4 flex items-center gap-3 hover:border-primary transition ${
-                  active ? "border-primary bg-primary/5" : ""
-                }`}
-              >
-                <div
-                  className={`w-11 h-11 rounded-xl grid place-items-center ${style.bg} ${style.text}`}
+      <div className="grid grid-cols-1 lg:grid-cols-[220px_minmax(0,1fr)] gap-4">
+        {/* Kategoriyalar - chapda ixcham ro'yxat (telefonda gorizontal) */}
+        <nav className="panel p-2 flex lg:flex-col gap-1 overflow-x-auto lg:overflow-visible self-start">
+          {[{ id: "all", name: "Barchasi", count: totalCount }, ...categories.map((c) => ({ id: c.id, name: c.name, count: countMap[c.id] ?? 0 }))].map(
+            (c) => {
+              const active = c.id === "all" ? !categoryId || categoryId === "all" : categoryId === c.id;
+              return (
+                <Link
+                  key={c.id}
+                  href={c.id === "all" ? "/katalog" : `/katalog?cat=${c.id}`}
+                  className={`shrink-0 flex items-center justify-between gap-3 px-3 py-2 rounded-xl text-[13px] font-semibold whitespace-nowrap transition-colors ${
+                    active ? "bg-blue-50 text-blue-700" : "text-ink-soft hover:bg-panel-2 hover:text-ink"
+                  }`}
                 >
-                  {style.icon}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="font-bold text-sm">{c.name}</p>
-                  <p className="text-xs text-ink-soft">{count} ta mahsulot</p>
-                </div>
-              </Link>
-            );
-          })}
-        </div>
+                  <span className="lg:truncate">{c.name}</span>
+                  <span className="text-xs font-bold tabular-nums">{c.count}</span>
+                </Link>
+              );
+            }
+          )}
+        </nav>
 
-        {/* Mahsulotlar jadvali — o'ngda */}
-        <div className="lg:col-span-3">
+        {/* Mahsulotlar jadvali - o'ngda */}
+        <div className="min-w-0">
           <ListToolbar
         settings={{ pageKey: "katalog", title: "Katalog", sizes: [20, 50, 100], defaultSize: 20, sorts: [{ key: "name", label: "Nomi (A-Z)" }, { key: "name_desc", label: "Nomi (Z-A)" }, { key: "new", label: "Avval yangilari" }], defaultSort: "name" }}
             searchPlaceholder="Nomi yoki SKU bo'yicha qidirish..."

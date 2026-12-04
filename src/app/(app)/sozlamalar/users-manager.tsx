@@ -1,4 +1,5 @@
 "use client";
+import type { ReactNode } from "react";
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -46,7 +47,20 @@ const EMPTY: Draft = {
   isActive: true,
 };
 
-export default function UsersManager({ users, meId, roleLabel }: { users: UserRow[]; meId: string; roleLabel: Record<Role, string> }) {
+export default function UsersManager({
+  users,
+  meId,
+  roleLabel,
+  header,
+  extra,
+}: {
+  users: UserRow[];
+  meId: string;
+  roleLabel: Record<Role, string>;
+  /** Karta sarlavhasi (chapda) - «Yangi ...» tugmasi shu qatorga tushadi */
+  header?: ReactNode;
+  extra?: ReactNode;
+}) {
   const router = useRouter();
   const [created, setCreated] = useState<{ name: string; username: string; password: string } | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -111,14 +125,18 @@ export default function UsersManager({ users, meId, roleLabel }: { users: UserRo
       {created && (
         <TempPasswordModal name={created.name} username={created.username} password={created.password} onClose={() => setCreated(null)} />
       )}
-      <div className="flex justify-end mb-3">
-        <button
+      <header className="flex items-center gap-2 mb-4 flex-wrap">
+        {header}
+        <div className="ml-auto flex items-center gap-2">
+          {extra}
+          <button
           onClick={() => setDraft({ ...EMPTY })}
-          className="btn-primary"
+          className="btn-soft h-8 px-3 text-xs"
         >
           <Plus size={14} /> Yangi foydalanuvchi
         </button>
-      </div>
+        </div>
+      </header>
 
       <table className="w-full text-[13px]">
         <thead>
@@ -134,10 +152,10 @@ export default function UsersManager({ users, meId, roleLabel }: { users: UserRo
         <tbody>
           {users.map((u) => (
             <tr key={u.id} className="border-b border-border/50">
-              <td className="py-2 font-mono text-primary">{u.username}</td>
+              <td className="py-2 text-ink-soft">{u.username}</td>
               <td className="py-2 font-semibold">{u.name}</td>
               <td className="py-2">
-                <span className="chip bg-primary/10 text-primary">
+                <span className="chip bg-slate-100 text-slate-700">
                   <ShieldCheck size={11} />
                   <span className="ml-1">
                     {u.customRoleLabel ?? roleLabel[u.role]}
@@ -174,7 +192,7 @@ export default function UsersManager({ users, meId, roleLabel }: { users: UserRo
                       isActive: u.isActive,
                     })
                   }
-                  className="p-1.5 rounded-lg hover:bg-gray-100 text-primary"
+                  className="p-1.5 rounded-lg hover:bg-gray-100 text-ink-soft hover:text-ink"
                   title="Tahrirlash"
                 >
                   <Pencil size={14} />

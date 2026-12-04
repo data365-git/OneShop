@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { EFFECTIVE_PAYMENT_WHERE, tashkentToday } from "@/lib/finance-core";
 import PageHeader from "@/components/page-header";
 import LinkedTasks from "@/components/tasks/linked-tasks";
-import { formatMoney, formatDate, formatDateTime } from "@/lib/utils";
+import { formatMoney, formatDate, formatDateTime, formatPhone } from "@/lib/utils";
 import {
   counterpartyTypeLabel,
   orderStatusLabel,
@@ -120,14 +120,14 @@ export default async function CounterpartyDetailPage({
                 <div className="flex items-center gap-2">
                   <Phone size={14} className="text-ink-soft" />
                   <a href={`tel:${party.phone}`} className="font-semibold text-primary">
-                    {party.phone}
+                    {formatPhone(party.phone)}
                   </a>
                 </div>
               )}
               {party.phone2 && (
                 <div className="flex items-center gap-2">
                   <Phone size={14} className="text-ink-soft" />
-                  <span>{party.phone2}</span>
+                  <span>{formatPhone(party.phone2)}</span>
                 </div>
               )}
               {party.telegram && (
@@ -260,7 +260,7 @@ export default async function CounterpartyDetailPage({
                         <p className="text-xs text-ink-soft">{formatDateTime(p.date)}</p>
                       </div>
                       <span className={`font-bold ${isIn ? "text-success" : "text-danger"}`}>
-                        {isIn ? "+" : "−"}
+                        {isIn ? "+" : "-"}
                         {formatMoney(p.amount, p.currency)}
                       </span>
                     </div>

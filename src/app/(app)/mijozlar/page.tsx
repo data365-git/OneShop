@@ -2,7 +2,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import PageHeader from "@/components/page-header";
 import EmptyState from "@/components/empty-state";
-import { formatMoney, formatDate } from "@/lib/utils";
+import { formatMoney, formatDate, formatPhone } from "@/lib/utils";
 import { customerKindLabel } from "@/lib/labels";
 import { Users, Plus, Phone } from "lucide-react";
 import AddClientButton from "./add-client-button";
@@ -133,7 +133,7 @@ export default async function ClientsPage({
                   <ClickableRow
                     key={c.id}
                     href={`/mijozlar/${encodeURIComponent(c.id)}`}
-                    className="border-b border-border/50 hover:bg-gray-50/50"
+                    className="border-b border-border last:border-0 hover:bg-panel-2"
                   >
                     <td className="px-5 py-3">
                       <Link
@@ -143,16 +143,16 @@ export default async function ClientsPage({
                         {c.name}
                       </Link>
                     </td>
-                    <td className="px-5 py-3 text-ink-soft">
+                    <td className="px-5 py-3 text-ink-soft whitespace-nowrap">
                       {c.phone ? (
                         <a
                           href={`tel:${c.phone}`}
                           className="inline-flex items-center gap-1 hover:text-primary"
                         >
-                          <Phone size={12} /> {c.phone}
+                          <Phone size={12} /> {formatPhone(c.phone)}
                         </a>
                       ) : (
-                        "—"
+                        "-"
                       )}
                     </td>
                     <td className="px-5 py-3">
@@ -160,14 +160,14 @@ export default async function ClientsPage({
                         <span
                           className={`chip ${
                             c.clientProfile.customerKind === "RESELLER"
-                              ? "bg-indigo-100 text-indigo-700"
+                              ? "bg-blue-50 text-blue-700"
                               : "bg-slate-100 text-slate-700"
-                          }`}
+                          } whitespace-nowrap`}
                         >
                           {customerKindLabel[c.clientProfile.customerKind]}
                         </span>
                       ) : (
-                        "—"
+                        "-"
                       )}
                     </td>
                     <td className="px-5 py-3 text-center">
@@ -186,7 +186,7 @@ export default async function ClientsPage({
                         {formatMoney(c.balanceValue, c.balanceCurrency)}
                       </span>
                     </td>
-                    <td className="px-5 py-3 text-ink-soft">
+                    <td className="px-5 py-3 text-ink-soft whitespace-nowrap">
                       {formatDate(c.createdAt)}
                     </td>
                   </ClickableRow>

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { fmtMonth } from "@/lib/date-format";
 import { notFound } from "next/navigation";
 import {
   Briefcase,
@@ -63,7 +64,7 @@ function Box({ icon, label, children, action }: { icon: ReactNode; label: string
   );
 }
 
-const notSet = <span className="text-ink-soft font-normal">Kiritilmagan</span>;
+const notSet = <span className="text-ink-soft font-normal text-[13px]">Kiritilmagan</span>;
 
 /** Ish staji: "2 yil 3 oy" */
 function tenure(start: string, today: string): string {
@@ -163,7 +164,7 @@ export default async function EmployeeProfilePage({ params }: { params: Promise<
     <div>
       <PageHeader
         title={c.name}
-        subtitle={[emp.position, emp.user ? (emp.user.customRole?.label ?? roleLabel[emp.user.role]) : null].filter(Boolean).join(" · ") || "Xodim"}
+        subtitle={[...new Set([emp.position, emp.user ? (emp.user.customRole?.label ?? roleLabel[emp.user.role].replace(" (eski)", "")) : null].filter(Boolean))].join(" · ") || "Xodim"}
         back="/xodimlar"
         actions={
           <div className="flex flex-wrap items-center gap-2">
@@ -181,7 +182,7 @@ export default async function EmployeeProfilePage({ params }: { params: Promise<
         }
       />
 
-      <div className="grid lg:grid-cols-3 gap-4">
+      <div className="grid lg:grid-cols-3 gap-4 items-start">
         <section className="panel p-5 space-y-2">
           <h2 className="font-bold flex items-center gap-2 mb-1">
             <User size={17} className="text-primary" /> Shaxsiy ma&apos;lumotlar
@@ -295,7 +296,7 @@ export default async function EmployeeProfilePage({ params }: { params: Promise<
                     id: emp.user.id,
                     username: emp.user.username,
                     role: emp.user.role,
-                    roleText: emp.user.customRole?.label ?? roleLabel[emp.user.role],
+                    roleText: emp.user.customRole?.label ?? roleLabel[emp.user.role].replace(" (eski)", ""),
                     isActive: emp.user.isActive,
                     mustChangePassword: emp.user.mustChangePassword,
                     lastLoginAt: emp.user.lastLoginAt?.toISOString() ?? null,
@@ -391,7 +392,7 @@ export default async function EmployeeProfilePage({ params }: { params: Promise<
                 <ul className="space-y-1.5">
                   {periods.map(([period, list]) => (
                     <li key={period} className="flex items-center justify-between text-sm">
-                      <span className="text-ink-soft">{period}</span>
+                      <span className="text-ink-soft">{fmtMonth(period)}</span>
                       <span className="font-semibold whitespace-nowrap">
                         {list.map((p, i) => (
                           <span key={i} className="block text-right">

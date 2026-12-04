@@ -104,14 +104,26 @@ function marksBetween(base: readonly string[], now: ReadonlySet<string>): Map<st
   return out;
 }
 
+// Belgilar jadvaldagi katakchalar bilan bir xil ko'rinishda (halqa rangli)
 function Legend({ added, removed }: { added: string; removed: string }) {
+  const box = (ring: string, on: boolean) => (
+    <span
+      className={cn(
+        "inline-grid place-items-center w-5 h-5 rounded-md border-2 ring-2 ring-offset-1 ring-offset-panel",
+        on ? "bg-primary border-primary text-white" : "bg-panel border-border text-transparent",
+        ring
+      )}
+    >
+      <Check size={11} strokeWidth={3} />
+    </span>
+  );
   return (
-    <div className="flex flex-wrap gap-4 text-[11px] text-ink-soft mt-2">
-      <span className="inline-flex items-center gap-1.5">
-        <span className="w-3 h-3 rounded ring-2 ring-emerald-500" /> {added}
+    <div className="flex flex-wrap gap-4 text-[11px] text-ink-soft mt-3">
+      <span className="inline-flex items-center gap-2">
+        {box("ring-emerald-500", true)} {added}
       </span>
-      <span className="inline-flex items-center gap-1.5">
-        <span className="w-3 h-3 rounded ring-2 ring-rose-500" /> {removed}
+      <span className="inline-flex items-center gap-2">
+        {box("ring-rose-500", false)} {removed}
       </span>
     </div>
   );
@@ -204,7 +216,7 @@ function RoleEditor({
         {custom && <span className="chip bg-indigo-50 text-indigo-700">Maxsus rol</span>}
         <span className="chip bg-gray-100 dark:bg-white/5 text-ink-soft">
           <Users size={12} className="mr-1" />
-          {userCount} ta xodim
+          {userCount} ta foydalanuvchi
         </span>
         {canEdit && (
           <button onClick={() => setRenaming(true)} className="p-1.5 rounded-lg text-ink-soft hover:text-primary hover:bg-primary/10" title="Nomini o'zgartirish">
@@ -234,7 +246,7 @@ function RoleEditor({
       ) : null}
 
       <Matrix value={shown} onToggle={canEdit && !locked ? toggle : undefined} disabled={busy} marks={marks} markTitle={(m) => (m === "added" ? "standartda yo'q" : "standartda bor edi")} />
-      {sys && !locked && <Legend added="Standartga qo'shilgan" removed="Standartdan olib qo'yilgan" />}
+      {sys && !locked && marks && marks.size > 0 && <Legend added="Standartga qo'shilgan" removed="Standartdan olib qo'yilgan" />}
 
       {dirty && (
         <div className="sticky bottom-3 mt-4 flex items-center gap-3 rounded-xl border border-primary/30 bg-panel shadow-lg px-4 py-3">
@@ -390,8 +402,8 @@ function RolesTab({ data, canEdit }: { data: AccessPageData; canEdit: boolean })
 
   const chip = (active: boolean) =>
     cn(
-      "px-3 py-1.5 rounded-xl text-sm font-medium border transition inline-flex items-center gap-1.5",
-      active ? "bg-primary text-white border-primary" : "bg-panel border-border hover:border-primary/40"
+      "px-3 py-1.5 rounded-lg text-[13px] font-semibold border transition-colors inline-flex items-center gap-1.5",
+      active ? "bg-[#0f172a] text-white border-[#0f172a] dark:bg-slate-800 dark:text-[#0f172a] dark:border-slate-800" : "bg-panel border-border text-slate-600 hover:text-ink hover:border-slate-300"
     );
 
   return (
@@ -548,7 +560,7 @@ function UsersTab({ data, canEdit, meId }: { data: AccessPageData; canEdit: bool
             markTitle={(m) => (m === "added" ? "shaxsan berilgan" : "shaxsan olib qo'yilgan")}
             onToggle={editable ? (p) => run(() => postJson(base, { permission: p, granted: !effective.has(p) }, "PATCH")) : undefined}
           />
-          {!full && <Legend added="Shaxsan berilgan (rolida yo'q)" removed="Shaxsan olib qo'yilgan (rolida bor)" />}
+          {!full && marks && marks.size > 0 && <Legend added="Shaxsan berilgan (rolida yo'q)" removed="Shaxsan olib qo'yilgan (rolida bor)" />}
         </div>
       ) : (
         <p className="text-sm text-ink-soft">Xodim tanlang</p>
@@ -563,7 +575,10 @@ function UsersTab({ data, canEdit, meId }: { data: AccessPageData; canEdit: bool
 export default function AccessPage({ data, canEdit, meId }: { data: AccessPageData; canEdit: boolean; meId: string }) {
   const [tab, setTab] = useState<"roles" | "users">("roles");
   const tabCls = (on: boolean) =>
-    cn("px-4 py-2 rounded-full text-sm font-semibold transition", on ? "bg-primary text-white" : "text-ink-soft hover:text-ink");
+    cn(
+      "px-3 py-1.5 rounded-lg text-[13px] font-semibold transition-colors",
+      on ? "bg-[#0f172a] text-white dark:bg-slate-800 dark:text-[#0f172a]" : "text-slate-600 hover:text-ink hover:bg-slate-100"
+    );
   return (
     <div>
       {!canEdit && (
@@ -571,7 +586,7 @@ export default function AccessPage({ data, canEdit, meId }: { data: AccessPageDa
           <Lock size={15} className="text-amber-600" /> Ko&apos;rish rejimi: ruxsatlarni faqat rahbar o&apos;zgartira oladi.
         </div>
       )}
-      <div className="inline-flex gap-1 p-1 rounded-full bg-panel border border-border mb-4">
+      <div className="flex gap-1 mb-4">
         <button onClick={() => setTab("roles")} className={tabCls(tab === "roles")}>
           Rollar
         </button>

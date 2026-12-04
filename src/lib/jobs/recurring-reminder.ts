@@ -3,6 +3,7 @@
 // Har muddat uchun bir marta (`remindedForDue`). Ichki rejalashtiruvchi har
 // kuni 09:00 da chaqiradi.
 import { prisma } from "@/lib/prisma";
+import { fmtDate } from "@/lib/date-format";
 import { sendGroupMessage, escape } from "@/lib/telegram";
 import { daysUntil, shiftDay, tashkentToday } from "@/lib/finance-core";
 import { formatMoney } from "@/lib/utils";
@@ -30,12 +31,12 @@ export async function runRecurringReminderJob(): Promise<{ reminded: number }> {
       data: {
         type: days < 0 ? "DANGER" : "WARNING",
         title: `Takroriy to'lov: ${r.name}`,
-        body: `${formatMoney(r.amount, r.currency)} - muddat ${iso} (${when})`,
+        body: `${formatMoney(r.amount, r.currency)} - muddat ${fmtDate(iso)} (${when})`,
         link: "/moliya/takroriy",
       },
     });
     await prisma.recurringPayment.update({ where: { id: r.id }, data: { remindedForDue: r.nextDueOn } });
-    lines.push(`• ${escape(r.name)} - ${formatMoney(r.amount, r.currency)} (${iso}, ${when})`);
+    lines.push(`• ${escape(r.name)} - ${formatMoney(r.amount, r.currency)} (${fmtDate(iso)}, ${when})`);
   }
   await sendGroupMessage(`🔁 <b>Takroriy to'lovlar muddati yaqin</b>\n\n${lines.join("\n")}`).catch(() => {});
   return { reminded: pending.length };

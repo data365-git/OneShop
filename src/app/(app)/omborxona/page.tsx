@@ -36,8 +36,20 @@ export default async function WarehousePage({
     return qs ? `/omborxona?${qs}` : "/omborxona";
   }
 
+  // "Faqat kam qoldiq" filtri jadvalga ham qo'llanadi: chegaradan tushgan
+  // partiyasi bor mahsulotlar (ustunlarni solishtirish - SQL bilan)
+  const lowIds = isLowStock
+    ? (
+        await prisma.$queryRaw<{ id: string }[]>`
+          SELECT DISTINCT "catalogProductId" AS id FROM "InventoryLot"
+          WHERE qty <= "lowStockThreshold" AND "lowStockThreshold" > 0
+        `
+      ).map((r) => r.id)
+    : null;
+
   const productWhere: Prisma.CatalogProductWhereInput = {
     status: "active",
+    ...(lowIds ? { id: { in: lowIds } } : {}),
     ...(sp.categoryId ? { categoryId: sp.categoryId } : {}),
     ...(sp.q
       ? {
@@ -89,30 +101,8 @@ export default async function WarehousePage({
         title="Omborxona"
         subtitle={
           isLowStock
-            ? `Faqat kam qoldiqli — ${lowStock.length} ta`
+            ? `Faqat kam qoldiqli - ${lowStock.length} ta partiya`
             : "Mahsulotlar, partiyalar va rulonlar"
-        }
-        actions={
-          <div className="flex gap-2">
-            <div className="flex gap-1 p-1 rounded-xl bg-gray-100">
-              <Link
-                href="/omborxona"
-                className={`px-3 py-1.5 rounded-lg text-sm font-semibold ${
-                  !isLowStock ? "bg-panel shadow-sm" : "text-ink-soft"
-                }`}
-              >
-                Barchasi
-              </Link>
-              <Link
-                href="/omborxona?filter=low-stock"
-                className={`px-3 py-1.5 rounded-lg text-sm font-semibold ${
-                  isLowStock ? "bg-panel shadow-sm text-danger" : "text-ink-soft"
-                }`}
-              >
-                Kam qoldiq
-              </Link>
-            </div>
-          </div>
         }
       />
 
@@ -123,106 +113,91 @@ export default async function WarehousePage({
         ]}
       />
 
-      {lowStock.length > 0 && (
-        <div className="panel p-4 mb-4 border-l-4 border-l-warning bg-warning/5">
-          <div className="flex items-center gap-2 mb-1">
-            <AlertTriangle size={18} className="text-warning" />
-            <span className="font-bold">Kam qoldiq: {lowStock.length} ta partiya</span>
-          </div>
-          <p className="text-sm text-ink-soft">
-            Chegaraga yaqinlashgan partiyalarni tekshiring
-          </p>
-        </div>
+      <ListToolbar
+        settings={{ pageKey: "omborxona", title: "Omborxona", sizes: [20, 50, 100], defaultSize: 20, sorts: [{ key: "name", label: "Nomi (A-Z)" }, { key: "name_desc", label: "Nomi (Z-A)" }, { key: "new", label: "Avval yangilari" }], defaultSort: "name" }}
+        searchPlaceholder="Nomi yoki SKU bo'yicha qidirish..."
+        selects={[
+          {
+            key: "categoryId",
+            label: "Kategoriya",
+            options: categories.map((c) => ({ value: c.id, label: c.name })),
+          },
+          {
+            key: "filter",
+            label: "Qoldiq",
+            options: [{ value: "low-stock", label: "Faqat kam qoldiq" }],
+          },
+        ]}
+      />
+
+      {lowStock.length > 0 && !isLowStock && (
+        <Link href="/omborxona?filter=low-stock" className="alert-strip mb-4 hover:brightness-[0.98]">
+          <AlertTriangle size={16} className="shrink-0" />
+          <b>Kam qoldiq: {lowStock.length} ta partiya</b>
+          <span>- chegaraga yaqinlashgan partiyalarni tekshiring</span>
+        </Link>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
-        <div className="panel p-5">
-          <h3 className="font-bold mb-3">Rulonlar ({rolls.length})</h3>
-          {rolls.length === 0 ? (
-            <p className="text-sm text-ink-soft py-4 text-center">Rulonlar yo'q</p>
-          ) : (
-            <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
-              {rolls.map((r) => (
-                <div
-                  key={r.id}
-                  className="flex justify-between items-center p-3 rounded-xl bg-gray-50"
-                >
-                  <div>
-                    <p className="font-semibold text-sm">
-                      {r.catalogProduct.name}
-                    </p>
-                    <p className="text-xs text-ink-soft">
-                      {r.totalWidthMm}×{r.totalLengthMm}mm — qoldiq:{" "}
-                      {formatNumber(r.remainingLengthMm)}mm
-                    </p>
-                  </div>
-                  <span
-                    className={`chip ${
-                      r.status === "AVAILABLE"
-                        ? "bg-emerald-100 text-emerald-700"
-                        : r.status === "DEPLETED"
-                          ? "bg-rose-100 text-rose-700"
-                          : "bg-amber-100 text-amber-700"
-                    }`}
-                  >
-                    {rollStatusLabel[r.status]}
-                  </span>
-                </div>
+      <div className={`grid grid-cols-1 ${rolls.length > 0 ? "lg:grid-cols-2" : ""} gap-4 mb-4 items-start`}>
+        {/* Rulonlar bo'lmasa - katta bo'sh karta o'rniga umuman ko'rsatilmaydi */}
+        {rolls.length > 0 && (
+          <div className="panel p-5">
+            <h3 className="font-bold text-[15px] mb-3">Rulonlar ({rolls.length})</h3>
+            <ul className="space-y-2">
+              {rolls.slice(0, LIST_LIMIT).map((r) => (
+                <RollRow key={r.id} r={r} />
               ))}
-            </div>
-          )}
-        </div>
+            </ul>
+            {rolls.length > LIST_LIMIT && (
+              <details className="mt-2 group">
+                <summary className="text-xs font-semibold text-primary cursor-pointer list-none">
+                  Yana {rolls.length - LIST_LIMIT} ta rulon
+                </summary>
+                <ul className="space-y-2 mt-2">
+                  {rolls.slice(LIST_LIMIT).map((r) => (
+                    <RollRow key={r.id} r={r} />
+                  ))}
+                </ul>
+              </details>
+            )}
+          </div>
+        )}
 
         <div className="panel p-5">
-          <h3 className="font-bold mb-3">
+          <h3 className="font-bold text-[15px] mb-3">
             {isLowStock ? "Kam qoldiqli partiyalar" : "Partiyalar"} ({visibleLots.length})
           </h3>
           {visibleLots.length === 0 ? (
-            <p className="text-sm text-ink-soft py-4 text-center">
-              {isLowStock ? "Kam qoldiqli partiyalar yo'q — hammasi yetarli!" : "Partiyalar yo'q"}
+            <p className="text-[13px] text-ink-soft py-2">
+              {isLowStock ? "Kam qoldiqli partiyalar yo'q - hammasi yetarli" : "Partiyalar yo'q"}
             </p>
           ) : (
-            <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
-              {visibleLots.map((l) => (
-                <div
-                  key={l.id}
-                  className="flex justify-between items-center p-3 rounded-xl bg-gray-50"
-                >
-                  <div>
-                    <p className="font-semibold text-sm">
-                      {l.catalogProduct.name}
-                    </p>
-                    <p className="text-xs text-ink-soft">SKU: {l.catalogProduct.sku}</p>
-                  </div>
-                  <div className="text-right">
-                    <p className="font-bold text-sm">
-                      {formatNumber(l.qty)} {unitTypeLabel[l.unitType]}
-                    </p>
-                    {l.qty <= l.lowStockThreshold && l.lowStockThreshold > 0 && (
-                      <p className="text-xs text-danger">Kam!</p>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
+            <>
+              <ul className={`grid grid-cols-1 ${rolls.length > 0 ? "" : "md:grid-cols-2"} gap-2`}>
+                {visibleLots.slice(0, LIST_LIMIT).map((l) => (
+                  <LotRow key={l.id} l={l} />
+                ))}
+              </ul>
+              {visibleLots.length > LIST_LIMIT && (
+                <details className="mt-2">
+                  <summary className="text-xs font-semibold text-primary cursor-pointer list-none">
+                    Yana {visibleLots.length - LIST_LIMIT} ta partiya
+                  </summary>
+                  <ul className={`grid grid-cols-1 ${rolls.length > 0 ? "" : "md:grid-cols-2"} gap-2 mt-2`}>
+                    {visibleLots.slice(LIST_LIMIT).map((l) => (
+                      <LotRow key={l.id} l={l} />
+                    ))}
+                  </ul>
+                </details>
+              )}
+            </>
           )}
         </div>
       </div>
 
       <div className="panel overflow-hidden">
-        <div className="p-4 border-b border-border">
-          <h3 className="font-bold mb-3">Katalog mahsulotlari</h3>
-          <ListToolbar
-        settings={{ pageKey: "omborxona", title: "Omborxona", sizes: [20, 50, 100], defaultSize: 20, sorts: [{ key: "name", label: "Nomi (A-Z)" }, { key: "name_desc", label: "Nomi (Z-A)" }, { key: "new", label: "Avval yangilari" }], defaultSort: "name" }}
-            searchPlaceholder="Nomi yoki SKU bo'yicha qidirish..."
-            selects={[
-              {
-                key: "categoryId",
-                label: "Kategoriya",
-                options: categories.map((c) => ({ value: c.id, label: c.name })),
-              },
-            ]}
-          />
+        <div className="px-5 py-3 border-b border-border">
+          <h3 className="font-bold text-[15px]">Katalog mahsulotlari</h3>
         </div>
         {products.length === 0 ? (
           <EmptyState
@@ -248,15 +223,15 @@ export default async function WarehousePage({
                 {visibleProducts.map((p) => (
                   <tr
                     key={p.id}
-                    className="border-b border-border/50 hover:bg-gray-50/50"
+                    className="border-b border-border last:border-0 hover:bg-panel-2"
                   >
                     <td className="px-5 py-3 font-semibold">{p.name}</td>
-                    <td className="px-5 py-3 text-ink-soft">{p.sku}</td>
+                    <td className="px-5 py-3 text-ink-soft whitespace-nowrap">{p.sku}</td>
                     <td className="px-5 py-3 text-ink-soft">
-                      {p.category?.name ?? "—"}
+                      {p.category?.name ?? "-"}
                     </td>
                     <td className="px-5 py-3">{unitTypeLabel[p.unitType]}</td>
-                    <td className="px-5 py-3 text-right">
+                    <td className="px-5 py-3 text-right whitespace-nowrap tabular-nums">
                       {formatMoney(p.basePrice ?? 0, p.basePriceCurrency)}
                     </td>
                     <td className="px-5 py-3 text-center">{p._count.lots}</td>
@@ -276,5 +251,57 @@ export default async function WarehousePage({
         />
       </div>
     </div>
+  );
+}
+
+const LIST_LIMIT = 6;
+
+function RollRow({
+  r,
+}: {
+  r: { totalWidthMm: number; totalLengthMm: number; remainingLengthMm: number; status: keyof typeof rollStatusLabel; catalogProduct: { name: string } };
+}) {
+  return (
+    <li className="flex justify-between items-center gap-3 px-3 py-2.5 rounded-xl border border-border">
+      <div className="min-w-0">
+        <p className="font-semibold text-[13px] truncate">{r.catalogProduct.name}</p>
+        <p className="text-xs text-ink-soft">
+          {r.totalWidthMm}×{r.totalLengthMm}mm - qoldiq: {formatNumber(r.remainingLengthMm)}mm
+        </p>
+      </div>
+      <span
+        className={`chip shrink-0 ${
+          r.status === "AVAILABLE"
+            ? "bg-emerald-50 text-emerald-700"
+            : r.status === "DEPLETED"
+              ? "bg-rose-50 text-rose-700"
+              : "bg-amber-50 text-amber-700"
+        }`}
+      >
+        {rollStatusLabel[r.status]}
+      </span>
+    </li>
+  );
+}
+
+function LotRow({
+  l,
+}: {
+  l: { qty: number; lowStockThreshold: number; unitType: keyof typeof unitTypeLabel; catalogProduct: { name: string; sku: string } };
+}) {
+  const low = l.qty <= l.lowStockThreshold && l.lowStockThreshold > 0;
+  return (
+    <li className="flex justify-between items-center gap-3 px-3 py-2.5 rounded-xl border border-border">
+      <div className="min-w-0">
+        <p className="font-semibold text-[13px] truncate">{l.catalogProduct.name}</p>
+        <p className="text-xs text-ink-soft truncate">SKU: {l.catalogProduct.sku}</p>
+      </div>
+      <div className="text-right shrink-0">
+        <p className={`font-bold text-[13px] whitespace-nowrap tabular-nums ${low ? "text-danger" : ""}`}>
+          {formatNumber(l.qty)} {unitTypeLabel[l.unitType]}
+        </p>
+        {low && <p className="text-[11px] font-semibold text-danger">Kam qoldi</p>}
+      </div>
+    </li>
   );
 }

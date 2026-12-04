@@ -205,7 +205,7 @@ export default function AddCounterpartyButton({
                     <Select
                       value={position}
                       onChange={setPosition}
-                      placeholder="— tanlang —"
+                      placeholder="Tanlang"
                       options={POSITION_OPTIONS.map((opt) => ({ value: opt, label: opt }))}
                     />
                   </div>

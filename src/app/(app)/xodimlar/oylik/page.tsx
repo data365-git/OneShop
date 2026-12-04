@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { fmtMonth } from "@/lib/date-format";
 import PageHeader from "@/components/page-header";
 import SectionTabs from "@/components/section-tabs";
 import { STAFF_TABS } from "@/components/staff/staff-tabs";
@@ -12,7 +13,7 @@ import type { Prisma } from "@prisma/client";
 export default async function PayrollPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; page?: string; sort?: string; size?: string }>;
+  searchParams: Promise<{ q?: string; page?: string; sort?: string; size?: string; oy?: string; xodim?: string }>;
 }) {
   const sp = await searchParams;
   const pageSize = [20, 50, 100].includes(Number(sp.size)) ? Number(sp.size) : 20;
@@ -26,6 +27,8 @@ export default async function PayrollPage({
   }
 
   const where: Prisma.PayrollAccrualWhereInput = {
+    ...(sp.oy ? { period: sp.oy } : {}),
+    ...(sp.xodim ? { employeeId: sp.xodim } : {}),
     ...(sp.q
       ? {
           employee: {
@@ -58,6 +61,12 @@ export default async function PayrollPage({
       select: { id: true, name: true, currency: true },
     }),
   ]);
+  const periodRows = await prisma.payrollAccrual.findMany({
+    distinct: ["period"],
+    select: { period: true },
+    orderBy: { period: "desc" },
+    take: 24,
+  });
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
 
   // Har bir yozuvni yaratgan tranzaksiyani (qaysi hisobdan to'langanini
@@ -90,7 +99,12 @@ export default async function PayrollPage({
       <SectionTabs tabs={STAFF_TABS} />
       <ListToolbar
         settings={{ pageKey: "xodimlar-oylik", title: "Oyliklar", sizes: [20, 50, 100], defaultSize: 20 }}
-        searchPlaceholder="Xodim ismi bo'yicha qidirish..." />
+        searchPlaceholder="Xodim ismi bo'yicha qidirish..."
+        selects={[
+          { key: "oy", label: "Oy", options: periodRows.map((p) => ({ value: p.period, label: fmtMonth(p.period) })) },
+          { key: "xodim", label: "Xodim", options: employees.map((e) => ({ value: e.counterpartyId, label: e.counterparty.name })) },
+        ]}
+      />
       <div className="panel overflow-hidden">
         <table className="w-full text-[13px]" data-page-table="xodimlar-oylik">
           <thead>
@@ -106,15 +120,15 @@ export default async function PayrollPage({
           <tbody>
             {visible.map((a) => (
               <tr key={a.id} className="border-b border-border/50">
-                <td className="px-5 py-3 font-semibold">{a.period}</td>
+                <td className="px-5 py-3 font-semibold whitespace-nowrap">{fmtMonth(a.period)}</td>
                 <td className="px-5 py-3">{a.employee.counterparty.name}</td>
                 <td className="px-5 py-3 text-ink-soft">
-                  {a.employee.position ?? "—"}
+                  {a.employee.position ?? "-"}
                 </td>
                 <td className="px-5 py-3 text-right font-semibold whitespace-nowrap">
                   {formatMoney(a.amount, a.currency)}
                 </td>
-                <td className="px-5 py-3 text-ink-soft">{a.note ?? "—"}</td>
+                <td className="px-5 py-3 text-ink-soft">{a.note ?? "-"}</td>
                 <td className="px-5 py-3">
                   <div className="flex items-center justify-end gap-1">
                     <PaySalaryButton
@@ -135,7 +149,7 @@ export default async function PayrollPage({
                     />
                     <DeletePayrollButton
                       id={a.id}
-                      label={`${a.employee.counterparty.name} — ${a.period}`}
+                      label={`${a.employee.counterparty.name} - ${fmtMonth(a.period)}`}
                     />
                   </div>
                 </td>

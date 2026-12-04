@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { unitTypeLabel } from "@/lib/labels";
@@ -77,10 +77,16 @@ export default function ProductManager({
   const [saving, setSaving] = useState(false);
   const { confirm, alert, Dialog } = useDialog();
 
-  function openCreate() {
-    setDraft({ ...EMPTY, categoryId: defaultCategoryId ?? categories[0]?.id ?? "" });
-    setErr(null);
-  }
+  // Sahifa sarlavhasidagi «Yangi mahsulot» tugmasi (NewProductButton) shu
+  // hodisani yuboradi - oyna shu komponent ichida ochiladi
+  useEffect(() => {
+    function onNew() {
+      setDraft({ ...EMPTY, categoryId: defaultCategoryId ?? categories[0]?.id ?? "" });
+      setErr(null);
+    }
+    window.addEventListener("katalog:new", onNew);
+    return () => window.removeEventListener("katalog:new", onNew);
+  }, [defaultCategoryId, categories]);
 
   function openEdit(p: Product) {
     setDraft({
@@ -148,22 +154,15 @@ export default function ProductManager({
 
   return (
     <div className="panel overflow-hidden">
-      <div className="p-3 border-b border-border flex justify-between items-center gap-2">
-        <h3 className="font-bold px-2">
-          {activeCategoryName ? `${activeCategoryName} mahsulotlar` : "Mahsulotlar"} (
-          {products.length})
+      <div className="px-5 py-3 border-b border-border">
+        <h3 className="font-bold text-[15px]">
+          {activeCategoryName ? `${activeCategoryName} mahsulotlar` : "Mahsulotlar"} ({products.length})
         </h3>
-        <button
-          onClick={openCreate}
-          className="btn-primary"
-        >
-          <Plus size={14} /> Yangi mahsulot
-        </button>
       </div>
 
       <div className="overflow-x-auto max-h-[65vh] overflow-y-auto">
         <table className="w-full text-[13px]" data-page-table="katalog">
-          <thead className="sticky top-0 bg-panel z-10 shadow-sm">
+          <thead className="sticky top-0 bg-panel z-10">
             <tr className="text-[11px] tracking-wider font-bold text-ink-soft uppercase border-b border-border bg-panel-2">
               <th className="text-left px-4 py-3">SKU</th>
               <th className="text-left px-4 py-3">Nomi</th>
@@ -177,43 +176,45 @@ export default function ProductManager({
           </thead>
           <tbody>
             {products.map((p) => (
-              <tr key={p.id} className="border-b border-border/50 hover:bg-gray-50/50">
-                <td className="px-4 py-2.5 text-ink-soft font-mono text-xs">
+              <tr key={p.id} className="border-b border-border last:border-0 hover:bg-panel-2">
+                <td className="px-4 py-2.5 text-ink-soft text-xs whitespace-nowrap">
                   {p.sku}
                 </td>
-                <td className="px-4 py-2.5 font-semibold">{p.name}</td>
-                <td className="px-4 py-2.5">{p.categoryName ?? "—"}</td>
+                <td className="px-4 py-2.5 font-semibold min-w-[200px]">{p.name}</td>
+                <td className="px-4 py-2.5 text-ink-soft whitespace-nowrap">{p.categoryName ?? "-"}</td>
                 <td className="px-4 py-2.5">
                   {p.isSellable ? (
-                    <span className="chip bg-emerald-100 text-emerald-700">Sotiladi</span>
+                    <span className="chip bg-emerald-50 text-emerald-700 whitespace-nowrap">Sotiladi</span>
                   ) : (
-                    <span className="chip bg-amber-100 text-amber-700">Xomashyo</span>
+                    <span className="chip bg-slate-100 text-slate-700 whitespace-nowrap">Xomashyo</span>
                   )}
                 </td>
                 <td className="px-4 py-2.5">{unitTypeLabel[p.unitType]}</td>
-                <td className="px-4 py-2.5 text-right">
-                  {p.baseCost != null ? formatMoney(p.baseCost, p.baseCostCurrency) : "—"}
+                <td className="px-4 py-2.5 text-right whitespace-nowrap tabular-nums text-ink-soft">
+                  {p.baseCost != null ? formatMoney(p.baseCost, p.baseCostCurrency) : "-"}
                 </td>
-                <td className="px-4 py-2.5 text-right font-semibold">
-                  {p.basePrice != null ? formatMoney(p.basePrice, p.basePriceCurrency) : "—"}
+                <td className="px-4 py-2.5 text-right font-semibold whitespace-nowrap tabular-nums">
+                  {p.basePrice != null ? formatMoney(p.basePrice, p.basePriceCurrency) : "-"}
                 </td>
                 <td className="px-4 py-2.5 text-right whitespace-nowrap">
                   <Link
                     href={`/katalog/${p.id}/recipe`}
-                    className="inline-block p-1.5 rounded-lg hover:bg-gray-100 text-warning"
+                    className="inline-block p-1.5 rounded-lg hover:bg-panel-2 text-ink-soft hover:text-ink"
                     title="Retsept (BOM)"
                   >
                     <Utensils size={14} />
                   </Link>
                   <button
                     onClick={() => openEdit(p)}
-                    className="p-1.5 rounded-lg hover:bg-gray-100 text-primary"
+                    className="p-1.5 rounded-lg hover:bg-panel-2 text-ink-soft hover:text-primary"
+                    title="Tahrirlash"
                   >
                     <Pencil size={14} />
                   </button>
                   <button
                     onClick={() => remove(p.id, p.name)}
-                    className="p-1.5 rounded-lg hover:bg-gray-100 text-danger"
+                    className="p-1.5 rounded-lg hover:bg-panel-2 text-ink-soft hover:text-danger"
+                    title="O'chirish"
                   >
                     <Trash2 size={14} />
                   </button>
@@ -280,7 +281,7 @@ export default function ProductManager({
                 <Select
                   value={draft.categoryId ?? ""}
                   onChange={(v) => setDraft({ ...draft, categoryId: v })}
-                  placeholder="— tanlang —"
+                  placeholder="Tanlang"
                   options={categories.map((c) => ({ value: c.id, label: c.name }))}
                 />
               </div>
@@ -350,7 +351,7 @@ export default function ProductManager({
                   <span className="font-semibold">Mijozga sotiladi</span>
                   <br />
                   <span className="text-xs text-ink-soft">
-                    O'chirilsa — bu mahsulot faqat Retsept (BOM) xomashyosi
+                    O'chirilsa - bu mahsulot faqat Retsept (BOM) xomashyosi
                     sifatida ishlatiladi, "Yangi buyurtma" va "Kassa"
                     ro'yxatida ko'rinmaydi.
                   </span>
@@ -382,5 +383,14 @@ export default function ProductManager({
       )}
       {Dialog}
     </div>
+  );
+}
+
+/** Sahifa sarlavhasidagi «Yangi mahsulot» - ProductManager oynasini ochadi */
+export function NewProductButton() {
+  return (
+    <button type="button" onClick={() => window.dispatchEvent(new Event("katalog:new"))} className="btn-primary">
+      <Plus size={14} /> Yangi mahsulot
+    </button>
   );
 }

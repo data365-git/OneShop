@@ -151,10 +151,10 @@ export default function PaySalaryButton({
                 <Select
                   value={employeeId}
                   onChange={setEmployeeId}
-                  placeholder="— tanlang —"
+                  placeholder="Tanlang"
                   options={employees.map((e) => ({
                     value: e.id,
-                    label: e.name + (e.position ? ` — ${e.position}` : ""),
+                    label: e.name + (e.position ? ` - ${e.position}` : ""),
                   }))}
                 />
               </div>
@@ -176,7 +176,7 @@ export default function PaySalaryButton({
                 <Select
                   value={accountId}
                   onChange={setAccountId}
-                  placeholder="— tanlang —"
+                  placeholder="Tanlang"
                   options={accounts.map((a) => ({
                     value: a.id,
                     label: `${a.name} (${a.currency})`,

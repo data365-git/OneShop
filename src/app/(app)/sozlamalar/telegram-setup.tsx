@@ -35,28 +35,26 @@ export default function TelegramSetup({ configured, webhookInfo }: Props) {
 
   if (!configured) {
     return (
-      <div className="p-4 rounded-xl bg-danger-light/20 border border-danger/30">
-        <p className="text-sm font-semibold text-danger flex items-center gap-2">
-          <X size={16} /> TELEGRAM_BOT_TOKEN o'rnatilmagan
-        </p>
-        <p className="text-xs text-ink-soft mt-2">
-          Bot faol bo'lishi uchun Railway'ga <code className="bg-panel px-1 rounded">TELEGRAM_BOT_TOKEN</code>{" "}
-          environment variable qo'shing.
-        </p>
+      <div className="alert-strip">
+        <X size={16} className="shrink-0" />
+        <div>
+          <p className="text-[13px] font-semibold">Telegram bot hali ulanmagan</p>
+          <p className="text-xs mt-0.5 opacity-80">Botni ulash uchun tizim administratoriga murojaat qiling - u bot kalitini server sozlamalariga qo&apos;shadi.</p>
+        </div>
       </div>
     );
   }
 
   return (
     <div>
-      <div className="p-4 rounded-xl bg-success/10 border border-success/30 mb-3">
+      <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 mb-3">
         <p className="text-sm font-semibold text-success flex items-center gap-2">
           <Check size={16} /> Token o'rnatilgan
         </p>
       </div>
 
       {info?.url ? (
-        <div className="p-3 rounded-xl bg-gray-50 space-y-1 text-sm mb-3">
+        <div className="p-3 rounded-xl bg-panel-2 border border-border space-y-1 text-[13px] mb-3">
           <div className="flex justify-between">
             <span className="text-ink-soft">Webhook URL:</span>
             <code className="font-mono text-xs">{info.url}</code>
@@ -80,7 +78,7 @@ export default function TelegramSetup({ configured, webhookInfo }: Props) {
       <button
         onClick={setup}
         disabled={loading}
-        className="btn-primary"
+        className="btn-soft"
       >
         <Send size={14} />
         {loading ? "..." : info?.url ? "Webhook'ni yangilash" : "Webhook o'rnatish"}
@@ -89,7 +87,7 @@ export default function TelegramSetup({ configured, webhookInfo }: Props) {
 
       <p className="text-xs text-ink-soft mt-4">
         <b>Sinov:</b> botga <code>/start</code> yozing va telefon raqamingizni yuboring.
-        Agar siz bazada bor bo'lsangiz (mijoz/ta'minotchi/haydovchi sifatida) — sizni tanish
+        Agar siz bazada bor bo'lsangiz (mijoz/ta'minotchi/haydovchi sifatida) - sizni tanish
         qiladi va tegishli menyuni ko'rsatadi.
       </p>
     </div>

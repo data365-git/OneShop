@@ -1,4 +1,5 @@
 "use client";
+import type { ReactNode } from "react";
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -17,7 +18,7 @@ interface Draft {
   sortOrder: number;
 }
 
-export default function CategoriesManager({ categories }: { categories: CatRow[] }) {
+export default function CategoriesManager({ categories, header, extra }: { categories: CatRow[]; header?: ReactNode; extra?: ReactNode }) {
   const router = useRouter();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -60,16 +61,20 @@ export default function CategoriesManager({ categories }: { categories: CatRow[]
 
   return (
     <div>
-      <div className="flex justify-end mb-3">
-        <button
+      <header className="flex items-center gap-2 mb-4 flex-wrap">
+        {header}
+        <div className="ml-auto flex items-center gap-2">
+          {extra}
+          <button
           onClick={() =>
             setDraft({ name: "", sortOrder: categories.length })
           }
-          className="btn-primary"
+          className="btn-soft h-8 px-3 text-xs"
         >
           <Plus size={14} /> Yangi kategoriya
         </button>
-      </div>
+        </div>
+      </header>
 
       <ul className="divide-y divide-border">
         {categories.map((c) => (

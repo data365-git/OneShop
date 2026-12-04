@@ -154,7 +154,7 @@ export default async function EmployeesPage({
                       <div className="flex flex-col items-start gap-0.5">
                         <span className="font-mono text-xs">{u.username}</span>
                         <span className="flex flex-wrap gap-1">
-                          <span className="chip bg-primary/10 text-primary">{u.customRole?.label ?? roleLabel[u.role]}</span>
+                          <span className="chip bg-slate-100 text-slate-700">{u.customRole?.label ?? roleLabel[u.role].replace(" (eski)", "")}</span>
                           {!u.isActive && <span className="chip bg-rose-50 text-rose-700 dark:text-rose-300">Bloklangan</span>}
                           {u.isActive && u.mustChangePassword && (
                             <span className="chip bg-amber-50 text-amber-700 dark:text-amber-300">Vaqtinchalik parol</span>

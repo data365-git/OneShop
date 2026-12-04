@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
 import PageHeader from "@/components/page-header";
 import { formatMoney, formatDate } from "@/lib/utils";
-import { orderStatusLabel, orderStatusColor } from "@/lib/labels";
+import { orderStatusLabel, orderStatusColor, accountTypeLabel } from "@/lib/labels";
 import {
   ShoppingCart,
   Package,
@@ -16,7 +16,7 @@ import { CashflowChart, CollectionGauge, type CashflowPoint } from "./dashboard-
 import { DeltaChip, MiniBar, Sparkline } from "./kpi-extras";
 import AnimatedNumber from "@/components/animated-number";
 
-// O'zbekiston — UTC+5, yozgi vaqt yo'q. Server (Railway) UTC'da ishlaydi,
+// O'zbekiston - UTC+5, yozgi vaqt yo'q. Server (Railway) UTC'da ishlaydi,
 // shuning uchun kun/oy chegaralarini aniq Toshkent vaqtida hisoblaymiz.
 const TK_OFFSET_MS = 5 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -59,6 +59,7 @@ const ICON_TONE: Record<string, string> = {
   info: "bg-blue-50 text-blue-600",
   warning: "bg-amber-50 text-amber-600",
   danger: "bg-rose-50 text-rose-600",
+  neutral: "bg-slate-100 text-slate-600",
 };
 
 function StatCard({ icon, label, value, hint, color = "primary", href, extra, delta }: StatCardProps) {
@@ -111,6 +112,7 @@ export default async function DashboardPage() {
     ordersPrevMtd,
     dailyOrders,
     trackedProducts,
+    lowStockItems,
   ] = await Promise.all([
     prisma.$queryRaw<{ s: number; n: number }[]>`
       SELECT COALESCE(SUM(${AGREED_UZS}), 0)::float AS s, COUNT(*)::int AS n
@@ -195,6 +197,14 @@ export default async function DashboardPage() {
       FROM "InventoryLot"
       WHERE "lowStockThreshold" > 0
     `.then((r) => Number(r[0]?.n ?? 0)).catch(() => 0),
+    // "Ombor holati" kartasi uchun: kam qolgan partiyalar (eng kami avval)
+    prisma.$queryRaw<{ id: string; name: string; qty: number; threshold: number }[]>`
+      SELECT l.id, COALESCE(p."displayName", p.name) AS name, l.qty::float AS qty, l."lowStockThreshold"::float AS threshold
+      FROM "InventoryLot" l JOIN "CatalogProduct" p ON p.id = l."catalogProductId"
+      WHERE l.qty <= l."lowStockThreshold" AND l."lowStockThreshold" > 0
+      ORDER BY (l.qty / NULLIF(l."lowStockThreshold", 0)) ASC
+      LIMIT 5
+    `.catch(() => [] as { id: string; name: string; qty: number; threshold: number }[]),
   ]);
 
   const monthTotal = ordersThisMonth._sum.agreedAmount ?? 0;
@@ -237,6 +247,8 @@ export default async function DashboardPage() {
         select: { id: true, name: true },
       })
     : [];
+  // 0 so'mlik mijozlar ro'yxatni shovqinga to'ldirmasin
+  const topList = topClients.filter((c) => (c._sum.agreedAmount ?? 0) > 0);
   const clientNameMap = Object.fromEntries(topClientData.map((c) => [c.id, c.name]));
 
   return (
@@ -285,7 +297,7 @@ export default async function DashboardPage() {
           href="/moliya/qarzdorliklar"
         />
         <StatCard
-          icon={<AlertTriangle size={16} />}
+          icon={lowStockCount > 0 ? <AlertTriangle size={16} /> : <Package size={16} />}
           label="Kam qoldiq"
           value={<AnimatedNumber value={lowStockCount} />}
           hint={
@@ -297,7 +309,7 @@ export default async function DashboardPage() {
               <MiniBar percent={lowShare} tone="danger" />
             </>
           }
-          color="danger"
+          color={lowStockCount > 0 ? "danger" : "neutral"}
           href="/omborxona?filter=low-stock"
         />
       </div>
@@ -333,7 +345,7 @@ export default async function DashboardPage() {
                 <tr className="text-[11px] tracking-wider font-bold text-ink-soft uppercase border-b border-border bg-panel-2">
                   <th className="text-left px-5 py-2">Raqami</th>
                   <th className="text-left px-5 py-2">Mijoz</th>
-                  <th className="text-left px-5 py-2">Holat</th>
+                  <th className="text-left px-5 py-2 hidden sm:table-cell">Holat</th>
                   <th className="text-right px-5 py-2">Summa</th>
                 </tr>
               </thead>
@@ -341,9 +353,9 @@ export default async function DashboardPage() {
                 {recentOrders.map((o) => (
                   <tr
                     key={o.id}
-                    className="border-b border-border/50 hover:bg-gray-50/50"
+                    className="border-b border-border last:border-0 hover:bg-panel-2"
                   >
-                    <td className="px-5 py-2.5">
+                    <td className="px-5 py-2.5 whitespace-nowrap">
                       <Link
                         href={`/buyurtmalar/${o.id}`}
                         className="font-semibold text-primary"
@@ -352,16 +364,16 @@ export default async function DashboardPage() {
                       </Link>
                     </td>
                     <td className="px-5 py-2.5">
-                      {o.client?.name ?? o.clientNameSnapshot ?? "—"}
+                      {o.client?.name ?? o.clientNameSnapshot ?? "-"}
                     </td>
-                    <td className="px-5 py-2.5">
+                    <td className="px-5 py-2.5 hidden sm:table-cell">
                       <span
                         className={`chip ${orderStatusColor[o.status]}`}
                       >
                         {orderStatusLabel[o.status]}
                       </span>
                     </td>
-                    <td className="px-5 py-2.5 text-right font-semibold">
+                    <td className="px-5 py-2.5 text-right font-semibold whitespace-nowrap">
                       {formatMoney(o.agreedAmount ?? 0, o.orderCurrency)}
                     </td>
                   </tr>
@@ -390,13 +402,13 @@ export default async function DashboardPage() {
               <Link
                 key={a.id}
                 href={`/moliya/hisoblar/${a.id}`}
-                className="flex items-center justify-between p-3 rounded-xl bg-gray-50 hover:bg-panel-2 hover:shadow-sm transition"
+                className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl border border-border hover:bg-panel-2 transition-colors"
               >
-                <div>
-                  <p className="text-sm font-semibold">{a.name}</p>
-                  <p className="text-xs text-ink-soft">{a.type}</p>
+                <div className="min-w-0">
+                  <p className="text-[13px] font-semibold truncate">{a.name}</p>
+                  <p className="text-xs text-ink-soft">{accountTypeLabel[a.type]}</p>
                 </div>
-                <p className="font-bold text-ink">
+                <p className="text-[13px] font-bold text-ink tabular-nums whitespace-nowrap">
                   {formatMoney(a.balanceCache, a.currency)}
                 </p>
               </Link>
@@ -410,7 +422,7 @@ export default async function DashboardPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
         <div className="panel p-5">
           <div className="flex items-center justify-between mb-4">
             <h2 className="font-bold text-ink flex items-center gap-2">
@@ -422,25 +434,26 @@ export default async function DashboardPage() {
             </Link>
           </div>
           <div className="space-y-2">
-            {topClients.map((c, i) => (
-              <div
+            {topList.map((c, i) => (
+              <Link
                 key={c.clientId}
-                className="flex items-center justify-between p-3 rounded-xl bg-gray-50"
+                href={`/mijozlar/${c.clientId}`}
+                className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl border border-border hover:bg-panel-2 transition-colors"
               >
-                <div className="flex items-center gap-3">
-                  <span className="w-7 h-7 rounded-full bg-primary text-white text-xs font-bold grid place-items-center">
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="w-6 h-6 shrink-0 rounded-lg bg-blue-50 text-blue-700 text-xs font-bold grid place-items-center">
                     {i + 1}
                   </span>
-                  <span className="text-sm font-semibold">
-                    {clientNameMap[c.clientId ?? ""] ?? "—"}
+                  <span className="text-[13px] font-semibold truncate">
+                    {clientNameMap[c.clientId ?? ""] ?? "-"}
                   </span>
                 </div>
-                <span className="font-bold">
+                <span className="text-[13px] font-semibold tabular-nums whitespace-nowrap">
                   {formatMoney(c._sum.agreedAmount ?? 0, "UZS")}
                 </span>
-              </div>
+              </Link>
             ))}
-            {topClients.length === 0 && (
+            {topList.length === 0 && (
               <p className="text-sm text-ink-soft text-center py-4">
                 Ma'lumot yo'q
               </p>
@@ -458,12 +471,40 @@ export default async function DashboardPage() {
               Ombor →
             </Link>
           </div>
-          <p className="text-sm text-ink-soft">
-            Kam qoldiqli mahsulotlar: <b>{lowStockCount}</b>
-          </p>
-          <p className="text-sm text-ink-soft mt-1">
-            Ombordagi harakatlar oxirgi 30 kun ichida ko'rib chiqiladi.
-          </p>
+          {lowStockItems.length === 0 ? (
+            <div className="flex items-center gap-3 px-3 py-2.5 rounded-xl border border-border">
+              <span className="w-8 h-8 shrink-0 rounded-xl bg-emerald-50 text-emerald-600 grid place-items-center">
+                <Package size={16} />
+              </span>
+              <div className="min-w-0">
+                <p className="text-[13px] font-semibold">Kam qolgan mahsulot yo&apos;q</p>
+                <p className="text-xs text-ink-soft">
+                  {trackedProducts > 0
+                    ? `Kuzatiladigan ${trackedProducts} ta mahsulotning hammasi yetarli`
+                    : "Mahsulotlarga kam qoldiq chegarasi qo'yilmagan"}
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {lowStockItems.map((it) => (
+                <div
+                  key={it.id}
+                  className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl border border-border"
+                >
+                  <span className="text-[13px] font-semibold truncate">{it.name}</span>
+                  <span className="chip bg-rose-50 text-rose-700 whitespace-nowrap tabular-nums">
+                    {it.qty} / {it.threshold}
+                  </span>
+                </div>
+              ))}
+              {lowStockCount > lowStockItems.length && (
+                <Link href="/omborxona?filter=low-stock" className="block text-xs text-primary font-semibold pt-1">
+                  Yana {lowStockCount - lowStockItems.length} ta mahsulot
+                </Link>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </div>

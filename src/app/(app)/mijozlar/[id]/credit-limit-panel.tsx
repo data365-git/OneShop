@@ -27,6 +27,12 @@ export default function CreditLimitPanel({ clientId, initial, currentDebt }: Pro
 
   const remaining = enabled ? limit - currentDebt : null;
   const overLimit = enabled && currentDebt > limit;
+  // O'zgarish bo'lmasa saqlash tugmasi o'chiq turadi (limitni o'chirib
+  // qo'yish ham o'zgarish - shuni saqlash mumkin bo'lishi kerak)
+  const [saved, setSaved] = useState(initial);
+  const dirty =
+    enabled !== saved.creditLimitEnabled ||
+    (enabled && (limit !== saved.creditLimit || currency !== saved.creditLimitCurrency));
 
   async function save() {
     setSaving(true);
@@ -43,7 +49,8 @@ export default function CreditLimitPanel({ clientId, initial, currentDebt }: Pro
       });
       const d = await res.json();
       if (!d.ok) return setMsg(d.error?.message ?? "Xato");
-      setMsg("Saqlandi ✓");
+      setMsg("Saqlandi");
+      setSaved({ creditLimit: limit, creditLimitCurrency: currency, creditLimitEnabled: enabled });
       router.refresh();
     } finally {
       setSaving(false);
@@ -52,11 +59,9 @@ export default function CreditLimitPanel({ clientId, initial, currentDebt }: Pro
 
   return (
     <div
-      className={`panel p-5 ${
-        overLimit ? "border-l-4 border-l-danger bg-danger-light/10" : ""
-      }`}
+      className={`panel p-5 ${overLimit ? "border-rose-200" : ""}`}
     >
-      <h3 className="font-bold mb-3 flex items-center gap-2">
+      <h3 className="font-bold text-[15px] mb-3 flex items-center gap-2">
         <ShieldAlert size={16} className="text-primary" />
         Kredit limit
       </h3>
@@ -67,7 +72,7 @@ export default function CreditLimitPanel({ clientId, initial, currentDebt }: Pro
           checked={enabled}
           onChange={(e) => setEnabled(e.target.checked)}
         />
-        <span className="text-sm">Kredit limit yoqilgan</span>
+        <span className="text-[13px]">Kredit limit yoqilgan</span>
       </label>
 
       <div className="space-y-2 text-sm">
@@ -94,7 +99,7 @@ export default function CreditLimitPanel({ clientId, initial, currentDebt }: Pro
         </div>
 
         {enabled && (
-          <div className="mt-3 p-3 rounded-xl bg-gray-50 space-y-1">
+          <div className="mt-3 p-3 rounded-xl bg-panel-2 border border-border space-y-1">
             <div className="flex justify-between text-xs">
               <span className="text-ink-soft">Joriy qarz:</span>
               <span className="font-semibold">
@@ -116,21 +121,23 @@ export default function CreditLimitPanel({ clientId, initial, currentDebt }: Pro
               </span>
             </div>
             {overLimit && (
-              <div className="mt-2 p-2 rounded-lg bg-danger-light/40 text-danger text-xs">
+              <div className="mt-2 alert-strip is-danger text-xs py-2">
                 Kredit limit oshib ketgan!
               </div>
             )}
           </div>
         )}
 
-        <button
-          onClick={save}
-          disabled={saving}
-          className="w-full py-2 rounded-xl bg-primary text-white text-sm font-semibold disabled:opacity-50 mt-2 inline-flex items-center justify-center gap-1"
-        >
-          <Save size={14} /> {saving ? "..." : "Saqlash"}
-        </button>
-        {msg && <p className="text-xs text-center text-success">{msg}</p>}
+        <div className="flex items-center justify-end gap-3 pt-1">
+          {msg && <p className={`text-xs ${msg === "Saqlandi" ? "text-success" : "text-danger"}`}>{msg}</p>}
+          <button
+            onClick={save}
+            disabled={saving || !dirty}
+            className="btn-soft h-8 px-3 text-xs disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <Save size={13} /> {saving ? "..." : "Saqlash"}
+          </button>
+        </div>
       </div>
     </div>
   );

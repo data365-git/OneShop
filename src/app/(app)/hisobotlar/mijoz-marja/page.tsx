@@ -2,8 +2,10 @@ import Link from "next/link";
 import AnimatedNumber from "@/components/animated-number";
 import { prisma } from "@/lib/prisma";
 import PageHeader from "@/components/page-header";
-import { formatMoney } from "@/lib/utils";
-import { ArrowLeft, TrendingUp, TrendingDown } from "lucide-react";
+import { formatDate, formatMoney } from "@/lib/utils";
+import { tashkentToday } from "@/lib/finance-core";
+import ListToolbar from "@/components/list-toolbar";
+import { Percent, TrendingUp, Wallet } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -22,13 +24,17 @@ interface ClientRow {
 export default async function ClientMarginReportPage({
   searchParams,
 }: {
-  searchParams: Promise<{ from?: string; to?: string }>;
+  searchParams: Promise<{ from?: string; to?: string; q?: string }>;
 }) {
   const sp = await searchParams;
-  const from = sp.from ? new Date(sp.from) : new Date(Date.now() - 90 * 86400_000);
-  const to = sp.to ? new Date(sp.to) : new Date();
-  from.setHours(0, 0, 0, 0);
-  to.setHours(23, 59, 59, 999);
+  // Toshkent kuni chegaralari (UTC+5); standart - oxirgi 90 kun
+  const today = tashkentToday();
+  const fromDay = /^\d{4}-\d{2}-\d{2}$/.test(sp.from ?? "")
+    ? sp.from!
+    : new Date(Date.parse(`${today}T00:00:00Z`) - 89 * 86400_000).toISOString().slice(0, 10);
+  const toDay = /^\d{4}-\d{2}-\d{2}$/.test(sp.to ?? "") ? sp.to! : today;
+  const from = new Date(`${fromDay}T00:00:00+05:00`);
+  const to = new Date(`${toDay}T23:59:59.999+05:00`);
 
   // Fetch all orders in period grouped by client, with items and recipes to
   // compute cost of goods sold (COGS)
@@ -67,7 +73,7 @@ export default async function ClientMarginReportPage({
       let itemCost = 0;
       if (recipe) {
         for (const ing of recipe.ingredients) {
-          // Rough approximation — need material base cost
+          // Taxminiy hisob - xomashyo tannarxi kerak
           itemCost += ing.quantity * (1 + ing.wastePercent / 100) * 5000; // fallback avg cost
         }
       } else {
@@ -91,7 +97,7 @@ export default async function ClientMarginReportPage({
     } else {
       map.set(o.clientId, {
         clientId: o.clientId,
-        clientName: o.client?.name ?? "—",
+        clientName: o.client?.name ?? "-",
         ordersCount: 1,
         revenue,
         cogs,
@@ -103,7 +109,11 @@ export default async function ClientMarginReportPage({
     }
   }
 
-  const rows = Array.from(map.values()).sort((a, b) => b.profit - a.profit);
+  const term = (sp.q ?? "").trim().toLowerCase();
+  const rows = Array.from(map.values())
+    .filter((r) => !term || r.clientName.toLowerCase().includes(term))
+    .sort((a, b) => b.profit - a.profit);
+  const pct = (n: number) => `${n.toFixed(1).replace(".", ",")}%`;
   const totalRevenue = rows.reduce((s, r) => s + r.revenue, 0);
   const totalProfit = rows.reduce((s, r) => s + r.profit, 0);
 
@@ -112,60 +122,36 @@ export default async function ClientMarginReportPage({
       <PageHeader
         back="/hisobotlar"
         title="Mijoz marja hisoboti"
-        subtitle={`${from.toLocaleDateString("uz-UZ")} — ${to.toLocaleDateString("uz-UZ")}`}
+        subtitle={`${formatDate(from)} - ${formatDate(to)}`}
       />
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-        <div className="panel p-5">
-          <div className="flex items-center gap-3 mb-2">
-            <div className="w-10 h-10 rounded-xl grid place-items-center bg-primary text-white">
-              <TrendingUp size={18} />
+      <ListToolbar searchPlaceholder="Mijoz nomi bo'yicha qidirish..." dateRange={{ label: "Davr" }} />
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+        {[
+          { label: "Umumiy sotuv", icon: <TrendingUp size={16} />, value: <AnimatedNumber value={totalRevenue} kind="money" />, cls: "text-ink" },
+          { label: "Sof foyda", icon: <Wallet size={16} />, value: <AnimatedNumber value={totalProfit} kind="money" />, cls: totalProfit >= 0 ? "text-success" : "text-danger" },
+          {
+            label: "O'rtacha marja",
+            icon: <Percent size={16} />,
+            value: pct(totalRevenue > 0 ? (totalProfit / totalRevenue) * 100 : 0),
+            cls: "text-ink",
+          },
+        ].map((k) => (
+          <div key={k.label} className="panel p-5">
+            <div className="flex items-center gap-2.5 mb-2">
+              <span className="w-8 h-8 rounded-xl grid place-items-center bg-blue-50 text-blue-600">{k.icon}</span>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-ink-soft">{k.label}</span>
             </div>
-            <span className="text-sm text-ink-soft">Umumiy sotuv</span>
+            <p className={`text-[22px] font-extrabold tabular-nums ${k.cls}`}>{k.value}</p>
           </div>
-          <p className="text-2xl font-bold"><AnimatedNumber value={totalRevenue} kind="money" /></p>
-        </div>
-        <div className="panel p-5">
-          <div className="flex items-center gap-3 mb-2">
-            <div
-              className={`w-10 h-10 rounded-xl grid place-items-center text-white ${
-                totalProfit >= 0 ? "bg-success" : "bg-danger"
-              }`}
-            >
-              <TrendingUp size={18} />
-            </div>
-            <span className="text-sm text-ink-soft">Sof foyda</span>
-          </div>
-          <p
-            className={`text-2xl font-bold ${
-              totalProfit >= 0 ? "text-ink" : "text-danger"
-            }`}
-          >
-            <AnimatedNumber value={totalProfit} kind="money" />
-          </p>
-        </div>
-        <div className="panel p-5">
-          <div className="flex items-center gap-3 mb-2">
-            <div className="w-10 h-10 rounded-xl grid place-items-center bg-info text-white">
-              <TrendingUp size={18} />
-            </div>
-            <span className="text-sm text-ink-soft">O'rtacha marja</span>
-          </div>
-          <p className="text-2xl font-bold">
-            <AnimatedNumber
-              value={totalRevenue > 0 ? (totalProfit / totalRevenue) * 100 : 0}
-              kind="percent"
-            />
-          </p>
-        </div>
+        ))}
       </div>
 
       <div className="panel overflow-hidden">
-        <div className="p-4 border-b border-border">
-          <h3 className="font-bold">Mijozlar bo'yicha ({rows.length} ta)</h3>
-        </div>
+        <h3 className="px-5 py-3 border-b border-border font-bold text-[15px]">Mijozlar bo&apos;yicha ({rows.length} ta)</h3>
         {rows.length === 0 ? (
-          <p className="p-10 text-center text-ink-soft">Bu davrda mijozlar yo'q</p>
+          <p className="p-10 text-center text-[13px] text-ink-soft">Bu davrda mijozlar yo&apos;q</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-[13px]">
@@ -183,27 +169,27 @@ export default async function ClientMarginReportPage({
               </thead>
               <tbody>
                 {rows.map((r) => (
-                  <tr key={r.clientId} className="border-b border-border/50">
+                  <tr key={r.clientId} className="border-b border-border last:border-0 hover:bg-panel-2">
                     <td className="px-5 py-3 font-semibold">
                       <Link href={`/mijozlar/${r.clientId}`} className="text-primary hover:underline">
                         {r.clientName}
                       </Link>
                     </td>
                     <td className="px-5 py-3 text-center">{r.ordersCount}</td>
-                    <td className="px-5 py-3 text-right">
+                    <td className="px-5 py-3 text-right whitespace-nowrap">
                       {formatMoney(r.revenue, "UZS")}
                     </td>
-                    <td className="px-5 py-3 text-right text-ink-soft">
+                    <td className="px-5 py-3 text-right text-ink-soft whitespace-nowrap">
                       {formatMoney(r.cogs, "UZS")}
                     </td>
-                    <td className="px-5 py-3 text-right text-warning">
-                      {r.discount > 0 ? `−${formatMoney(r.discount, "UZS")}` : "—"}
+                    <td className="px-5 py-3 text-right text-ink-soft whitespace-nowrap">
+                      {r.discount > 0 ? `-${formatMoney(r.discount, "UZS")}` : "-"}
                     </td>
-                    <td className="px-5 py-3 text-right text-ink-soft">
-                      {r.delivery > 0 ? formatMoney(r.delivery, "UZS") : "—"}
+                    <td className="px-5 py-3 text-right text-ink-soft whitespace-nowrap">
+                      {r.delivery > 0 ? formatMoney(r.delivery, "UZS") : "-"}
                     </td>
                     <td
-                      className={`px-5 py-3 text-right font-bold ${
+                      className={`px-5 py-3 text-right font-bold whitespace-nowrap ${
                         r.profit >= 0 ? "text-success" : "text-danger"
                       }`}
                     >
@@ -214,7 +200,7 @@ export default async function ClientMarginReportPage({
                         r.marginPct >= 0 ? "text-success" : "text-danger"
                       }`}
                     >
-                      {r.marginPct.toFixed(1)}%
+                      {pct(r.marginPct)}
                     </td>
                   </tr>
                 ))}

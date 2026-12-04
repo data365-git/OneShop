@@ -44,9 +44,12 @@ export default function TransferButton({ warehouses }: { warehouses: Warehouse[]
 
   return (
     <>
+      {/* O'tkazma uchun kamida 2 ta ombor kerak */}
       <button
         onClick={() => setOpen(true)}
-        className="btn-primary"
+        disabled={warehouses.length < 2}
+        title={warehouses.length < 2 ? "O'tkazma uchun kamida 2 ta ombor kerak" : undefined}
+        className="btn-soft disabled:opacity-50 disabled:cursor-not-allowed"
       >
         <Plus size={16} /> Yangi o'tkazma
       </button>
@@ -66,20 +69,20 @@ export default function TransferButton({ warehouses }: { warehouses: Warehouse[]
             <div className="space-y-3">
               <div className="grid grid-cols-2 gap-2 items-end">
                 <div>
-                  <label className="block text-xs text-ink-soft mb-1">Qayerdan</label>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-ink-soft mb-1">Qayerdan</label>
                   <Select
                     value={fromId}
                     onChange={setFromId}
-                    placeholder="— tanlang —"
+                    placeholder="Tanlang"
                     options={warehouses.map((w) => ({ value: w.id, label: w.name }))}
                   />
                 </div>
                 <div>
-                  <label className="block text-xs text-ink-soft mb-1">Qayerga</label>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-ink-soft mb-1">Qayerga</label>
                   <Select
                     value={toId}
                     onChange={setToId}
-                    placeholder="— tanlang —"
+                    placeholder="Tanlang"
                     options={warehouses.map((w) => ({ value: w.id, label: w.name }))}
                   />
                 </div>

@@ -350,7 +350,8 @@ export function AccountPanel({
       {account ? (
         <>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono text-primary font-semibold">{account.username}</span>
+            <span className="text-[13px] text-ink-soft">Login:</span>
+            <span className="text-[13px] font-bold text-ink">{account.username}</span>
             {account.isActive ? (
               <span className="chip bg-emerald-50 text-emerald-700 dark:text-emerald-300">Faol</span>
             ) : (
@@ -384,15 +385,15 @@ export function AccountPanel({
             </p>
           )}
           {canManage && (
-            <div className="flex flex-wrap gap-2">
-              <ResetPasswordButton userId={account.id} name={employeeName} />
+            <div className="flex flex-wrap gap-1.5 pt-1 border-t border-border">
+              <ResetPasswordButton userId={account.id} name={employeeName} className="btn-soft h-8 px-3 text-xs" />
               {!isSelf && (
-                <button onClick={toggleActive} className={`btn-soft text-sm inline-flex items-center gap-1.5 ${account.isActive ? "!text-danger" : ""}`}>
+                <button onClick={toggleActive} className={`btn-soft h-8 px-3 text-xs ${account.isActive ? "!text-danger" : ""}`}>
                   {account.isActive ? <Lock size={14} /> : <Unlock size={14} />} {account.isActive ? "Bloklash" : "Faollashtirish"}
                 </button>
               )}
               {!isSelf && (
-                <button onClick={() => link(null)} className="btn-soft text-sm inline-flex items-center gap-1.5" title="Akkauntni xodimdan uzish">
+                <button onClick={() => link(null)} className="btn-soft h-8 px-3 text-xs" title="Akkauntni xodimdan uzish">
                   <UserMinus size={14} /> Uzish
                 </button>
               )}

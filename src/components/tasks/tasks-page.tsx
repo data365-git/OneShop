@@ -1,19 +1,20 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { AlertTriangle, Bug, CalendarDays, Columns3, List, Plus, Search, User } from "lucide-react";
+import { CalendarDays, Columns3, List, Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import PageHeader from "@/components/page-header";
 import { useDialog } from "@/components/use-dialog";
-import { inputClass, postJson } from "@/components/finance/ui";
+import { postJson } from "@/components/finance/ui";
 import { DEPARTMENT_LABEL, compareTasks, isTodayTask, type TaskDepartment } from "@/lib/tasks-core";
 import type { TaskListData } from "@/lib/tasks";
 import { AddStatusButton, CardFieldsMenu, type StatusActions } from "./board-controls";
 import TaskForm, { statusesForDept, type TaskPreset } from "./task-form";
 import TaskSheet from "./task-sheet";
 import { BoardView, CalendarView, ListView } from "./task-views";
-import { DEFAULT_CARD_FIELDS, Pill, useLocalPref, type CardFields, type TaskStatusView, type TaskView } from "./task-ui";
-import { NativeSelect } from "@/components/select";
+import { DEFAULT_CARD_FIELDS, useLocalPref, type CardFields, type TaskStatusView, type TaskView } from "./task-ui";
+import Select from "@/components/select";
+import { FilterButton, FilterChips, FilterField, FilterPanel, SearchBox, type FilterChip } from "@/components/filters";
 
 type View = "list" | "board" | "calendar";
 
@@ -59,6 +60,8 @@ export default function TasksPage({
   const [openId, setOpenId] = useState<string | null>(initialTask);
   const [preset, setPreset] = useState<TaskPreset | null>(null);
   const [month, setMonth] = useState(today.slice(0, 7));
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const closeFilters = useCallback(() => setFiltersOpen(false), []);
   const { confirm, alert, Dialog } = useDialog();
 
   const dept = deptPref === "all" || data.departments.includes(deptPref as TaskDepartment) ? deptPref : "all";
@@ -177,6 +180,24 @@ export default function TasksPage({
       ? [null, ...(dept !== "all" && dept !== "general" ? [dept as TaskDepartment] : data.departments.filter((d) => d !== "general"))]
       : (dept !== "all" ? [dept as TaskDepartment] : data.departments).filter((d) => d !== "general");
 
+  // Faol filtrlar (panel yopiqligida chip bo'lib ko'rinadi)
+  const chips: FilterChip[] = [];
+  if (assignee)
+    chips.push({
+      key: "assignee",
+      label: `Mas'ul: ${assignee === "none" ? "mas'ulsiz" : (data.people.find((p) => p.id === assignee)?.name ?? "...")}`,
+      onRemove: () => setAssignee(""),
+    });
+  if (mine) chips.push({ key: "mine", label: "Faqat meniki", onRemove: () => setMine(false) });
+  if (overdue) chips.push({ key: "overdue", label: "Muddati o'tgan", onRemove: () => setOverdue(false) });
+  if (bugs) chips.push({ key: "bugs", label: "Xato (bug)", onRemove: () => setBugs(false) });
+  const resetFilters = () => {
+    setAssignee("");
+    setMine(false);
+    setOverdue(false);
+    setBugs(false);
+  };
+
   const newTask = (p: TaskPreset = {}) =>
     setPreset({ department: dept !== "all" ? (dept as TaskDepartment) : undefined, ...p });
 
@@ -196,77 +217,108 @@ export default function TasksPage({
 
       <div className="grid grid-cols-3 gap-3 mb-4">
         <div className="panel px-4 py-3">
-          <div className="text-xs text-ink-soft">Ochiq vazifalar</div>
-          <div className="text-2xl font-bold">{openCount}</div>
+          <div className="text-[11px] font-bold uppercase tracking-wider text-ink-soft">Ochiq vazifalar</div>
+          <div className="text-[22px] font-extrabold tabular-nums mt-0.5">{openCount}</div>
         </div>
         <button onClick={() => setOverdue(!overdue)} className={cn("panel px-4 py-3 text-left", overdue && "!border-danger")}>
-          <div className="text-xs text-ink-soft">Muddati o&apos;tgan</div>
-          <div className={cn("text-2xl font-bold", overdueCount > 0 && "text-danger")}>{overdueCount}</div>
+          <div className="text-[11px] font-bold uppercase tracking-wider text-ink-soft">Muddati o&apos;tgan</div>
+          <div className={cn("text-[22px] font-extrabold tabular-nums mt-0.5", overdueCount > 0 && "text-danger")}>{overdueCount}</div>
         </button>
         <button
           onClick={() => {
             setMine(true);
             setView("list");
           }}
-          className="panel px-4 py-3 text-left"
+          className={cn("panel px-4 py-3 text-left", mine && "!border-primary")}
         >
-          <div className="text-xs text-ink-soft">Bugun menga</div>
-          <div className={cn("text-2xl font-bold", myToday > 0 && "text-amber-600")}>{myToday}</div>
+          <div className="text-[11px] font-bold uppercase tracking-wider text-ink-soft">Bugun menga</div>
+          <div className={cn("text-[22px] font-extrabold tabular-nums mt-0.5", myToday > 0 && "text-amber-600")}>{myToday}</div>
         </button>
       </div>
 
-      <div className="flex gap-1.5 overflow-x-auto pb-1 mb-3 -mx-4 px-4 md:mx-0 md:px-0">
-        <Pill active={dept === "all"} onClick={() => setDept("all")}>
-          Hammasi
-        </Pill>
-        {data.departments.map((d) => (
-          <Pill key={d} active={dept === d} onClick={() => setDept(d)}>
-            {DEPARTMENT_LABEL[d]}
-            <span className="opacity-70">{data.tasks.filter((t) => t.department === d && !t.parentId && !isDone(t)).length}</span>
-          </Pill>
+      {/* Bo'limlar - tablar (faol: to'q fon) */}
+      <div className="flex gap-1 overflow-x-auto pb-1 mb-3 -mx-4 px-4 md:mx-0 md:px-0">
+        {[{ key: "all", label: "Hammasi", count: null as number | null }, ...data.departments.map((d) => ({
+          key: d as string,
+          label: DEPARTMENT_LABEL[d],
+          count: data.tasks.filter((t) => t.department === d && !t.parentId && !isDone(t)).length,
+        }))].map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            onClick={() => setDept(t.key)}
+            className={cn(
+              "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[13px] font-semibold whitespace-nowrap transition-colors",
+              dept === t.key ? "bg-[#0f172a] text-white dark:bg-slate-800 dark:text-[#0f172a]" : "text-slate-600 hover:text-ink hover:bg-slate-100"
+            )}
+          >
+            {t.label}
+            {t.count !== null && <span className="text-[11px] opacity-70 tabular-nums">{t.count}</span>}
+          </button>
         ))}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 mb-4">
-        <div className="inline-flex rounded-xl border border-border bg-panel p-0.5">
-          {VIEWS.map((v) => (
-            <button
-              key={v.key}
-              onClick={() => setView(v.key)}
-              className={cn(
-                "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium",
-                view === v.key ? "bg-primary text-white" : "text-ink-soft hover:text-ink"
-              )}
-            >
-              <v.icon size={15} />
-              <span className="hidden sm:inline">{v.label}</span>
-            </button>
-          ))}
+      <div className="mb-4 space-y-3">
+        <div className="flex items-center gap-2">
+          <SearchBox value={q} onChange={setQ} placeholder="Qidirish: nom, #raqam, buyurtma..." />
+          <FilterButton open={filtersOpen} activeCount={chips.length} onToggle={() => setFiltersOpen((o) => !o)} />
+          <div className="inline-flex shrink-0 rounded-xl border border-border bg-panel-2 p-1 gap-1" role="group" aria-label="Ko'rinish">
+            {VIEWS.map((v) => (
+              <button
+                key={v.key}
+                onClick={() => setView(v.key)}
+                title={v.label}
+                aria-pressed={view === v.key}
+                className={cn(
+                  "inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-bold transition-colors",
+                  view === v.key ? "bg-panel text-ink shadow-sm" : "text-ink-soft hover:text-ink"
+                )}
+              >
+                <v.icon size={15} />
+                <span className="hidden lg:inline">{v.label}</span>
+              </button>
+            ))}
+          </div>
+          {view === "board" && (
+            <div className="hidden md:flex items-center gap-2">
+              <CardFieldsMenu value={fields} onChange={setFields} />
+              <AddStatusButton scopes={statusScopes} actions={statusActions} />
+            </div>
+          )}
         </div>
-        <div className="relative flex-1 min-w-[180px] max-w-xs">
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-soft" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Qidirish: nom, #raqam, buyurtma..." className={cn(inputClass, "pl-8")} />
-        </div>
-        <Pill active={mine} onClick={() => setMine(!mine)}>
-          <User size={13} /> Faqat meniki
-        </Pill>
-        <Pill active={bugs} danger onClick={() => setBugs(!bugs)}>
-          <Bug size={13} /> Xatolar
-        </Pill>
-        <Pill active={overdue} danger onClick={() => setOverdue(!overdue)}>
-          <AlertTriangle size={13} /> Muddati o&apos;tgan
-        </Pill>
-        <NativeSelect value={assignee} onChange={(e) => setAssignee(e.target.value)} className={cn(inputClass, "!w-auto")} aria-label="Mas'ul">
-          <option value="">Barcha mas&apos;ullar</option>
-          <option value="none">Mas&apos;ulsiz</option>
-          {data.people.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </NativeSelect>
+
+        {filtersOpen && (
+          <FilterPanel activeCount={chips.length} onReset={resetFilters} onClose={closeFilters}>
+            <FilterField label="Mas'ul">
+              <Select
+                value={assignee}
+                onChange={setAssignee}
+                options={[
+                  { value: "", label: "Barcha mas'ullar" },
+                  { value: "none", label: "Mas'ulsiz" },
+                  ...data.people.map((p) => ({ value: p.id, label: p.name })),
+                ]}
+              />
+            </FilterField>
+            <FilterField label="Holat">
+              <div className="flex flex-col gap-2 pt-1">
+                {[
+                  { on: mine, set: setMine, label: "Faqat menga biriktirilgan" },
+                  { on: overdue, set: setOverdue, label: "Muddati o'tgan" },
+                  { on: bugs, set: setBugs, label: "Dasturdagi xato (bug) vazifalari" },
+                ].map((o) => (
+                  <label key={o.label} className="flex items-center gap-2 text-[13px] cursor-pointer">
+                    <input type="checkbox" checked={o.on} onChange={() => o.set(!o.on)} className="accent-primary size-4" />
+                    {o.label}
+                  </label>
+                ))}
+              </div>
+            </FilterField>
+          </FilterPanel>
+        )}
+        {!filtersOpen && <FilterChips chips={chips} onReset={resetFilters} />}
         {view === "board" && (
-          <div className="flex items-center gap-2 ml-auto">
+          <div className="flex md:hidden items-center gap-2">
             <CardFieldsMenu value={fields} onChange={setFields} />
             <AddStatusButton scopes={statusScopes} actions={statusActions} />
           </div>

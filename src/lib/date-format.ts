@@ -16,3 +16,13 @@ export function fmtDateTime(iso: string): string {
     minute: "2-digit",
   }).format(new Date(iso));
 }
+
+const MONTHS = ["Yanvar", "Fevral", "Mart", "Aprel", "May", "Iyun", "Iyul", "Avgust", "Sentabr", "Oktabr", "Noyabr", "Dekabr"];
+
+/** "2026-11" -> "Noyabr 2026" */
+export function fmtMonth(period: string | null | undefined): string {
+  if (!period) return "-";
+  const [y, m] = period.split("-").map(Number);
+  if (!y || !m || m < 1 || m > 12) return period;
+  return `${MONTHS[m - 1]} ${y}`;
+}

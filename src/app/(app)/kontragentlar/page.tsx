@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import PageHeader from "@/components/page-header";
-import { formatMoney, formatDate } from "@/lib/utils";
+import { formatMoney, formatDate, formatPhone } from "@/lib/utils";
 import { counterpartyTypeLabel } from "@/lib/labels";
 import AddCounterpartyButton from "./add-counterparty-button";
 import ListToolbar from "@/components/list-toolbar";
@@ -114,26 +114,26 @@ export default async function CounterpartiesPage({
                 <ClickableRow
                   key={p.id}
                   href={`/kontragentlar/${encodeURIComponent(p.id)}`}
-                  className="border-b border-border/50 hover:bg-gray-50/50"
+                  className="border-b border-border last:border-0 hover:bg-panel-2"
                 >
                   <td className="px-5 py-3 font-semibold">
                     <Link
                       href={`/kontragentlar/${encodeURIComponent(p.id)}`}
-                      className="hover:text-primary"
+                      className="text-primary hover:underline"
                     >
                       {p.name}
                     </Link>
                   </td>
                   <td className="px-5 py-3">
-                    <span className="chip bg-slate-100 text-slate-700">
+                    <span className="chip bg-slate-100 text-slate-700 whitespace-nowrap">
                       {counterpartyTypeLabel[p.type]}
                     </span>
                   </td>
-                  <td className="px-5 py-3 text-ink-soft">{p.phone ?? "—"}</td>
+                  <td className="px-5 py-3 text-ink-soft whitespace-nowrap">{formatPhone(p.phone)}</td>
                   <td className="px-5 py-3 text-right font-semibold whitespace-nowrap">
                     {formatMoney(p.balanceValue, p.balanceCurrency)}
                   </td>
-                  <td className="px-5 py-3 text-ink-soft">
+                  <td className="px-5 py-3 text-ink-soft whitespace-nowrap">
                     {formatDate(p.createdAt)}
                   </td>
                 </ClickableRow>
