@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Bug, Check, ExternalLink, History, Link2, MessageSquare, Plus, Send, Trash2, X } from "lucide-react";
+import { Bug, Check, ExternalLink, History, Link2, Lock, MessageSquare, Plus, Send, Trash2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import DatePicker from "@/components/date-picker";
 import { useDialog } from "@/components/use-dialog";
@@ -19,6 +19,10 @@ interface Detail {
   subtasks: TaskView[];
   events: TaskEventView[];
   canDelete: boolean;
+  /** Mazmunini o'zgartira oladi (qo'shgan odam yoki rahbariyat) */
+  canEdit: boolean;
+  /** Boshqa xodimga bera oladi (rahbariyat) */
+  canAssign: boolean;
 }
 
 const EVENT_ICON = {
@@ -116,6 +120,9 @@ export default function TaskSheet({
   const openStatus = deptStatuses.find((s) => !s.isDone);
   const isDone = (t: TaskView) => statuses.find((s) => s.id === t.statusId)?.isDone ?? false;
   const ro = !canWrite;
+  // Birov bergan vazifa: mas'ul faqat holatini o'zgartiradi
+  const locked = ro || !detail?.canEdit;
+  const assignable = detail?.canAssign ? people : people.filter((p) => p.id === me || p.id === task?.assignee?.id);
 
   const addSubtask = async () => {
     if (!task || !subTitle.trim()) return;
@@ -125,7 +132,7 @@ export default function TaskSheet({
         title: subTitle,
         department: task.department,
         parentId: task.id,
-        assigneeId: task.assignee?.id ?? null,
+        assigneeId: detail?.canAssign ? (task.assignee?.id ?? null) : me,
       });
       onChanged(r.task);
       setSubTitle("");
@@ -214,6 +221,15 @@ export default function TaskSheet({
           {!task && !error && <p className="text-sm text-ink-soft">Yuklanmoqda...</p>}
           {task && (
             <>
+              {!ro && !detail?.canEdit && (
+                <p className="flex items-start gap-2 text-xs text-ink-soft bg-gray-100 rounded-xl px-3 py-2">
+                  <Lock size={13} className="mt-0.5 shrink-0" />
+                  <span>
+                    Bu vazifani {task.createdBy?.name ?? "rahbariyat"} bergan. Siz holatini o&apos;zgartirishingiz, izoh va kichik vazifa
+                    qo&apos;shishingiz mumkin.
+                  </span>
+                </p>
+              )}
               {parent && (
                 <button onClick={() => onOpen(parent.id)} className="text-xs text-primary hover:underline">
                   ← #{parent.number} {parent.title}
@@ -221,7 +237,7 @@ export default function TaskSheet({
               )}
               <textarea
                 value={title ?? task.title}
-                readOnly={ro}
+                readOnly={locked}
                 onChange={(e) => setTitle(e.target.value)}
                 onBlur={() => {
                   if (title !== null && title.trim() && title.trim() !== task.title) patch({ title: title.trim() });
@@ -244,7 +260,7 @@ export default function TaskSheet({
                 <Field label="Bo'lim">
                   <NativeSelect
                     value={task.department}
-                    disabled={ro || !!task.parentId}
+                    disabled={locked || !!task.parentId}
                     onChange={(e) => patch({ department: e.target.value })}
                     className={inputClass}
                   >
@@ -256,9 +272,9 @@ export default function TaskSheet({
                   </NativeSelect>
                 </Field>
                 <Field label="Mas'ul">
-                  <NativeSelect value={task.assignee?.id ?? ""} disabled={ro} onChange={(e) => patch({ assigneeId: e.target.value || null })} className={inputClass}>
+                  <NativeSelect value={task.assignee?.id ?? ""} disabled={locked} onChange={(e) => patch({ assigneeId: e.target.value || null })} className={inputClass}>
                     <option value="">Belgilanmagan</option>
-                    {people.map((p) => (
+                    {assignable.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.name}
                         {p.id === me ? " (men)" : ""}
@@ -267,16 +283,16 @@ export default function TaskSheet({
                   </NativeSelect>
                 </Field>
                 <Field label="Muddat">
-                  <DatePicker value={task.dueDate ?? ""} disabled={ro} onChange={(v) => patch({ dueDate: v || null })} placeholder="Muddatsiz" />
+                  <DatePicker value={task.dueDate ?? ""} disabled={locked} onChange={(v) => patch({ dueDate: v || null })} placeholder="Muddatsiz" />
                 </Field>
                 <Field label="Ustuvorlik" className="col-span-2">
                   <div className="flex flex-wrap gap-1.5">
                     {(["", ...TASK_PRIORITIES] as const).map((p) => (
-                      <Pill key={p || "none"} disabled={ro} active={(task.priority ?? "") === p} onClick={() => patch({ priority: (p || null) as TaskPriority | null })}>
+                      <Pill key={p || "none"} disabled={locked} active={(task.priority ?? "") === p} onClick={() => patch({ priority: (p || null) as TaskPriority | null })}>
                         {p ? PRIORITY_LABEL[p] : "Yo'q"}
                       </Pill>
                     ))}
-                    <Pill disabled={ro} active={task.isBug} danger onClick={() => patch({ isBug: !task.isBug })} className="ml-auto">
+                    <Pill disabled={locked} active={task.isBug} danger onClick={() => patch({ isBug: !task.isBug })} className="ml-auto">
                       <Bug size={13} /> Xato
                     </Pill>
                   </div>
@@ -286,21 +302,21 @@ export default function TaskSheet({
               <Field label="Izoh">
                 <textarea
                   value={description ?? task.description ?? ""}
-                  readOnly={ro}
+                  readOnly={locked}
                   onChange={(e) => setDescription(e.target.value)}
                   onBlur={() => {
                     if (description !== null && description.trim() !== (task.description ?? "")) patch({ description: description.trim() || null });
                     setDescription(null);
                   }}
                   rows={4}
-                  placeholder={ro ? "" : "Batafsil yozing..."}
+                  placeholder={locked ? "" : "Batafsil yozing..."}
                   className={cn(inputClass, "field-sizing-content min-h-24")}
                 />
               </Field>
 
               <Field label="Bog'lanish">
                 <LinkPicker
-                  disabled={ro}
+                  disabled={locked}
                   value={{ order: task.order, counterparty: task.counterparty }}
                   onChange={(v) => {
                     const body: Record<string, unknown> = {};
@@ -333,7 +349,7 @@ export default function TaskSheet({
                   <div className="flex items-center gap-2">
                     <NativeSelect
                       value={task.related?.id ?? ""}
-                      disabled={ro}
+                      disabled={locked}
                       onChange={(e) => patch({ relatedTaskId: e.target.value || null })}
                       className={inputClass}
                     >

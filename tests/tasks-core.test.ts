@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  canAssignTo,
   canDeleteTask,
+  canEditTask,
   canSeeTask,
   compareTasks,
   departmentsFor,
@@ -29,16 +31,30 @@ describe("departmentsFor", () => {
   });
 });
 
-describe("canSeeTask / canDeleteTask", () => {
-  const foreign = { department: "finance", assigneeId: null, createdById: "x" };
-  it("boshqa bo'lim vazifasi ko'rinmaydi", () => {
+describe("canSeeTask / canEditTask / canAssignTo / canDeleteTask", () => {
+  const foreign = { assigneeId: null, createdById: "x" };
+  it("boshqaning vazifasi ko'rinmaydi, hatto o'z bo'limida bo'lsa ham", () => {
     expect(canSeeTask(seller, foreign)).toBe(false);
-    expect(canSeeTask(accountant, foreign)).toBe(true);
+    expect(canSeeTask(accountant, foreign)).toBe(false);
+  });
+  it("rahbariyat hammasini ko'radi", () => {
     expect(canSeeTask(boss, foreign)).toBe(true);
+    expect(canSeeTask(admin, foreign)).toBe(true);
   });
   it("o'ziga berilgan yoki o'zi qo'shgani - ko'rinadi", () => {
     expect(canSeeTask(seller, { ...foreign, assigneeId: "u1" })).toBe(true);
     expect(canSeeTask(seller, { ...foreign, createdById: "u1" })).toBe(true);
+  });
+  it("o'zgartirish - qo'shgan odam yoki rahbariyat; mas'ul xodim emas", () => {
+    expect(canEditTask(seller, { createdById: "u1" })).toBe(true);
+    expect(canEditTask(seller, { createdById: "x" })).toBe(false);
+    expect(canEditTask(admin, { createdById: "x" })).toBe(true);
+  });
+  it("boshqa xodimga berish - faqat rahbariyat", () => {
+    expect(canAssignTo(seller, "u1")).toBe(true);
+    expect(canAssignTo(seller, null)).toBe(true);
+    expect(canAssignTo(seller, "u2")).toBe(false);
+    expect(canAssignTo(admin, "u2")).toBe(true);
   });
   it("o'chirish - qo'shgan odam yoki rahbariyat", () => {
     expect(canDeleteTask(seller, { createdById: "u1" })).toBe(true);

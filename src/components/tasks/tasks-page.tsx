@@ -317,7 +317,8 @@ export default function TasksPage({
         <TaskForm
           departments={data.departments}
           statuses={data.statuses}
-          people={data.people}
+          // Boshqa xodimga vazifani faqat rahbariyat beradi
+          people={data.canManage ? data.people : data.people.filter((p) => p.id === me)}
           preset={preset}
           me={me}
           onClose={() => setPreset(null)}

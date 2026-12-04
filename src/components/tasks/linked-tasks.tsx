@@ -92,7 +92,8 @@ export default function LinkedTasks({
         <TaskForm
           departments={data.departments}
           statuses={data.statuses}
-          people={data.people}
+          // Boshqa xodimga vazifani faqat rahbariyat beradi
+          people={data.canManage ? data.people : data.people.filter((p) => p.id === me)}
           me={me}
           preset={{ department, order: order ?? null, counterparty: counterparty ?? null }}
           onClose={() => setAdding(false)}

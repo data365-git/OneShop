@@ -1,6 +1,8 @@
 // Vazifalar bo'limi: server qismi (baza, ruxsat, faollik tarixi, eslatma).
 // Kim nimani ko'radi: rahbariyat (tasks.manage) - hammasini; qolganlar -
-// o'z bo'limi, o'ziga berilgan va o'zi qo'shgan vazifalarni.
+// faqat o'ziga berilgan va o'zi qo'shgan vazifalarni. Boshqa xodimga
+// vazifa berish va berilgan vazifani o'zgartirish - rahbariyat yoki
+// vazifani qo'shgan odam; mas'ul xodim faqat holatini o'zgartiradi.
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -13,7 +15,9 @@ import {
   TASK_DEPARTMENTS,
   TASK_PRIORITIES,
   DEPARTMENT_LABEL,
+  canAssignTo,
   canDeleteTask,
+  canEditTask,
   canManageTasks,
   departmentsFor,
   editedLabels,
@@ -178,7 +182,7 @@ export function visibleWhere(actor: SessionUser): Prisma.TaskWhereInput {
   if (canManageTasks(actor)) return { deletedAt: null };
   return {
     deletedAt: null,
-    OR: [{ department: { in: departmentsFor(actor) } }, { assigneeId: actor.id }, { createdById: actor.id }],
+    OR: [{ assigneeId: actor.id }, { createdById: actor.id }],
   };
 }
 
@@ -310,12 +314,21 @@ export async function taskDetail(taskId: string, actor: SessionUser) {
       })
     ),
     canDelete: canDeleteTask(actor, task),
+    canEdit: canEditTask(actor, task),
+    canAssign: canManageTasks(actor),
   };
 }
 
 // ── Yaratish / o'zgartirish ────────────────────────────────────
 
+function assertAssignee(actor: SessionUser, assigneeId: string | null | undefined) {
+  if (!canAssignTo(actor, assigneeId)) {
+    throw new ApiError("Vazifani boshqa xodimga faqat rahbariyat bera oladi", 403, "TASK_ASSIGN");
+  }
+}
+
 export async function createTask(body: TaskCreateBody, actor: SessionUser) {
+  assertAssignee(actor, body.assigneeId);
   let department = body.department;
   if (body.parentId) {
     const parent = await prisma.task.findFirst({
@@ -355,6 +368,13 @@ export async function createTask(body: TaskCreateBody, actor: SessionUser) {
 
 export async function updateTask(taskId: string, body: TaskPatchBody, actor: SessionUser) {
   const current = await load(taskId, actor);
+  if (!canEditTask(actor, current)) {
+    const other = Object.entries(body).some(([k, v]) => k !== "statusId" && v !== undefined);
+    if (other) {
+      throw new ApiError("Bu vazifani faqat uni bergan odam yoki rahbariyat o'zgartiradi. Siz holatini o'zgartira olasiz", 403, "TASK_EDIT");
+    }
+  }
+  if (body.assigneeId !== undefined && body.assigneeId !== current.assigneeId) assertAssignee(actor, body.assigneeId);
   let department = (isDepartment(current.department) ? current.department : "general") as TaskDepartment;
   if (body.department !== undefined && body.department !== department) {
     if (current.parentTaskId) throw new ApiError("Kichik vazifa bo'limi asosiy vazifadan olinadi", 422, "TASK_PARENT");

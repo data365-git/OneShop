@@ -220,6 +220,7 @@ export function Pill({
             ? "bg-danger text-white border-danger"
             : "bg-primary text-white border-primary"
           : "bg-panel border-border text-ink-soft hover:text-ink hover:border-primary/40",
+        "disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:text-ink-soft disabled:hover:border-border",
         className
       )}
     />

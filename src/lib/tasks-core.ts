@@ -58,14 +58,27 @@ export function departmentsFor(user: PermUser): TaskDepartment[] {
   return TASK_DEPARTMENTS.filter((d) => out.has(d));
 }
 
-/** Vazifani ko'ra oladimi: o'z bo'limi, o'ziga berilgan yoki o'zi qo'shgan */
+/** Vazifani ko'ra oladimi: rahbariyat - hammasini; qolganlar - faqat o'ziga berilgan yoki o'zi qo'shganini */
 export function canSeeTask(
   user: PermUser & { id: string },
-  task: { department: string; assigneeId: string | null; createdById: string | null }
+  task: { assigneeId: string | null; createdById: string | null }
 ): boolean {
   if (canManageTasks(user)) return true;
-  if (task.assigneeId === user.id || task.createdById === user.id) return true;
-  return (departmentsFor(user) as string[]).includes(task.department);
+  return task.assigneeId === user.id || task.createdById === user.id;
+}
+
+/**
+ * Vazifa mazmunini (nomi, mas'ul, muddat, bo'lim...) o'zgartirish:
+ * rahbariyat yoki vazifani qo'shgan odam. Vazifa berilgan xodim faqat
+ * holatini o'zgartiradi, izoh va kichik vazifa qo'shadi.
+ */
+export function canEditTask(user: PermUser & { id: string }, task: { createdById: string | null }): boolean {
+  return canManageTasks(user) || task.createdById === user.id;
+}
+
+/** Vazifani kimga berish mumkin: rahbariyat - istalgan xodimga; qolganlar - faqat o'ziga */
+export function canAssignTo(user: PermUser & { id: string }, assigneeId: string | null | undefined): boolean {
+  return !assigneeId || assigneeId === user.id || canManageTasks(user);
 }
 
 /** O'chirish: rahbariyat yoki vazifani qo'shgan odam */
