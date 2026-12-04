@@ -24,6 +24,20 @@ export const STATUS_TONE: Record<string, string> = {
   amber: "bg-amber-500/15 text-amber-800 dark:text-amber-300",
 };
 
+/** Doska ustunining tepa chizig'i (holat rangida) */
+export const COLUMN_ACCENT: Record<string, string> = {
+  slate: "border-t-slate-400",
+  emerald: "border-t-emerald-500",
+  teal: "border-t-teal-500",
+  sky: "border-t-sky-500",
+  indigo: "border-t-indigo-500",
+  violet: "border-t-violet-500",
+  pink: "border-t-pink-500",
+  rose: "border-t-rose-500",
+  orange: "border-t-orange-500",
+  amber: "border-t-amber-500",
+};
+
 export const COLOR_LABEL: Record<string, string> = {
   slate: "Kulrang",
   emerald: "Yashil",

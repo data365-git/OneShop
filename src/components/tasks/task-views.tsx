@@ -5,7 +5,7 @@ import { ChevronDown, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { DEPARTMENT_LABEL, MONTH_NAMES, monthGrid, shiftMonth } from "@/lib/tasks-core";
 import { StatusColumnMenu, type StatusActions } from "./board-controls";
-import { Avatar, BugBadge, DueText, PriorityBadge, StatusDot, TaskMeta, type CardFields, type TaskStatusView, type TaskView } from "./task-ui";
+import { Avatar, BugBadge, DueText, PriorityBadge, StatusDot, COLUMN_ACCENT, TaskMeta, type CardFields, type TaskStatusView, type TaskView } from "./task-ui";
 
 // ── Ro'yxat ────────────────────────────────────────────────────
 
@@ -133,14 +133,15 @@ export function BoardView({
               if (id) onMove(id, s.id);
             }}
             className={cn(
-              "w-[280px] shrink-0 snap-start rounded-2xl bg-gray-100/70 dark:bg-white/[0.03] border border-transparent flex flex-col max-h-[calc(100vh-260px)] min-h-40 transition",
-              over === s.id && "border-primary/50 bg-primary/5"
+              "w-[280px] shrink-0 snap-start rounded-2xl border border-border border-t-[3px] bg-panel/55 dark:bg-white/[0.035] shadow-[0_1px_2px_rgb(var(--c-shadow)/0.06)] flex flex-col max-h-[calc(100vh-260px)] min-h-72 transition",
+              COLUMN_ACCENT[s.color] ?? COLUMN_ACCENT.slate,
+              over === s.id && "!border-primary/60 bg-primary/5 ring-2 ring-primary/15"
             )}
           >
-            <div className="flex items-center gap-2 px-3 pt-3 pb-2">
+            <div className="flex items-center gap-2 px-3 pt-2.5 pb-2.5 mb-2 border-b border-border">
               <StatusDot color={s.color} />
               <h3 className="text-sm font-bold truncate">{s.name}</h3>
-              <span className="text-xs text-ink-soft">{items.length}</span>
+              <span className="min-w-5 h-5 px-1.5 grid place-items-center rounded-full bg-gray-100 text-[11px] font-semibold text-ink-soft tabular-nums">{items.length}</span>
               {s.department && <span className="text-[10px] text-ink-soft truncate">· {DEPARTMENT_LABEL[s.department]}</span>}
               <div className="ml-auto flex items-center">
                 {canWrite && (
@@ -169,7 +170,7 @@ export function BoardView({
                   }}
                   onClick={() => onOpen(t.id)}
                   className={cn(
-                    "rounded-xl bg-panel border border-border p-3 cursor-pointer hover:border-primary/40 hover:shadow-md transition space-y-2",
+                    "rounded-xl bg-panel border border-border p-3 cursor-pointer shadow-[0_1px_3px_rgb(var(--c-shadow)/0.08)] hover:border-primary/40 hover:shadow-md transition space-y-2",
                     dragging === t.id && "opacity-40"
                   )}
                 >
@@ -191,7 +192,7 @@ export function BoardView({
                   </div>
                 </article>
               ))}
-              {items.length === 0 && <p className="text-xs text-ink-soft text-center py-6">Bu yerga sudrab tashlang</p>}
+              {items.length === 0 && <p className="text-xs text-ink-soft text-center py-6 rounded-xl border border-dashed border-border">Bu yerga sudrab tashlang</p>}
             </div>
           </section>
         );
