@@ -97,7 +97,7 @@ export default async function EmployeesPage({
             options: [
               { value: "", label: "Ishlayotganlar" },
               { value: "ketgan", label: "Ishdan ketganlar" },
-              { value: "hammasi", label: "Hammasi" },
+              { value: "hammasi", label: "Barchasi" },
             ],
           },
           {

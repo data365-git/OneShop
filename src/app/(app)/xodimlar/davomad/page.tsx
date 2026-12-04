@@ -81,7 +81,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
             key: "kech",
             label: "Yozuvlar",
             options: [
-              { value: "", label: "Hammasi" },
+              { value: "", label: "Barchasi" },
               { value: "1", label: "Faqat kechikkanlar" },
             ],
           },

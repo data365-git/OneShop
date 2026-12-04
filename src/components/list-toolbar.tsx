@@ -93,7 +93,10 @@ export default function ListToolbar({
       <Select
         value={value}
         onChange={onChange}
-        options={[{ value: "", label: "Barchasi" }, ...s.options]}
+        // Sahifa bo'sh qiymatga o'z nomini bergan bo'lsa (masalan "Ishlayotganlar"
+        // standart filtr) - avtomatik "Barchasi" qo'shilmaydi, aks holda
+        // bitta qiymat uchun ikki variant chiqib, noto'g'risi ko'rinardi
+        options={s.options.some((o) => o.value === "") ? s.options : [{ value: "", label: "Barchasi" }, ...s.options]}
       />
     </div>
   );
