@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Pencil, Archive, ArchiveRestore, Trash2 } from "lucide-react";
+import ArchiveButton from "@/components/finance/archive-button";
+import { Plus, Pencil, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useDialog } from "@/components/use-dialog";
 import { Overlay } from "./modals";
@@ -95,13 +96,11 @@ export default function DepartmentsManager({ departments }: { departments: Manag
             >
               <Pencil size={14} />
             </button>
-            <button
+            <ArchiveButton
+              archived={!d.isActive}
+              name={d.name}
               onClick={() => act(() => postJson(`/api/moliya/bolimlar/${d.id}`, { isActive: !d.isActive }, "PATCH"))}
-              aria-label={`${d.isActive ? "Arxivlash" : "Arxivdan qaytarish"}: ${d.name}`}
-              className="p-1.5 rounded-lg hover:bg-gray-100 text-ink-soft"
-            >
-              {d.isActive ? <Archive size={14} /> : <ArchiveRestore size={14} />}
-            </button>
+            />
             <button
               onClick={async () => {
                 if (d.usage > 0) {

@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Pencil, Archive, ArchiveRestore, Trash2, GripVertical, ChevronRight, Lock, CornerDownRight } from "lucide-react";
+import ArchiveButton from "@/components/finance/archive-button";
+import { Plus, Pencil, Trash2, GripVertical, ChevronRight, Lock, CornerDownRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import Select from "@/components/select";
 import { useDialog } from "@/components/use-dialog";
@@ -198,14 +199,11 @@ export default function CategoriesManager({ categories }: { categories: ManagedC
                   </button>
                   {!c.isSystem && (
                     <>
-                      <button
+                      <ArchiveButton
+                        archived={c.archived}
+                        name={c.name}
                         onClick={() => act(() => postJson(`/api/moliya/kategoriyalar/${c.id}`, { archived: !c.archived }, "PATCH"))}
-                        title={c.archived ? "Arxivdan qaytarish" : "Arxivlash"}
-                        aria-label={`${c.archived ? "Arxivdan qaytarish" : "Arxivlash"}: ${c.name}`}
-                        className="p-1.5 rounded-lg hover:bg-gray-100 text-ink-soft"
-                      >
-                        {c.archived ? <ArchiveRestore size={14} /> : <Archive size={14} />}
-                      </button>
+                      />
                       <button onClick={() => removeCategory(c)} aria-label={`O'chirish: ${c.name}`} className="p-1.5 rounded-lg hover:bg-danger/5 text-danger">
                         <Trash2 size={14} />
                       </button>
@@ -235,13 +233,12 @@ export default function CategoriesManager({ categories }: { categories: ManagedC
                         >
                           <Pencil size={13} />
                         </button>
-                        <button
+                        <ArchiveButton
+                          compact
+                          archived={s.archived}
+                          name={s.name}
                           onClick={() => act(() => postJson(`/api/moliya/kategoriyalar/sub/${s.id}`, { archived: !s.archived }, "PATCH"))}
-                          aria-label={`${s.archived ? "Arxivdan qaytarish" : "Arxivlash"}: ${s.name}`}
-                          className="p-1 rounded hover:bg-gray-100 text-ink-soft"
-                        >
-                          {s.archived ? <ArchiveRestore size={13} /> : <Archive size={13} />}
-                        </button>
+                        />
                         <button
                           onClick={async () => {
                             if (!(await confirm(`"${s.name}" o'chirilsinmi? Uning ${s.usage} ta yozuvi "${c.name}" da qoladi.`))) return;

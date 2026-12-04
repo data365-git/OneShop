@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Plus, Pencil, Archive, ArchiveRestore, Trash2, ArrowUp, ArrowDown, Scale, Wallet, Landmark } from "lucide-react";
+import ArchiveButton from "@/components/finance/archive-button";
+import { Plus, Pencil, Trash2, ArrowUp, ArrowDown, Scale, Wallet, Landmark } from "lucide-react";
 import { cn, formatMoney } from "@/lib/utils";
 import Select from "@/components/select";
 import MoneyInput from "@/components/money-input";
@@ -230,14 +231,11 @@ export default function AccountsManager({
                     >
                       <Pencil size={14} />
                     </button>
-                    <button
+                    <ArchiveButton
+                      archived={!a.isActive}
+                      name={a.name}
                       onClick={() => act(() => postJson(`/api/accounts/${a.id}`, { isActive: !a.isActive }, "PATCH"))}
-                      title={a.isActive ? "Arxivlash" : "Arxivdan qaytarish"}
-                      aria-label={`${a.isActive ? "Arxivlash" : "Arxivdan qaytarish"}: ${a.name}`}
-                      className="p-1.5 rounded-lg hover:bg-gray-100 text-ink-soft"
-                    >
-                      {a.isActive ? <Archive size={14} /> : <ArchiveRestore size={14} />}
-                    </button>
+                    />
                     <button onClick={() => startDelete(a)} aria-label={`O'chirish: ${a.name}`} className="p-1.5 rounded-lg hover:bg-danger/5 text-danger">
                       <Trash2 size={14} />
                     </button>
