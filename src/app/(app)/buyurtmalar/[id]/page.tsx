@@ -209,9 +209,9 @@ export default async function OrderDetailPage({
         <div className="order-1 lg:order-2 lg:col-span-2 space-y-4">
           <div className="panel p-5">
             <h3 className="font-bold mb-3">Mahsulotlar</h3>
-            <table className="w-full text-sm">
+            <table className="w-full text-[13px]">
               <thead>
-                <tr className="text-xs text-ink-soft uppercase border-b border-border">
+                <tr className="text-[11px] tracking-wider font-bold text-ink-soft uppercase border-b border-border bg-panel-2">
                   <th className="text-left py-2">Nomi</th>
                   <th className="text-right py-2">Miqdor</th>
                   <th className="text-right py-2">Narx</th>
@@ -245,9 +245,9 @@ export default async function OrderDetailPage({
                 <FlaskConical size={16} className="text-primary" />
                 Xomashyo holati (retsept bo'yicha)
               </h3>
-              <table className="w-full text-sm">
+              <table className="w-full text-[13px]">
                 <thead>
-                  <tr className="text-xs text-ink-soft uppercase border-b border-border">
+                  <tr className="text-[11px] tracking-wider font-bold text-ink-soft uppercase border-b border-border bg-panel-2">
                     <th className="text-left py-2">Xomashyo</th>
                     <th className="text-right py-2">Kerak</th>
                     <th className="text-right py-2">Omborda</th>

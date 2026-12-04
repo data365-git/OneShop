@@ -80,9 +80,9 @@ export default async function DepartmentsPage({ searchParams }: { searchParams: 
             {from} - {to}, faqat tasdiqlangan operatsiyalar (ko&apos;chirishlarsiz)
           </p>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full text-[13px]">
               <thead>
-                <tr className="text-xs text-ink-soft uppercase border-b border-border">
+                <tr className="text-[11px] tracking-wider font-bold text-ink-soft uppercase border-b border-border bg-panel-2">
                   <th className="text-left px-3 py-2">Bo&apos;lim</th>
                   <th className="text-right px-3 py-2">Kirim</th>
                   <th className="text-right px-3 py-2">Chiqim</th>

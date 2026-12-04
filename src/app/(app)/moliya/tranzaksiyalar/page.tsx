@@ -135,15 +135,15 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
               key={a.key}
               className={
                 a.tone === "danger"
-                  ? "flex flex-wrap items-center gap-3 rounded-xl border border-rose-200 bg-rose-50 text-rose-800 px-4 py-2.5"
-                  : "flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 text-amber-800 px-4 py-2.5"
+                  ? "alert-strip is-danger"
+                  : "alert-strip"
               }
             >
               <span className="shrink-0">{a.icon}</span>
-              <div className="flex-1 min-w-[200px]">
-                <p className="text-sm font-semibold">{a.title}</p>
-                <p className="text-xs opacity-80">{a.detail}</p>
-              </div>
+              <p className="flex-1 min-w-[200px]">
+                <span className="font-bold">{a.title}</span>
+                <span className="opacity-80"> - {a.detail}</span>
+              </p>
               <Link href={a.href} className="text-xs font-bold underline underline-offset-2 whitespace-nowrap">
                 {a.action}
               </Link>
@@ -155,7 +155,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
       <div className="panel p-5 mb-4 flex flex-col lg:flex-row lg:items-center gap-5 lg:gap-8">
         <div className="lg:pr-8 lg:border-r lg:border-border shrink-0">
           <p className="text-[11px] font-bold text-ink-soft uppercase tracking-wider">Jami balans</p>
-          <p className="text-3xl font-bold text-ink tabular-nums mt-1 leading-none">
+          <p className="text-[26px] font-extrabold text-ink tabular-nums mt-1 leading-none">
             <AnimatedNumber value={primaryTotal} kind="money" currency={primary} />
           </p>
           {totals.length > 1 && (
@@ -170,7 +170,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
         <div className="flex flex-wrap items-center gap-8 sm:gap-10">
           <div>
             <div className="flex items-center gap-1.5">
-              <span className="w-6 h-6 rounded-lg bg-success/10 text-success grid place-items-center">
+              <span className="w-6 h-6 rounded-lg bg-emerald-50 text-emerald-700 grid place-items-center">
                 <ArrowDownLeft size={13} />
               </span>
               <span className="text-[11px] font-bold text-ink-soft uppercase tracking-wider">Kirim</span>
@@ -181,7 +181,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
           </div>
           <div>
             <div className="flex items-center gap-1.5">
-              <span className="w-6 h-6 rounded-lg bg-danger/10 text-danger grid place-items-center">
+              <span className="w-6 h-6 rounded-lg bg-rose-50 text-rose-600 grid place-items-center">
                 <ArrowUpRight size={13} />
               </span>
               <span className="text-[11px] font-bold text-ink-soft uppercase tracking-wider">Chiqim</span>
@@ -213,11 +213,8 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
         <AccountCards accounts={accounts} monthDelta={activity.monthDelta} lastActivity={activity.lastActivity} />
       )}
 
-      <div className="flex items-start gap-2 mb-4">
-        <div className="flex-1">
-          <FinanceFilters options={options} />
-        </div>
-        <ExportCsvButton />
+      <div className="mb-4">
+        <FinanceFilters options={options} actions={<ExportCsvButton />} />
       </div>
 
       <div className="panel overflow-hidden">

@@ -80,7 +80,7 @@ export default function TelegramSetup({ configured, webhookInfo }: Props) {
       <button
         onClick={setup}
         disabled={loading}
-        className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary text-white font-semibold hover:bg-primary-dark disabled:opacity-50"
+        className="btn-primary"
       >
         <Send size={14} />
         {loading ? "..." : info?.url ? "Webhook'ni yangilash" : "Webhook o'rnatish"}

@@ -114,15 +114,15 @@ export default function UsersManager({ users, meId, roleLabel }: { users: UserRo
       <div className="flex justify-end mb-3">
         <button
           onClick={() => setDraft({ ...EMPTY })}
-          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-primary text-white text-sm font-semibold hover:bg-primary-dark"
+          className="btn-primary"
         >
           <Plus size={14} /> Yangi foydalanuvchi
         </button>
       </div>
 
-      <table className="w-full text-sm">
+      <table className="w-full text-[13px]">
         <thead>
-          <tr className="text-xs text-ink-soft uppercase border-b border-border">
+          <tr className="text-[11px] tracking-wider font-bold text-ink-soft uppercase border-b border-border bg-panel-2">
             <th className="text-left py-2">Foydalanuvchi</th>
             <th className="text-left py-2">Ismi</th>
             <th className="text-left py-2">Rol</th>
@@ -194,7 +194,7 @@ export default function UsersManager({ users, meId, roleLabel }: { users: UserRo
       </table>
 
       {draft && (
-        <div className="fixed inset-0 z-50 bg-black/40 grid place-items-center p-4">
+        <div className="fixed inset-0 z-50 bg-[#0f172a]/60 backdrop-blur-xs grid place-items-center p-4">
           <div className="bg-panel rounded-2xl w-full max-w-md p-6 shadow-2xl animate-fadeIn">
             <div className="flex justify-between items-center mb-4">
               <h3 className="font-bold text-lg">

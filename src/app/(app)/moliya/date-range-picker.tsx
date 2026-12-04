@@ -86,7 +86,7 @@ export default function DateRangePicker({ current, from, to }: Props) {
           />
           <button
             onClick={applyCustom}
-            className="px-3 py-1.5 rounded-full bg-primary text-white text-sm font-semibold"
+            className="btn-primary"
           >
             Qo'llash
           </button>

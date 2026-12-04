@@ -1,0 +1,65 @@
+[
+  {
+    "id": "2026-12-05-yangi-dizayn",
+    "date": "2026-12-05",
+    "area": "umumiy",
+    "where": "Butun sayt",
+    "text": "Yangi ko'rinish: to'q chap menyu, oq kartalar, bitta ko'k urg'u rang va yangi shrift. Tepada joriy bo'lim yo'li ko'rinadi."
+  },
+  {
+    "id": "2026-12-05-filtrlar-paneli",
+    "date": "2026-12-05",
+    "area": "umumiy",
+    "where": "Ro'yxat sahifalari",
+    "text": "Filtrlar endi «Filtrlar» tugmasi ostidagi panelda. Tanlangan filtrlar qidiruv ostida belgi bo'lib turadi, × bilan olib tashlanadi."
+  },
+  {
+    "id": "2026-12-05-yangilanish-banneri",
+    "date": "2026-12-05",
+    "area": "umumiy",
+    "where": "Butun sayt",
+    "text": "Saytga yangi versiya chiqsa, tepada sariq satr chiqadi. ℹ ustiga olib borilsa - nima o'zgargani ko'rinadi."
+  },
+  {
+    "id": "2026-12-04-kategoriya-daraxt",
+    "date": "2026-12-04",
+    "area": "moliya",
+    "where": "Moliya → Tranzaksiya qo'shish",
+    "text": "Kategoriya tanlashda subkategoriyalar asosiy kategoriya ichida yopiq turadi, strelka bilan ochiladi."
+  },
+  {
+    "id": "2026-12-04-ovozli-kiritish",
+    "date": "2026-12-04",
+    "area": "moliya",
+    "where": "Moliya → Tranzaksiya qo'shish",
+    "text": "Ovozli kiritish tezroq ishlaydi, kutish paytida soniya hisoblagichi ko'rinadi."
+  },
+  {
+    "id": "2026-12-04-vazifa-ruxsat",
+    "date": "2026-12-04",
+    "area": "vazifalar",
+    "where": "Vazifalar",
+    "text": "Xodim faqat o'z vazifalarini ko'radi va birov bergan vazifani o'zgartira olmaydi."
+  },
+  {
+    "id": "2026-12-04-chiqish-sozlamalarda",
+    "date": "2026-12-04",
+    "area": "sozlamalar",
+    "where": "Sozlamalar",
+    "text": "Chiqish tugmasi Sozlamalarga ko'chdi. Sozlamalarda har kim o'z profilini (parol, chiqish) ko'radi."
+  },
+  {
+    "id": "2026-12-03-davomat-tugmasi",
+    "date": "2026-12-03",
+    "area": "xodimlar",
+    "where": "Yuqori panel",
+    "text": "«Ishga keldim / Tanaffus / Ketdim» tugmasi - davomat saytning o'zida belgilanadi."
+  },
+  {
+    "id": "2026-12-03-ruxsatlar",
+    "date": "2026-12-03",
+    "area": "sozlamalar",
+    "where": "Sozlamalar → Ruxsatlar",
+    "text": "Rollar bo'yicha ruxsatlar jadvali, xodimga alohida istisno va maxsus rollar."
+  }
+]

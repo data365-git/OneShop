@@ -42,7 +42,7 @@ export default function ExchangeRateManager({ current }: { current: number }) {
       <button
         onClick={save}
         disabled={saving}
-        className="inline-flex items-center gap-1 px-4 py-2 rounded-full bg-primary text-white text-sm font-semibold disabled:opacity-50"
+        className="btn-primary"
       >
         <Save size={14} />
         {saving ? "..." : "Saqlash"}

@@ -113,9 +113,9 @@ export default async function EmployeesPage({
       />
 
       <div className="panel overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="w-full text-[13px]">
           <thead>
-            <tr className="text-xs text-ink-soft uppercase border-b border-border bg-gray-50/50">
+            <tr className="text-[11px] tracking-wider font-bold text-ink-soft uppercase border-b border-border bg-panel-2">
               <th className="text-left px-5 py-3">Ismi</th>
               <th className="text-left px-5 py-3">Telefon</th>
               <th className="text-left px-5 py-3">Ish jadvali</th>
@@ -132,14 +132,14 @@ export default async function EmployeesPage({
               const inactive = e.counterparty.status === "inactive";
               const u = e.user;
               return (
-                <ClickableRow key={e.counterpartyId} href={href} className={cn("border-b border-border/50 hover:bg-primary/5 transition-colors", inactive && "opacity-60")}>
+                <ClickableRow key={e.counterpartyId} href={href} className={cn("border-b border-border/50 hover:bg-panel-2 transition-colors", inactive && "opacity-60")}>
                   <td className="px-5 py-3">
                     <Link href={href} className="font-semibold hover:text-primary hover:underline">
                       {e.counterparty.name}
                     </Link>
                     <div className="text-xs text-ink-soft">
                       {e.position ?? ""}
-                      {inactive && <span className="ml-1 chip bg-slate-500/15 text-slate-600 dark:text-slate-300">Ishdan ketgan</span>}
+                      {inactive && <span className="ml-1 chip bg-slate-100 text-slate-600 dark:text-slate-300">Ishdan ketgan</span>}
                     </div>
                   </td>
                   <td className="px-5 py-3 text-ink-soft whitespace-nowrap">{e.counterparty.phone ?? "-"}</td>
@@ -152,9 +152,9 @@ export default async function EmployeesPage({
                         <span className="font-mono text-xs">{u.username}</span>
                         <span className="flex flex-wrap gap-1">
                           <span className="chip bg-primary/10 text-primary">{u.customRole?.label ?? roleLabel[u.role]}</span>
-                          {!u.isActive && <span className="chip bg-rose-500/15 text-rose-700 dark:text-rose-300">Bloklangan</span>}
+                          {!u.isActive && <span className="chip bg-rose-50 text-rose-700 dark:text-rose-300">Bloklangan</span>}
                           {u.isActive && u.mustChangePassword && (
-                            <span className="chip bg-amber-500/15 text-amber-700 dark:text-amber-300">Vaqtinchalik parol</span>
+                            <span className="chip bg-amber-50 text-amber-700 dark:text-amber-300">Vaqtinchalik parol</span>
                           )}
                         </span>
                       </div>

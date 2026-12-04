@@ -42,8 +42,8 @@ export const orderStatusColor: Record<OrderStatus, string> = {
   YANGI_SOROV: "bg-slate-100 text-slate-700",
   MASLAHAT_BERILDI: "bg-sky-100 text-sky-700",
   NARX_KELISHILDI: "bg-indigo-100 text-indigo-700",
-  BUYURTMA_OLINDI: "bg-violet-100 text-violet-700",
-  YETKAZILMOQDA: "bg-amber-100 text-amber-700",
+  BUYURTMA_OLINDI: "bg-amber-100 text-amber-700",
+  YETKAZILMOQDA: "bg-blue-100 text-blue-700",
   YAKUNLANDI: "bg-emerald-100 text-emerald-700",
   PROPOSAL: "bg-slate-100 text-slate-700",
   NEW: "bg-sky-100 text-sky-700",
@@ -72,10 +72,10 @@ export const orderPriorityLabel: Record<OrderPriority, string> = {
 export const orderPriorityColor: Record<OrderPriority, string> = {
   NORMAL: "bg-slate-100 text-slate-700",
   HIGH: "bg-amber-100 text-amber-700",
-  VIP: "bg-fuchsia-100 text-fuchsia-700",
+  VIP: "bg-indigo-100 text-indigo-700",
   URGENT_1D: "bg-rose-100 text-rose-700",
   URGENT_3D: "bg-amber-100 text-amber-700",
-  URGENT_7D: "bg-sky-100 text-sky-700",
+  URGENT_7D: "bg-blue-100 text-blue-700",
 };
 
 export const orderChannelLabel: Record<OrderChannel, string> = {

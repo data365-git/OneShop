@@ -322,7 +322,7 @@ function PaymentForm({
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-black/40 p-3 sm:p-4 overflow-y-auto" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-[#0f172a]/60 backdrop-blur-xs p-3 sm:p-4 overflow-y-auto" onClick={onClose}>
       <div
         role="dialog"
         aria-label="Yangi to'lov"
@@ -363,7 +363,7 @@ function PaymentForm({
                 disabled={voiceLoading}
                 className={cn(
                   "w-full flex items-center justify-center gap-2 py-2 rounded-xl text-sm font-semibold border transition disabled:opacity-50",
-                  recording ? "bg-danger/10 border-danger text-danger animate-pulse" : "border-primary/30 text-primary hover:bg-primary/5"
+                  recording ? "bg-danger/10 border-danger text-danger animate-pulse" : "border-primary/30 text-primary hover:bg-panel-2"
                 )}
               >
                 {recording ? (
@@ -733,7 +733,7 @@ function PaymentForm({
             <button
               onClick={submit}
               disabled={saving}
-              className="px-5 py-2 rounded-xl bg-primary text-white text-sm font-semibold hover:bg-primary-dark disabled:opacity-50"
+              className="btn-primary"
             >
               {saving ? "Saqlanmoqda..." : "Saqlash"}
             </button>

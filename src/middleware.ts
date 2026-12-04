@@ -11,6 +11,7 @@ const PUBLIC = [
   "/login",
   "/api/auth/login",
   "/api/auth/logout",
+  "/version.json", // yangi versiya banneri (components/update-banner.tsx)
   "/api/telegram/webhook", // Telegram calls without our cookies; secret token verifies.
   "/api/cron", // External scheduler calls without our cookies; CRON_SECRET verifies.
 ];

@@ -71,7 +71,7 @@ export default function AttendanceButton({ initial }: { initial: MyAttendance })
           disabled={busy}
           onClick={() => run("in")}
           title={att.doneTodayMinutes ? `Bugun ishlagan: ${fmtLong(att.doneTodayMinutes)}` : "Ish kunini boshlash"}
-          className="h-10 inline-flex items-center gap-2 rounded-full bg-primary px-3 sm:px-4 text-sm font-semibold text-white shadow-sm hover:bg-primary-dark transition-colors disabled:opacity-60"
+          className="btn-soft h-[42px] px-3 sm:px-3.5 disabled:opacity-60"
         >
           <LogIn size={16} />
           <span className="hidden sm:inline">Ishga keldim</span>
@@ -84,7 +84,7 @@ export default function AttendanceButton({ initial }: { initial: MyAttendance })
   const paused = att.state === "paused";
   return (
     <>
-      <div className="h-10 inline-flex items-center gap-1 rounded-full border border-border bg-panel pl-3 pr-1">
+      <div className="h-[42px] inline-flex items-center gap-1 rounded-xl border border-border bg-panel pl-3 pr-1">
         <span className="relative flex size-2.5 shrink-0" aria-hidden>
           {!paused && <span className="absolute inline-flex size-full rounded-full bg-success opacity-60 animate-ping" />}
           <span className={cn("relative inline-flex size-2.5 rounded-full", paused ? "bg-warning" : "bg-success")} />
@@ -100,8 +100,8 @@ export default function AttendanceButton({ initial }: { initial: MyAttendance })
           title={paused ? "Ishni davom ettirish" : "Tanaffus"}
           aria-label={paused ? "Ishni davom ettirish" : "Tanaffus"}
           className={cn(
-            "size-8 grid place-items-center rounded-full transition-colors disabled:opacity-60",
-            paused ? "bg-success/15 text-success hover:bg-success hover:text-white" : "text-ink-soft hover:bg-gray-100 hover:text-ink"
+            "size-8 grid place-items-center rounded-lg transition-colors disabled:opacity-60",
+            paused ? "bg-emerald-50 text-emerald-700 hover:bg-emerald-100" : "text-ink-soft hover:bg-gray-100 hover:text-ink"
           )}
         >
           {paused ? <Play size={15} /> : <Pause size={15} />}
@@ -111,7 +111,7 @@ export default function AttendanceButton({ initial }: { initial: MyAttendance })
           disabled={busy}
           onClick={() => run("out")}
           title="Ishdan ketdim"
-          className="h-8 inline-flex items-center gap-1.5 rounded-full bg-danger/10 px-2.5 sm:px-3 text-xs font-semibold text-danger hover:bg-danger hover:text-white transition-colors disabled:opacity-60"
+          className="h-8 inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-panel px-2.5 sm:px-3 text-xs font-bold text-rose-600 hover:bg-rose-50 transition-colors disabled:opacity-60"
         >
           <LogOut size={14} />
           <span className="hidden sm:inline">Ketdim</span>

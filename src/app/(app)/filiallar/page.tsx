@@ -80,9 +80,9 @@ export default async function BranchesPage() {
             O'tkazmalar yo'q — yuqoridagi tugma orqali yangi o'tkazma yarating
           </p>
         ) : (
-          <table className="w-full text-sm">
+          <table className="w-full text-[13px]">
             <thead>
-              <tr className="text-xs text-ink-soft uppercase border-b border-border bg-gray-50/50">
+              <tr className="text-[11px] tracking-wider font-bold text-ink-soft uppercase border-b border-border bg-panel-2">
                 <th className="text-left px-5 py-3">№</th>
                 <th className="text-left px-5 py-3">Sana</th>
                 <th className="text-left px-5 py-3">Qayerdan</th>

@@ -71,7 +71,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
 
   return (
     <div>
-      <PageHeader title="Davomat" subtitle={`${monthLabel(month)} - ${rows.length} ta yozuv`} back="/xodimlar" />
+      <PageHeader title="Davomat" subtitle={`${monthLabel(month)} - ${rows.length} ta yozuv`} />
       <SectionTabs tabs={STAFF_TABS} />
       <ListToolbar
         searchPlaceholder="Xodim ismi..."
@@ -89,9 +89,9 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
       />
 
       <div className="panel overflow-x-auto mb-4">
-        <table className="w-full text-sm">
+        <table className="w-full text-[13px]">
           <thead>
-            <tr className="text-xs text-ink-soft uppercase border-b border-border bg-gray-50/50">
+            <tr className="text-[11px] tracking-wider font-bold text-ink-soft uppercase border-b border-border bg-panel-2">
               <th className="text-left px-5 py-3">Xodim</th>
               <th className="text-right px-5 py-3">Kelgan kun</th>
               <th className="text-right px-5 py-3">Ishlagan vaqt</th>
@@ -129,9 +129,9 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
 
       {records.length > 0 && (
         <div className="panel overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="w-full text-[13px]">
             <thead>
-              <tr className="text-xs text-ink-soft uppercase border-b border-border bg-gray-50/50">
+              <tr className="text-[11px] tracking-wider font-bold text-ink-soft uppercase border-b border-border bg-panel-2">
                 <th className="text-left px-5 py-3">Xodim</th>
                 <th className="text-left px-5 py-3">Sana</th>
                 <th className="text-left px-5 py-3">Keldi</th>
@@ -151,7 +151,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
                   <td className="px-5 py-2.5 tabular-nums">{r.clockOut ? tashkentClock(r.clockOut).time : "-"}</td>
                   <td className="px-5 py-2.5 text-right tabular-nums whitespace-nowrap">{r.clockOut ? fmtDuration(hoursToMinutes(r.totalHours)) : <span className="chip bg-emerald-100 text-emerald-700">Ishda</span>}</td>
                   <td className="px-5 py-2.5 text-right">
-                    {late > 0 ? <span className="chip bg-rose-500/15 text-rose-700 dark:text-rose-300">{late} daq.</span> : <span className="text-ink-soft">-</span>}
+                    {late > 0 ? <span className="chip bg-rose-50 text-rose-700 dark:text-rose-300">{late} daq.</span> : <span className="text-ink-soft">-</span>}
                   </td>
                 </tr>
               ))}

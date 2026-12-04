@@ -138,9 +138,9 @@ export default async function AccountLedgerPage({
           <EmptyState title="Operatsiyalar yo'q" message="Bu hisobda hozircha kirim yoki chiqim qilinmagan" icon={<CreditCard size={22} />} />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full text-[13px]">
               <thead>
-                <tr className="text-xs text-ink-soft uppercase border-b border-border bg-gray-50/50">
+                <tr className="text-[11px] tracking-wider font-bold text-ink-soft uppercase border-b border-border bg-panel-2">
                   <th className="text-left px-4 py-3">Raqam</th>
                   <th className="text-left px-4 py-3">Sana</th>
                   <th className="text-left px-4 py-3">Tur</th>

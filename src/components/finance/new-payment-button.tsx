@@ -9,18 +9,17 @@ import PaymentModal, { type PaymentKind } from "./payment-modal";
 // kerakli tab bilan ochadi
 export default function NewPaymentButtons({ options }: { options: FinanceOptions }) {
   const [kind, setKind] = useState<PaymentKind | null>(null);
-  const btn = "inline-flex items-center gap-1.5 h-9 px-3 text-sm font-semibold rounded-xl shadow-sm";
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        <button onClick={() => setKind("IN")} className={`${btn} bg-success text-white hover:opacity-90`}>
+        <button onClick={() => setKind("IN")} className="btn-primary">
           <ArrowDownLeft size={15} /> Kirim
         </button>
-        <button onClick={() => setKind("OUT")} className={`${btn} bg-danger text-white hover:opacity-90`}>
-          <ArrowUpRight size={15} /> Chiqim
+        <button onClick={() => setKind("OUT")} className="btn-soft">
+          <ArrowUpRight size={15} className="text-danger" /> Chiqim
         </button>
         {options.accounts.filter((a) => a.isActive).length >= 2 && (
-          <button onClick={() => setKind("TRANSFER")} className={`${btn} bg-panel border border-border text-ink hover:bg-gray-50`}>
+          <button onClick={() => setKind("TRANSFER")} className="btn-soft">
             <ArrowLeftRight size={15} /> Ko&apos;chirish
           </button>
         )}

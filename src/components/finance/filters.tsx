@@ -1,8 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Search, SlidersHorizontal, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import Select from "@/components/select";
 import SearchSelect from "@/components/search-select";
@@ -10,31 +9,23 @@ import { paymentDirLabel, paymentMethodLabel, paymentStatusLabel } from "@/lib/l
 import { PERIODS, periodLabel, type Period } from "@/lib/finance-core";
 import type { FinanceOptions } from "@/lib/finance-options";
 import { Field, inputClass, categoryOptions } from "./ui";
+import { FilterButton, FilterChips, FilterPanel, SearchBox } from "@/components/filters";
 
 const FILTER_KEYS = ["dir", "status", "account", "category", "department", "method", "period", "from", "to", "norate"] as const;
 type FilterKey = (typeof FILTER_KEYS)[number];
 
 // Qidiruv, filtrlar paneli va faol filtrlar "chip" lari. Hammasi URL da -
 // sahifa yangilansa ham, havola ulashilsa ham filtr saqlanadi.
-export default function FinanceFilters({ options }: { options: FinanceOptions }) {
+export default function FinanceFilters({ options, actions }: { options: FinanceOptions; actions?: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const sp = useSearchParams();
   const [q, setQ] = useState(sp.get("q") ?? "");
   const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
+  const close = useCallback(() => setOpen(false), []);
 
   // eslint-disable-next-line react-hooks/set-state-in-effect -- URL dan tashqaridan o'zgarganda
   useEffect(() => setQ(sp.get("q") ?? ""), [sp]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
-  }, [open]);
 
   function push(patch: Record<string, string | null>) {
     const params = new URLSearchParams(sp.toString());
@@ -45,7 +36,7 @@ export default function FinanceFilters({ options }: { options: FinanceOptions })
     params.delete("page");
     params.delete("open");
     const qs = params.toString();
-    router.push(qs ? `${pathname}?${qs}` : pathname);
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   }
 
   // Qidiruv - yozib bo'lgandan keyin (har harfga emas)
@@ -84,45 +75,17 @@ export default function FinanceFilters({ options }: { options: FinanceOptions })
   if (get("to")) chips.push({ key: "to", label: `Gacha: ${get("to")}` });
 
 
+  const resetAll = () => push(Object.fromEntries(FILTER_KEYS.map((k) => [k, null])));
+
   return (
-    <div className="space-y-2">
+    <div className="space-y-3">
       <div className="flex items-center gap-2">
-        <div className="relative flex-1">
-          <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-soft" />
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Raqam (TR-12), kontragent, izoh, kategoriya, hisob, summa..."
-            aria-label="Qidirish"
-            className="w-full h-[42px] pl-9 pr-9 rounded-xl border border-border bg-panel text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
-          />
-          {q && (
-            <button
-              type="button"
-              onClick={() => setQ("")}
-              aria-label="Qidiruvni tozalash"
-              className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded hover:bg-gray-100 text-ink-soft"
-            >
-              <X size={14} />
-            </button>
-          )}
-        </div>
-        <div ref={ref} className="relative">
-          <button
-            type="button"
-            onClick={() => setOpen((o) => !o)}
-            aria-expanded={open}
-            className={cn(
-              "inline-flex items-center gap-1.5 h-[42px] px-3.5 rounded-xl border text-sm font-semibold",
-              chips.length > 0 ? "border-primary text-primary bg-primary/5" : "border-border text-ink-soft bg-panel hover:bg-gray-50"
-            )}
-          >
-            <SlidersHorizontal size={15} /> Filtr
-            {chips.length > 0 && <span className="ml-0.5 px-1.5 rounded-full bg-primary text-white text-[11px]">{chips.length}</span>}
-          </button>
-          {open && (
-            <div className="absolute right-0 z-30 mt-1.5 w-[min(92vw,560px)] rounded-2xl border border-border bg-panel shadow-xl p-4 animate-fadeIn">
-              <div className="grid sm:grid-cols-2 gap-3">
+        <SearchBox value={q} onChange={setQ} placeholder="Raqam (TR-12), kontragent, izoh, kategoriya, hisob, summa..." />
+        <FilterButton open={open} activeCount={chips.length} onToggle={() => setOpen((o) => !o)} />
+        {actions}
+      </div>
+      {open && (
+        <FilterPanel activeCount={chips.length} onReset={resetAll} onClose={close}>
                 <Field label="Tur">
                   <Select
                     value={get("dir")}
@@ -194,7 +157,7 @@ export default function FinanceFilters({ options }: { options: FinanceOptions })
                         onClick={() => push({ period: get("period") === p ? null : p, from: null, to: null })}
                         className={cn(
                           "px-3 py-1.5 rounded-lg text-xs font-semibold border",
-                          get("period") === p ? "bg-primary text-white border-primary" : "border-border text-ink-soft hover:bg-gray-50"
+                          get("period") === p ? "bg-blue-50 text-blue-700 border-blue-200" : "border-border text-ink hover:bg-panel-2"
                         )}
                       >
                         {periodLabel[p]}
@@ -208,49 +171,17 @@ export default function FinanceFilters({ options }: { options: FinanceOptions })
                 <Field label="Tugash sanasi">
                   <input type="date" value={get("to")} onChange={(e) => push({ to: e.target.value || null, period: null })} className={inputClass} />
                 </Field>
-              </div>
-              <div className="flex justify-between items-center mt-4">
-                <button
-                  type="button"
-                  onClick={() => push(Object.fromEntries(FILTER_KEYS.map((k) => [k, null])))}
-                  className="text-sm font-semibold text-ink-soft hover:text-ink"
-                >
-                  Filtrlarni tozalash
-                </button>
-                <button type="button" onClick={() => setOpen(false)} className="px-4 py-2 rounded-xl bg-primary text-white text-sm font-semibold">
-                  Tayyor
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-      {(chips.length > 0 || q) && (
-        <div className="flex flex-wrap items-center gap-1.5">
-          {chips.map((c) => (
-            <span key={c.key} className="inline-flex items-center gap-1 pl-2.5 pr-1 py-1 rounded-full bg-primary/10 text-primary text-xs font-semibold">
-              {c.label}
-              <button
-                type="button"
-                onClick={() => push(c.key === "period" ? { period: null } : { [c.key]: null })}
-                aria-label={`Filtrni olib tashlash: ${c.label}`}
-                className="p-0.5 rounded-full hover:bg-primary/15"
-              >
-                <X size={12} />
-              </button>
-            </span>
-          ))}
-          <button
-            type="button"
-            onClick={() => {
-              setQ("");
-              push({ q: null, ...Object.fromEntries(FILTER_KEYS.map((k) => [k, null])) });
-            }}
-            className="text-xs font-semibold text-ink-soft hover:text-danger px-1.5"
-          >
-            Hammasini tozalash
-          </button>
-        </div>
+        </FilterPanel>
+      )}
+      {!open && (
+        <FilterChips
+          chips={chips.map((c) => ({
+            key: c.key,
+            label: c.label,
+            onRemove: () => push(c.key === "period" ? { period: null } : { [c.key]: null }),
+          }))}
+          onReset={resetAll}
+        />
       )}
     </div>
   );

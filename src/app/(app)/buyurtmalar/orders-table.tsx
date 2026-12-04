@@ -156,9 +156,9 @@ export default function OrdersTable({
         />
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="w-full text-[13px]">
             <thead>
-              <tr className="text-xs text-ink-soft uppercase border-b border-border bg-gray-50/50">
+              <tr className="text-[11px] tracking-wider font-bold text-ink-soft uppercase border-b border-border bg-panel-2">
                 {visibleCols.map((c) => (
                   <th
                     key={c.key}

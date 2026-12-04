@@ -168,9 +168,9 @@ export default async function ClientMarginReportPage({
           <p className="p-10 text-center text-ink-soft">Bu davrda mijozlar yo'q</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full text-[13px]">
               <thead>
-                <tr className="text-xs text-ink-soft uppercase border-b border-border bg-gray-50/50">
+                <tr className="text-[11px] tracking-wider font-bold text-ink-soft uppercase border-b border-border bg-panel-2">
                   <th className="text-left px-5 py-3">Mijoz</th>
                   <th className="text-center px-5 py-3">Buyurtmalar</th>
                   <th className="text-right px-5 py-3">Sotuv</th>

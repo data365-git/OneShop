@@ -88,7 +88,7 @@ export default async function ReportsPage() {
         actions={
           <Link
             href="/hisobotlar/mijoz-marja"
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary text-white font-semibold hover:bg-primary-dark"
+            className="btn-primary"
           >
             <Users size={16} /> Mijoz marja hisoboti
           </Link>

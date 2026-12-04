@@ -83,7 +83,7 @@ export default async function CounterpartyDetailPage({
             {isClient && (
               <Link
                 href={`/mijozlar/${encodeURIComponent(party.id)}`}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-border bg-panel text-sm font-semibold hover:border-primary/40 hover:text-primary transition"
+                className="btn-soft"
               >
                 <ExternalLink size={15} /> Mijoz kartochkasi
               </Link>
@@ -205,9 +205,9 @@ export default async function CounterpartyDetailPage({
                 <h3 className="font-bold">Buyurtmalar ({orders.length})</h3>
               </div>
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+                <table className="w-full text-[13px]">
                   <thead>
-                    <tr className="text-xs text-ink-soft uppercase border-b border-border bg-gray-50/50">
+                    <tr className="text-[11px] tracking-wider font-bold text-ink-soft uppercase border-b border-border bg-panel-2">
                       <th className="text-left px-5 py-2">Raqami</th>
                       <th className="text-left px-5 py-2">Sana</th>
                       <th className="text-left px-5 py-2">Holat</th>

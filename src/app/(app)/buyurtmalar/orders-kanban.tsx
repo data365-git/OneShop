@@ -29,18 +29,18 @@ import { useDialog } from "@/components/use-dialog";
 // Referens dizayn (isell)dagi kabi — har bir bosqich to'liq rangli sarlavha
 // panelida, o'ziga xos ikonka bilan.
 const STAGE_STYLE: Record<OrderStatus, { bg: string; icon: LucideIcon }> = {
-  YANGI_SOROV: { bg: "bg-slate-500", icon: ClipboardList },
-  MASLAHAT_BERILDI: { bg: "bg-sky-500", icon: MessageCircle },
-  NARX_KELISHILDI: { bg: "bg-indigo-500", icon: Tag },
-  BUYURTMA_OLINDI: { bg: "bg-amber-500", icon: ShoppingCart },
-  YETKAZILMOQDA: { bg: "bg-blue-500", icon: Truck },
-  YAKUNLANDI: { bg: "bg-emerald-500", icon: CheckCircle2 },
-  PROPOSAL: { bg: "bg-slate-500", icon: FileText },
-  NEW: { bg: "bg-sky-500", icon: Sparkles },
-  PROCESSING: { bg: "bg-amber-500", icon: Loader },
-  READY: { bg: "bg-indigo-500", icon: PackageCheck },
-  DELIVERED: { bg: "bg-emerald-500", icon: CheckCheck },
-  CANCELLED: { bg: "bg-rose-500", icon: XCircle },
+  YANGI_SOROV: { bg: "border-l-slate-400", icon: ClipboardList },
+  MASLAHAT_BERILDI: { bg: "border-l-sky-500", icon: MessageCircle },
+  NARX_KELISHILDI: { bg: "border-l-indigo-500", icon: Tag },
+  BUYURTMA_OLINDI: { bg: "border-l-amber-500", icon: ShoppingCart },
+  YETKAZILMOQDA: { bg: "border-l-blue-500", icon: Truck },
+  YAKUNLANDI: { bg: "border-l-emerald-500", icon: CheckCircle2 },
+  PROPOSAL: { bg: "border-l-slate-400", icon: FileText },
+  NEW: { bg: "border-l-sky-500", icon: Sparkles },
+  PROCESSING: { bg: "border-l-amber-500", icon: Loader },
+  READY: { bg: "border-l-indigo-500", icon: PackageCheck },
+  DELIVERED: { bg: "border-l-emerald-500", icon: CheckCheck },
+  CANCELLED: { bg: "border-l-rose-500", icon: XCircle },
 };
 
 export interface KanbanOrder {
@@ -236,7 +236,7 @@ export default function OrdersKanban({
           onMouseEnter={() => hoverScroll(-1)}
           onMouseLeave={stopAutoScroll}
           onClick={() => scrollRef.current?.scrollBy({ left: -240, behavior: "smooth" })}
-          className="absolute left-1 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-panel/90 border border-border shadow-md grid place-items-center text-ink-soft hover:text-primary hover:bg-panel transition"
+          className="absolute left-1 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-xl bg-panel border border-border shadow-pop grid place-items-center text-ink-soft hover:text-ink hover:bg-panel-2 transition-colors"
           aria-label="Chapga surish"
         >
           <ChevronLeft size={18} />
@@ -248,7 +248,7 @@ export default function OrdersKanban({
           onMouseEnter={() => hoverScroll(1)}
           onMouseLeave={stopAutoScroll}
           onClick={() => scrollRef.current?.scrollBy({ left: 240, behavior: "smooth" })}
-          className="absolute right-1 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-panel/90 border border-border shadow-md grid place-items-center text-ink-soft hover:text-primary hover:bg-panel transition"
+          className="absolute right-1 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-xl bg-panel border border-border shadow-pop grid place-items-center text-ink-soft hover:text-ink hover:bg-panel-2 transition-colors"
           aria-label="O'ngga surish"
         >
           <ChevronRight size={18} />
@@ -276,27 +276,27 @@ export default function OrdersKanban({
                 e.preventDefault();
                 handleDrop(col.status);
               }}
-              className={`w-80 flex-shrink-0 rounded-2xl bg-panel border border-border overflow-hidden transition-shadow ${
+              className={`w-80 flex-shrink-0 rounded-2xl bg-panel border border-border overflow-hidden ${
                 dragOverStatus === col.status ? "ring-2 ring-primary" : ""
               }`}
             >
-              <div className={`${style.bg} px-4 py-3 text-white`}>
+              <div className={`${style.bg} border-l-[3px] border-b border-b-border px-4 py-3`}>
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2 min-w-0">
-                    <StageIcon size={15} />
-                    <span className="font-bold text-xs uppercase tracking-wide truncate">
+                    <StageIcon size={15} className="text-ink-soft shrink-0" />
+                    <span className="font-bold text-[13px] text-ink truncate">
                       {orderStatusLabel[col.status]}
                     </span>
                   </div>
-                  <span className="text-xs font-bold bg-white/25 rounded-full px-2 py-0.5 shrink-0">
+                  <span className="chip bg-slate-100 text-slate-700 shrink-0 tabular-nums">
                     {col.orders.length}
                   </span>
                 </div>
-                <p className="text-sm font-semibold mt-1 text-white/90">
+                <p className="text-xs font-semibold mt-1 text-ink-soft tabular-nums">
                   {formatMoney(columnTotal, "UZS")}
                 </p>
               </div>
-              <div className="space-y-3 p-3 bg-gray-50/50 max-h-[65vh] overflow-y-auto">
+              <div className="space-y-2.5 p-3 bg-panel-2 max-h-[65vh] overflow-y-auto">
                 {col.orders.map((o) => (
                   <div
                     key={o.id}
@@ -304,11 +304,11 @@ export default function OrdersKanban({
                     onDragStart={() => setDraggingId(o.id)}
                     onDragEnd={() => setDraggingId(null)}
                     onClick={() => router.push(`/buyurtmalar/${o.id}`)}
-                    className={`p-3 rounded-xl bg-panel shadow-sm hover:shadow-md border border-border hover:border-primary/40 cursor-grab active:cursor-grabbing transition ${
+                    className={`p-3 rounded-xl bg-panel border border-border hover:border-blue-300 cursor-grab active:cursor-grabbing transition ${
                       draggingId === o.id ? "opacity-40" : ""
                     }`}
                   >
-                    <span className="text-xs font-semibold text-primary">
+                    <span className="text-[12px] font-bold text-primary">
                       {o.orderNumber}
                     </span>
                     <p className="text-sm font-semibold mt-0.5 truncate">
@@ -318,7 +318,7 @@ export default function OrdersKanban({
                       <span className="text-xs text-ink-soft">
                         {o.createdAtLabel}
                       </span>
-                      <span className="text-sm font-bold whitespace-nowrap">
+                      <span className="text-sm font-bold whitespace-nowrap tabular-nums">
                         {formatMoney(o.total, o.currency)}
                       </span>
                     </div>

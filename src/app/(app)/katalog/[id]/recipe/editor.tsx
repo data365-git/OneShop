@@ -202,7 +202,7 @@ export default function RecipeEditor({ productId, recipes, materials }: Props) {
       <div className="flex justify-end mb-3">
         <button
           onClick={openNew}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary text-white font-semibold hover:bg-primary-dark"
+          className="btn-primary"
         >
           <Plus size={16} /> Yangi retsept variant
         </button>
@@ -253,9 +253,9 @@ export default function RecipeEditor({ productId, recipes, materials }: Props) {
                     </button>
                   </div>
                 </div>
-                <table className="w-full text-sm">
+                <table className="w-full text-[13px]">
                   <thead>
-                    <tr className="text-xs text-ink-soft uppercase border-b border-border">
+                    <tr className="text-[11px] tracking-wider font-bold text-ink-soft uppercase border-b border-border bg-panel-2">
                       <th className="text-left py-2">Xomashyo</th>
                       <th className="text-right py-2">Miqdor</th>
                       <th className="text-right py-2">Chiqindi %</th>
@@ -298,7 +298,7 @@ export default function RecipeEditor({ productId, recipes, materials }: Props) {
       )}
 
       {draft && (
-        <div className="fixed inset-0 z-50 bg-black/40 grid place-items-center p-4 overflow-y-auto">
+        <div className="fixed inset-0 z-50 bg-[#0f172a]/60 backdrop-blur-xs grid place-items-center p-4 overflow-y-auto">
           <div className="bg-panel rounded-2xl w-full max-w-2xl p-6 shadow-2xl animate-fadeIn my-8">
             <div className="flex justify-between items-center mb-4">
               <h3 className="font-bold text-lg">

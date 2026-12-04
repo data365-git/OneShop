@@ -7,7 +7,7 @@ import { paymentDirLabel, paymentStatusLabel } from "@/lib/labels";
 import type { FinanceCategoryOption } from "@/lib/finance-options";
 
 export const inputClass =
-  "w-full px-3 py-2 rounded-xl border border-border bg-panel text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 disabled:opacity-50";
+  "w-full px-3 py-2.5 rounded-xl border border-border bg-panel text-[13px] font-medium outline-none focus:border-primary focus:ring-2 focus:ring-primary/30 disabled:opacity-50";
 
 export function Field({
   label,
@@ -22,14 +22,14 @@ export function Field({
 }) {
   return (
     <div className={className}>
-      <label className="block text-xs font-medium text-ink-soft mb-1">{label}</label>
+      <label className="block text-[11px] font-bold text-ink-soft mb-1">{label}</label>
       {children}
-      {hint && <p className="text-[11px] text-ink-soft mt-1">{hint}</p>}
+      {hint && <p className="text-[11px] text-slate-400 mt-1">{hint}</p>}
     </div>
   );
 }
 
-export { COLOR_NAMES, COLOR_DOT, COLOR_GRADIENT } from "./colors";
+export { COLOR_NAMES, COLOR_DOT } from "./colors";
 import { COLOR_DOT } from "./colors";
 
 export function ColorDot({ color, className }: { color: string | null | undefined; className?: string }) {
@@ -43,7 +43,7 @@ export function DirBadge({ dir }: { dir: "IN" | "OUT" | "TRANSFER" }) {
     TRANSFER: { icon: <ArrowLeftRight size={12} />, cls: "bg-blue-50 text-blue-700 border-blue-200" },
   }[dir];
   return (
-    <span className={cn("inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-bold border whitespace-nowrap", look.cls)}>
+    <span className={cn("inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold border whitespace-nowrap", look.cls)}>
       {look.icon}
       {paymentDirLabel[dir]}
     </span>
@@ -57,7 +57,7 @@ export function StatusBadge({ status }: { status: "CONFIRMED" | "PENDING" | "CAN
     CANCELLED: { icon: <XCircle size={12} />, cls: "bg-rose-50 text-rose-700 border-rose-200" },
   }[status];
   return (
-    <span className={cn("inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-bold border whitespace-nowrap", look.cls)}>
+    <span className={cn("inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold border whitespace-nowrap", look.cls)}>
       {look.icon}
       {paymentStatusLabel[status]}
     </span>

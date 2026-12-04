@@ -31,9 +31,9 @@ function Matrix({
 }) {
   return (
     <div className="overflow-x-auto rounded-xl border border-border">
-      <table className="w-full text-sm">
+      <table className="w-full text-[13px]">
         <thead>
-          <tr className="text-xs text-ink-soft uppercase bg-gray-50/50 dark:bg-white/5 border-b border-border">
+          <tr className="text-[11px] tracking-wider font-bold text-ink-soft uppercase bg-panel-2 border-b border-border">
             <th className="text-left px-4 py-2.5">Bo&apos;lim</th>
             {ACCESS_ACTIONS.map((a) => (
               <th key={a} className="px-3 py-2.5 text-center w-28">
@@ -201,7 +201,7 @@ function RoleEditor({
       <div className="flex flex-wrap items-center gap-2 mb-3">
         <h3 className="text-lg font-bold">{label}</h3>
         {sys && sys.label !== sys.defaultLabel && <span className="text-xs text-ink-soft">({sys.defaultLabel})</span>}
-        {custom && <span className="chip bg-violet-500/15 text-violet-700 dark:text-violet-300">Maxsus rol</span>}
+        {custom && <span className="chip bg-indigo-50 text-indigo-700">Maxsus rol</span>}
         <span className="chip bg-gray-100 dark:bg-white/5 text-ink-soft">
           <Users size={12} className="mr-1" />
           {userCount} ta xodim
@@ -410,7 +410,7 @@ function RolesTab({ data, canEdit }: { data: AccessPageData; canEdit: boolean })
           </button>
         ))}
         {canEdit && (
-          <button onClick={() => setCreating(true)} className="px-3 py-1.5 rounded-xl text-sm font-medium border border-dashed border-primary/50 text-primary hover:bg-primary/5 inline-flex items-center gap-1">
+          <button onClick={() => setCreating(true)} className="px-3 py-1.5 rounded-xl text-sm font-medium border border-dashed border-primary/50 text-primary hover:bg-panel-2 inline-flex items-center gap-1">
             <Plus size={14} /> Yangi rol
           </button>
         )}
@@ -472,7 +472,7 @@ function UsersTab({ data, canEdit, meId }: { data: AccessPageData; canEdit: bool
                 <div className="text-sm font-semibold flex items-center gap-1.5">
                   <span className="truncate">{u.name}</span>
                   {u.overrides.length > 0 && (
-                    <span className="chip bg-amber-500/15 text-amber-700 dark:text-amber-300 !text-[10px]" title="Shaxsiy istisnolar">
+                    <span className="chip bg-amber-50 text-amber-700 dark:text-amber-300 !text-[10px]" title="Shaxsiy istisnolar">
                       {u.overrides.length}
                     </span>
                   )}

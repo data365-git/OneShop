@@ -211,7 +211,7 @@ export default function TasksPage({
           className="panel px-4 py-3 text-left"
         >
           <div className="text-xs text-ink-soft">Bugun menga</div>
-          <div className={cn("text-2xl font-bold", myToday > 0 && "text-orange-600 dark:text-orange-400")}>{myToday}</div>
+          <div className={cn("text-2xl font-bold", myToday > 0 && "text-amber-600")}>{myToday}</div>
         </button>
       </div>
 

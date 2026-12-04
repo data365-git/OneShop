@@ -32,7 +32,7 @@ export interface SelectOption {
 // - pastda joy bo'lmasa tepaga ochiladi.
 
 const DEFAULT_TRIGGER =
-  "w-full px-3 py-2 rounded-xl border border-border bg-panel text-sm hover:border-primary/40";
+  "w-full px-3 py-2.5 rounded-xl border border-border bg-panel text-[13px] font-medium hover:border-slate-300";
 
 interface BaseProps {
   value: string;

@@ -170,7 +170,7 @@ export default async function EmployeeProfilePage({ params }: { params: Promise<
             <span
               className={cn(
                 "chip",
-                active ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : "bg-slate-500/15 text-slate-600 dark:text-slate-300"
+                active ? "bg-emerald-50 text-emerald-700 dark:text-emerald-300" : "bg-slate-100 text-slate-600 dark:text-slate-300"
               )}
             >
               {active ? "Ishlayapti" : "Ishdan ketgan"}
@@ -210,7 +210,7 @@ export default async function EmployeeProfilePage({ params }: { params: Promise<
               <>
                 {fmtDate(birth)}
                 {bdays !== null && bdays <= 30 && (
-                  <span className={cn("ml-2 chip", bdays === 0 ? "bg-pink-500/15 text-pink-700 dark:text-pink-300" : "bg-gray-100 dark:bg-white/5 text-ink-soft")}>
+                  <span className={cn("ml-2 chip", bdays === 0 ? "bg-blue-50 text-blue-700" : "bg-gray-100 dark:bg-white/5 text-ink-soft")}>
                     {bdays === 0 ? "Bugun tug'ilgan kuni!" : `${bdays} kundan keyin`}
                   </span>
                 )}
@@ -350,7 +350,7 @@ export default async function EmployeeProfilePage({ params }: { params: Promise<
           {recentAttendance.length === 0 ? (
             <p className="text-sm text-ink-soft">Davomat yozuvlari yo&apos;q</p>
           ) : (
-            <table className="w-full text-sm">
+            <table className="w-full text-[13px]">
               <tbody>
                 {recentAttendance.map((a) => {
                   const inC = tashkentClock(a.clockIn);
@@ -364,7 +364,7 @@ export default async function EmployeeProfilePage({ params }: { params: Promise<
                         {inC.time} - {a.clockOut ? tashkentClock(a.clockOut).time : "..."}
                       </td>
                       <td className="py-1.5 text-right">
-                        {late > 0 && <span className="chip bg-rose-500/15 text-rose-700 dark:text-rose-300 mr-2">{late} daq. kech</span>}
+                        {late > 0 && <span className="chip bg-rose-50 text-rose-700 dark:text-rose-300 mr-2">{late} daq. kech</span>}
                         <span className="tabular-nums">{a.clockOut ? fmtDuration(hoursToMinutes(a.totalHours)) : "ishda"}</span>
                       </td>
                     </tr>

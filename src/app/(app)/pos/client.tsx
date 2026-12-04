@@ -274,7 +274,7 @@ export default function PosClient({
                   key={o.id}
                   type="button"
                   onClick={() => copyFrom(o)}
-                  className="text-left p-2 rounded-xl border border-border bg-panel hover:bg-primary/5 hover:border-primary transition"
+                  className="text-left p-2 rounded-xl border border-border bg-panel hover:bg-panel-2 hover:border-primary transition"
                   title={`${o.items.map((i) => i.productName).join(", ")} — bosib chekka nusxa`}
                 >
                   <p className="text-xs font-mono text-primary truncate">
@@ -441,7 +441,7 @@ export default function PosClient({
                 <Minus size={12} />
               </button>
               {/* key — miqdor o'zgarganda element qayta chiziladi va "pop" animatsiyasi ishlaydi */}
-              <span key={l.quantity} className="w-8 text-center font-bold animate-pop">
+              <span key={l.quantity} className="w-8 text-center font-bold">
                 {l.quantity}
               </span>
               <button

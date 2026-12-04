@@ -27,7 +27,7 @@ export default function ArchiveButton({
       className={cn(
         "rounded-lg text-ink-soft transition-colors",
         compact ? "p-1" : "p-1.5",
-        archived ? "hover:bg-success/10 hover:text-success" : "hover:bg-amber-500/10 hover:text-amber-700 dark:hover:text-amber-300"
+        archived ? "hover:bg-success/10 hover:text-success" : "hover:bg-amber-50 hover:text-amber-700 dark:hover:text-amber-300"
       )}
     >
       <Icon size={compact ? 14 : 16} />

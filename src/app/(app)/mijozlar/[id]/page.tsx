@@ -99,7 +99,7 @@ export default async function ClientDetailPage({
             </div>
             <Link
               href={`/buyurtmalar/yangi?client=${client.id}`}
-              className="px-4 py-2 rounded-full bg-primary text-white font-semibold text-sm hover:bg-primary-dark"
+              className="btn-primary"
             >
               + Yangi buyurtma
             </Link>
@@ -221,9 +221,9 @@ export default async function ClientDetailPage({
               </p>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+                <table className="w-full text-[13px]">
                   <thead>
-                    <tr className="text-xs text-ink-soft uppercase border-b border-border bg-gray-50/50">
+                    <tr className="text-[11px] tracking-wider font-bold text-ink-soft uppercase border-b border-border bg-panel-2">
                       <th className="text-left px-5 py-2">Raqami</th>
                       <th className="text-left px-5 py-2">Sana</th>
                       <th className="text-left px-5 py-2">Holat</th>

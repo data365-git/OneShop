@@ -490,7 +490,7 @@ export default function NewOrderForm({
                           setClientPanelOpen(false);
                           setAddingClient(true);
                         }}
-                        className="w-full flex items-center gap-1.5 px-3 py-2 mt-1 rounded-lg text-sm font-semibold text-primary hover:bg-primary/5 border-t border-border"
+                        className="w-full flex items-center gap-1.5 px-3 py-2 mt-1 rounded-lg text-sm font-semibold text-primary hover:bg-panel-2 border-t border-border"
                       >
                         <UserPlus size={14} /> Yangi mijoz qo'shish
                       </button>
@@ -557,7 +557,7 @@ export default function NewOrderForm({
               <button
                 type="button"
                 onClick={() => setProductPickerOpen(true)}
-                className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl border border-border text-sm font-semibold text-primary hover:bg-primary/5"
+                className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl border border-border text-sm font-semibold text-primary hover:bg-panel-2"
               >
                 <Plus size={14} /> Mahsulot qo'shish
               </button>
@@ -1155,7 +1155,7 @@ export default function NewOrderForm({
 
       {/* Yangi mijoz modali — tugma bosilganda ochiladi */}
       {addingClient && (
-        <div className="fixed inset-0 z-50 bg-black/40 grid place-items-center p-4">
+        <div className="fixed inset-0 z-50 bg-[#0f172a]/60 backdrop-blur-xs grid place-items-center p-4">
           <div className="bg-panel rounded-2xl w-full max-w-md p-6 shadow-2xl animate-fadeIn">
             <h3 className="font-bold text-lg mb-3">Yangi mijoz qo'shish</h3>
             <div className="space-y-2">

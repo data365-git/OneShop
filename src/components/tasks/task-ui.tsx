@@ -12,16 +12,16 @@ export type { TaskStatusView, TaskView };
 
 /** Holat rangi: och fon + to'q matn (yorug' va qorong'i rejimda o'qiladi) */
 export const STATUS_TONE: Record<string, string> = {
-  slate: "bg-slate-500/15 text-slate-700 dark:text-slate-300",
-  emerald: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+  slate: "bg-slate-100 text-slate-700 dark:text-slate-300",
+  emerald: "bg-emerald-50 text-emerald-700 dark:text-emerald-300",
   teal: "bg-teal-500/15 text-teal-700 dark:text-teal-300",
-  sky: "bg-sky-500/15 text-sky-700 dark:text-sky-300",
-  indigo: "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300",
+  sky: "bg-sky-50 text-sky-700 dark:text-sky-300",
+  indigo: "bg-indigo-50 text-indigo-700 dark:text-indigo-300",
   violet: "bg-violet-500/15 text-violet-700 dark:text-violet-300",
   pink: "bg-pink-500/15 text-pink-700 dark:text-pink-300",
-  rose: "bg-rose-500/15 text-rose-700 dark:text-rose-300",
+  rose: "bg-rose-50 text-rose-700 dark:text-rose-300",
   orange: "bg-orange-500/15 text-orange-700 dark:text-orange-300",
-  amber: "bg-amber-500/15 text-amber-800 dark:text-amber-300",
+  amber: "bg-amber-50 text-amber-800 dark:text-amber-300",
 };
 
 /** Doska ustunining tepa chizig'i (holat rangida) */
@@ -66,10 +66,10 @@ export function StatusChip({ status }: { status: TaskStatusView | undefined }) {
 }
 
 const PRIORITY_TONE: Record<TaskPriority, string> = {
-  urgent: "bg-rose-500/15 text-rose-700 dark:text-rose-300",
-  high: "bg-orange-500/15 text-orange-700 dark:text-orange-300",
-  normal: "bg-sky-500/15 text-sky-700 dark:text-sky-300",
-  low: "bg-slate-500/15 text-slate-600 dark:text-slate-300",
+  urgent: "bg-rose-50 text-rose-700 dark:text-rose-300",
+  high: "bg-amber-50 text-amber-700",
+  normal: "bg-sky-50 text-sky-700 dark:text-sky-300",
+  low: "bg-slate-100 text-slate-600 dark:text-slate-300",
 };
 
 export function PriorityBadge({ priority }: { priority: TaskPriority | null }) {
@@ -93,7 +93,7 @@ export function BugBadge() {
 
 const DUE_TONE = {
   overdue: "text-danger font-semibold",
-  today: "text-orange-600 dark:text-orange-400 font-semibold",
+  today: "text-amber-700 font-semibold",
   soon: "text-amber-700 dark:text-amber-400",
   later: "text-ink-soft",
 };

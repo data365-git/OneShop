@@ -17,20 +17,18 @@ interface TabsProps {
 
 export default function Tabs({ tabs, active, onChange, variant = "filled" }: TabsProps) {
   return (
-    <div className="flex items-center gap-2 flex-wrap">
+    <div className="flex items-center gap-1 flex-wrap">
       {tabs.map((tab) => (
         <button
           key={tab.value}
           onClick={() => onChange(tab.value)}
           className={cn(
-            "px-4 py-2 rounded-full text-sm font-semibold transition-all duration-300",
-            variant === "filled"
-              ? active === tab.value
-                ? "bg-primary text-white"
-                : "bg-panel border border-border text-ink-soft hover:text-ink hover:border-primary/30"
-              : active === tab.value
-                ? "bg-primary text-white"
-                : "bg-panel border border-border text-ink-soft hover:border-primary/30"
+            "px-3 py-1.5 rounded-lg text-[13px] font-semibold transition-colors",
+            active === tab.value
+              ? "bg-[#0f172a] text-white dark:bg-slate-800 dark:text-[#0f172a]"
+              : variant === "filled"
+                ? "text-slate-600 hover:text-ink hover:bg-slate-100"
+                : "border border-border bg-panel text-slate-600 hover:bg-panel-2"
           )}
         >
           {tab.label}

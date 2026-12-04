@@ -491,9 +491,9 @@ export default function TransactionsTable({
       </div>
 
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="w-full text-[13px]">
           <thead>
-            <tr className="text-xs text-ink-soft uppercase border-b border-border bg-gray-50/50">
+            <tr className="text-[11px] tracking-wider font-bold text-ink-soft uppercase border-b border-border bg-panel-2">
               <th className="w-12 px-3 py-3">
                 <input
                   type="checkbox"

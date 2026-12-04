@@ -103,14 +103,14 @@ export function EditPartyButton({ party }: { party: PartyForEdit }) {
       <button
         type="button"
         onClick={openModal}
-        className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-border bg-panel text-sm font-semibold hover:border-primary/40 hover:text-primary transition"
+        className="btn-soft"
       >
         <Pencil size={15} /> Tahrirlash
       </button>
 
       {open && (
         <div
-          className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4"
+          className="fixed inset-0 bg-[#0f172a]/60 backdrop-blur-xs z-50 flex items-center justify-center p-4"
           onClick={() => setOpen(false)}
         >
           <form

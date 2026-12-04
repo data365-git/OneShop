@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useState, type FormEvent } from "react";
+import { newVersionAvailable } from "@/lib/app-update";
 import { useRouter, useSearchParams } from "next/navigation";
 import { LogIn } from "lucide-react";
 
@@ -61,6 +62,11 @@ function LoginForm() {
       const data = await res.json();
       if (!data.ok) {
         setError(data.error?.message ?? "Kirish amalga oshmadi");
+        return;
+      }
+      // Yangi versiya chiqqan bo'lsa - to'liq yuklaymiz (hozir yo'qotadigan narsa yo'q)
+      if (await newVersionAvailable()) {
+        window.location.assign(next);
         return;
       }
       router.push(next);

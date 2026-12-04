@@ -165,7 +165,7 @@ export default function LogisticsPanel({ orderId, drivers, initial }: Props) {
           <button
             type="button"
             onClick={startEdit}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border text-xs font-semibold hover:border-primary/40 hover:text-primary transition"
+            className="btn-soft"
           >
             <Pencil size={13} /> Tahrirlash
           </button>

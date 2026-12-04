@@ -5,3 +5,7 @@ node_modules
 *.log
 .DS_Store
 tsconfig.tsbuildinfo
+
+# scripts/write-version.mjs natijasi
+.build-id
+public/version.json

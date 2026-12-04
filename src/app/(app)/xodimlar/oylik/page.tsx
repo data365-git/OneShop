@@ -90,9 +90,9 @@ export default async function PayrollPage({
       <SectionTabs tabs={STAFF_TABS} />
       <ListToolbar searchPlaceholder="Xodim ismi bo'yicha qidirish..." />
       <div className="panel overflow-hidden">
-        <table className="w-full text-sm">
+        <table className="w-full text-[13px]">
           <thead>
-            <tr className="text-xs text-ink-soft uppercase border-b border-border bg-gray-50/50">
+            <tr className="text-[11px] tracking-wider font-bold text-ink-soft uppercase border-b border-border bg-panel-2">
               <th className="text-left px-5 py-3">Oy</th>
               <th className="text-left px-5 py-3">Xodim</th>
               <th className="text-left px-5 py-3">Lavozimi</th>

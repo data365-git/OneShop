@@ -41,15 +41,15 @@ export function Overlay({
     };
   }, [onClose]);
   return (
-    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-black/40 p-3 sm:p-4 overflow-y-auto print:static print:bg-white print:p-0" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-[#0f172a]/60 backdrop-blur-xs p-3 sm:p-4 overflow-y-auto print:static print:bg-white print:p-0" onClick={onClose}>
       <div
         role="dialog"
-        className={cn("bg-panel rounded-2xl shadow-2xl w-full my-4 animate-fadeIn print:shadow-none print:my-0", size, className)}
+        className={cn("bg-panel rounded-2xl shadow-pop border border-border w-full my-4 animate-fadeIn print:shadow-none print:my-0", size, className)}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-5 py-4 border-b border-border print:hidden">
           <h2 className="text-lg font-bold">{title}</h2>
-          <button onClick={onClose} aria-label="Yopish" className="p-1.5 rounded-lg hover:bg-gray-100 text-ink-soft">
+          <button onClick={onClose} aria-label="Yopish" className="p-1.5 rounded-lg hover:bg-slate-100 text-ink-soft">
             <X size={18} />
           </button>
         </div>
@@ -239,7 +239,7 @@ export function EditPaymentModal({
                 Yopish
               </button>
               {canWrite && (
-                <button onClick={save} disabled={saving} className="px-5 py-2 rounded-xl bg-primary text-white text-sm font-semibold disabled:opacity-50">
+                <button onClick={save} disabled={saving} className="btn-primary">
                   {saving ? "Saqlanmoqda..." : "Saqlash"}
                 </button>
               )}
@@ -456,7 +456,7 @@ export function BatchEditModal({
           <button onClick={onClose} className="px-4 py-2 rounded-xl border border-border text-sm font-semibold">
             Bekor qilish
           </button>
-          <button onClick={apply} disabled={saving} className="px-5 py-2 rounded-xl bg-primary text-white text-sm font-semibold disabled:opacity-50">
+          <button onClick={apply} disabled={saving} className="btn-primary">
             {saving ? "Saqlanmoqda..." : "Qo'llash"}
           </button>
         </div>
@@ -517,7 +517,7 @@ export function ReceiptModal({ payment: p, onClose }: { payment: PaymentRow; onC
           <button onClick={onClose} className="px-4 py-2 rounded-xl border border-border text-sm font-semibold">
             Yopish
           </button>
-          <button onClick={() => window.print()} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary text-white text-sm font-semibold">
+          <button onClick={() => window.print()} className="btn-primary">
             <Printer size={14} /> Chop etish
           </button>
         </div>

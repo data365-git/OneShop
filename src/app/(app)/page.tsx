@@ -54,22 +54,27 @@ interface StatCardProps {
   delta?: React.ReactNode;
 }
 
+const ICON_TONE: Record<string, string> = {
+  primary: "bg-blue-50 text-blue-600",
+  info: "bg-blue-50 text-blue-600",
+  warning: "bg-amber-50 text-amber-600",
+  danger: "bg-rose-50 text-rose-600",
+};
+
 function StatCard({ icon, label, value, hint, color = "primary", href, extra, delta }: StatCardProps) {
   return (
     <Link
       href={href}
-      className="panel p-5 hover:border-primary/40 group block relative min-w-0"
+      className="panel p-5 group block relative min-w-0"
     >
       <div className="flex items-start justify-between gap-3 mb-4">
-        <span className="text-sm text-ink font-semibold">{label}</span>
-        <div
-          className={`w-10 h-10 shrink-0 rounded-full grid place-items-center text-white bg-${color} shadow-sm transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-6`}
-        >
+        <span className="text-[13px] text-ink font-semibold">{label}</span>
+        <div className={`w-8 h-8 shrink-0 rounded-xl grid place-items-center ${ICON_TONE[color] ?? ICON_TONE.primary}`}>
           {icon}
         </div>
       </div>
       <div className="flex items-baseline gap-2 flex-wrap">
-        <p className="text-2xl 2xl:text-[28px] leading-tight font-bold tracking-tight text-ink min-w-0 [overflow-wrap:anywhere]">{value}</p>
+        <p className="text-2xl 2xl:text-[28px] leading-tight font-extrabold tracking-tight tabular-nums text-ink min-w-0 [overflow-wrap:anywhere]">{value}</p>
         {delta}
       </div>
       <div className="flex flex-wrap items-end justify-between gap-3 mt-3 min-h-10">
@@ -244,7 +249,7 @@ export default async function DashboardPage() {
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <StatCard
-          icon={<ShoppingCart size={18} />}
+          icon={<ShoppingCart size={16} />}
           label="Oylik savdo"
           value={<AnimatedNumber value={monthTotal} kind="money" />}
           delta={<DeltaChip value={salesDelta} />}
@@ -254,7 +259,7 @@ export default async function DashboardPage() {
           href="/moliya/tranzaksiyalar?filter=income&period=month"
         />
         <StatCard
-          icon={<TrendingUp size={18} />}
+          icon={<TrendingUp size={16} />}
           label="Aktiv buyurtmalar"
           value={<AnimatedNumber value={ordersActive} />}
           delta={<DeltaChip value={ordersDelta} />}
@@ -264,7 +269,7 @@ export default async function DashboardPage() {
           href="/buyurtmalar?filter=active"
         />
         <StatCard
-          icon={<Wallet size={18} />}
+          icon={<Wallet size={16} />}
           label="Debitor qarz"
           value={<AnimatedNumber value={debt} kind="money" />}
           hint={
@@ -280,7 +285,7 @@ export default async function DashboardPage() {
           href="/moliya/qarzdorliklar"
         />
         <StatCard
-          icon={<AlertTriangle size={18} />}
+          icon={<AlertTriangle size={16} />}
           label="Kam qoldiq"
           value={<AnimatedNumber value={lowStockCount} />}
           hint={
@@ -323,9 +328,9 @@ export default async function DashboardPage() {
             </Link>
           </div>
           <div className="overflow-x-auto -mx-5">
-            <table className="w-full text-sm">
+            <table className="w-full text-[13px]">
               <thead>
-                <tr className="text-xs text-ink-soft uppercase border-b border-border">
+                <tr className="text-[11px] tracking-wider font-bold text-ink-soft uppercase border-b border-border bg-panel-2">
                   <th className="text-left px-5 py-2">Raqami</th>
                   <th className="text-left px-5 py-2">Mijoz</th>
                   <th className="text-left px-5 py-2">Holat</th>
@@ -385,7 +390,7 @@ export default async function DashboardPage() {
               <Link
                 key={a.id}
                 href={`/moliya/hisoblar/${a.id}`}
-                className="flex items-center justify-between p-3 rounded-xl bg-gray-50 hover:bg-primary/5 hover:shadow-sm transition"
+                className="flex items-center justify-between p-3 rounded-xl bg-gray-50 hover:bg-panel-2 hover:shadow-sm transition"
               >
                 <div>
                   <p className="text-sm font-semibold">{a.name}</p>

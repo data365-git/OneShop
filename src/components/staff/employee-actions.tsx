@@ -352,12 +352,12 @@ export function AccountPanel({
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-mono text-primary font-semibold">{account.username}</span>
             {account.isActive ? (
-              <span className="chip bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">Faol</span>
+              <span className="chip bg-emerald-50 text-emerald-700 dark:text-emerald-300">Faol</span>
             ) : (
-              <span className="chip bg-rose-500/15 text-rose-700 dark:text-rose-300">Bloklangan</span>
+              <span className="chip bg-rose-50 text-rose-700 dark:text-rose-300">Bloklangan</span>
             )}
             {account.isActive && account.mustChangePassword && (
-              <span className="chip bg-amber-500/15 text-amber-800 dark:text-amber-300">Vaqtinchalik parol</span>
+              <span className="chip bg-amber-50 text-amber-800 dark:text-amber-300">Vaqtinchalik parol</span>
             )}
           </div>
           {canManage ? (

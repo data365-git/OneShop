@@ -147,7 +147,7 @@ export default async function OrdersPage({
         actions={
           <Link
             href="/buyurtmalar/yangi"
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary text-white font-semibold hover:bg-primary-dark"
+            className="btn-dark"
           >
             <Plus size={16} /> Yangi buyurtma
           </Link>

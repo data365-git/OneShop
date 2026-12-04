@@ -3,9 +3,6 @@ import { Wallet, Landmark, Moon, TrendingUp, TrendingDown } from "lucide-react";
 import { cn, formatMoney } from "@/lib/utils";
 import { accountTypeLabel } from "@/lib/labels";
 import { IDLE_DAYS } from "@/lib/finance-stats";
-import { COLOR_GRADIENT } from "./colors";
-
-const FALLBACK = ["indigo", "emerald", "violet", "amber", "rose", "sky"];
 
 export interface AccountCardData {
   id: string;
@@ -44,7 +41,6 @@ export default function AccountCards({
   const named = [...groups.entries()].sort(([a], [b]) => (a === "" ? 1 : b === "" ? -1 : a.localeCompare(b)));
   const showHeaders = named.length > 1 || (named[0] && named[0][0] !== "");
   const idleBefore = idleThreshold();
-  let idx = 0;
 
   return (
     <div className="space-y-3 mb-4">
@@ -62,7 +58,6 @@ export default function AccountCards({
           )}
           <div className="flex gap-3 overflow-x-auto pb-1 sm:grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 sm:overflow-visible">
             {items.map((a) => {
-              const color = a.color ?? FALLBACK[idx++ % FALLBACK.length];
               const delta = monthDelta.get(a.id) ?? 0;
               const last = lastActivity.get(a.id);
               const idle = !last || last.getTime() < idleBefore;
@@ -70,32 +65,35 @@ export default function AccountCards({
                 <Link
                   key={a.id}
                   href={`/moliya/hisoblar/${a.id}`}
-                  className={cn(
-                    "shrink-0 w-[230px] sm:w-auto rounded-2xl p-4 text-white shadow-sm bg-gradient-to-br relative overflow-hidden hover:opacity-95 transition",
-                    COLOR_GRADIENT[color] ?? COLOR_GRADIENT.indigo
-                  )}
+                  className="panel shrink-0 w-[230px] sm:w-auto p-4 block"
                 >
-                  <div className="absolute -right-8 -top-10 w-28 h-28 rounded-full bg-white/10" />
-                  <div className="relative flex items-center justify-between">
-                    <span className="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center">
-                      {a.type === "BANK" ? <Landmark size={17} /> : <Wallet size={17} />}
+                  <div className="flex items-start gap-2.5">
+                    <span className="w-8 h-8 shrink-0 rounded-xl bg-blue-50 text-blue-600 grid place-items-center">
+                      {a.type === "BANK" ? <Landmark size={16} /> : <Wallet size={16} />}
                     </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[13px] font-semibold text-ink truncate">{a.name}</p>
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-ink-soft truncate">
+                        {accountTypeLabel[a.type]}
+                        {a.accountNumber && ` · ${a.accountNumber}`}
+                      </p>
+                    </div>
                     {idle && (
-                      <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider bg-black/20 rounded-full px-2 py-0.5" title={`${IDLE_DAYS} kundan beri operatsiya yo'q`}>
+                      <span className="chip bg-slate-100 text-slate-600 shrink-0" title={`${IDLE_DAYS} kundan beri operatsiya yo'q`}>
                         <Moon size={10} /> Harakatsiz
                       </span>
                     )}
                   </div>
-                  <p className="relative mt-3 text-sm font-semibold truncate">{a.name}</p>
-                  <p className="relative text-[10px] uppercase tracking-widest text-white/70 truncate">
-                    {accountTypeLabel[a.type]}
-                    {a.accountNumber && ` · ${a.accountNumber}`}
-                  </p>
-                  <p className={cn("relative mt-2 text-lg font-bold tabular-nums leading-tight", a.balanceCache < 0 && "text-amber-200")}>
+                  <p className={cn("mt-3 text-[20px] font-bold tabular-nums leading-tight", a.balanceCache < 0 ? "text-danger" : "text-ink")}>
                     {formatMoney(a.balanceCache, a.currency)}
                   </p>
-                  <p className="relative mt-1 text-[11px] text-white/80 inline-flex items-center gap-1 tabular-nums">
-                    {delta >= 0 ? <TrendingUp size={11} /> : <TrendingDown size={11} />}
+                  <p
+                    className={cn(
+                      "mt-1 text-xs font-semibold inline-flex items-center gap-1 tabular-nums",
+                      delta > 0 ? "text-success" : delta < 0 ? "text-danger" : "text-ink-soft"
+                    )}
+                  >
+                    {delta >= 0 ? <TrendingUp size={12} /> : <TrendingDown size={12} />}
                     Bu oy: {delta > 0 ? "+" : ""}
                     {formatMoney(delta, a.currency)}
                   </p>

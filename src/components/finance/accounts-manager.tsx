@@ -151,9 +151,9 @@ export default function AccountsManager({
       </div>
 
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="w-full text-[13px]">
           <thead>
-            <tr className="text-xs text-ink-soft uppercase border-b border-border">
+            <tr className="text-[11px] tracking-wider font-bold text-ink-soft uppercase border-b border-border bg-panel-2">
               <th className="text-left px-3 py-2">Hisob</th>
               <th className="text-left px-3 py-2">Guruh</th>
               <th className="text-right px-3 py-2">Boshlang&apos;ich</th>
@@ -257,7 +257,7 @@ export default function AccountsManager({
               <button onClick={() => setDraft(null)} className="px-4 py-2 rounded-xl border border-border text-sm font-semibold">
                 Bekor qilish
               </button>
-              <button onClick={save} disabled={saving} className="px-5 py-2 rounded-xl bg-primary text-white text-sm font-semibold disabled:opacity-50">
+              <button onClick={save} disabled={saving} className="btn-primary">
                 {saving ? "Saqlanmoqda..." : "Saqlash"}
               </button>
             </div>
@@ -398,7 +398,7 @@ export default function AccountsManager({
                   )
                     setAdjusting(null);
                 }}
-                className="px-5 py-2 rounded-xl bg-primary text-white text-sm font-semibold"
+                className="btn-primary"
               >
                 To&apos;g&apos;rilash
               </button>

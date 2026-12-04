@@ -342,9 +342,9 @@ export default function BudgetEditor({
               <span className="text-xs text-ink-soft">{lines.length} ta</span>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="w-full text-[13px]">
                 <thead>
-                  <tr className="text-xs text-ink-soft uppercase border-b border-border bg-gray-50/50">
+                  <tr className="text-[11px] tracking-wider font-bold text-ink-soft uppercase border-b border-border bg-panel-2">
                     <th className="text-left px-4 py-3">Modda</th>
                     <th className="text-left px-4 py-3">Manba</th>
                     <th className="text-right px-4 py-3">Oylik</th>
@@ -442,9 +442,9 @@ export default function BudgetEditor({
               <p className="text-xs text-ink-soft">&quot;Moddasiz&quot; - hech qaysi chiqim moddasiga tushmagan xarajat</p>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="w-full text-[13px]">
                 <thead>
-                  <tr className="text-xs text-ink-soft uppercase border-b border-border bg-gray-50/50">
+                  <tr className="text-[11px] tracking-wider font-bold text-ink-soft uppercase border-b border-border bg-panel-2">
                     <th className="text-left px-4 py-3">Oy</th>
                     <th className="text-right px-4 py-3">Kirim reja</th>
                     <th className="text-right px-4 py-3">Kirim haqiqat</th>

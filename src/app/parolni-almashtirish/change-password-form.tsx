@@ -53,7 +53,7 @@ export default function ChangePasswordForm({ name, forced }: { name: string; for
           </div>
         </div>
         {forced && (
-          <p className="text-sm rounded-xl bg-amber-500/10 text-amber-800 dark:text-amber-300 px-3 py-2">
+          <p className="text-sm rounded-xl bg-amber-50 text-amber-800 dark:text-amber-300 px-3 py-2">
             Siz vaqtinchalik parol bilan kirdingiz. Davom etish uchun o&apos;zingizning parolingizni qo&apos;ying.
           </p>
         )}

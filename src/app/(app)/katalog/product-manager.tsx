@@ -155,16 +155,16 @@ export default function ProductManager({
         </h3>
         <button
           onClick={openCreate}
-          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-primary text-white text-sm font-semibold hover:bg-primary-dark"
+          className="btn-primary"
         >
           <Plus size={14} /> Yangi mahsulot
         </button>
       </div>
 
       <div className="overflow-x-auto max-h-[65vh] overflow-y-auto">
-        <table className="w-full text-sm">
+        <table className="w-full text-[13px]">
           <thead className="sticky top-0 bg-panel z-10 shadow-sm">
-            <tr className="text-xs text-ink-soft uppercase border-b border-border bg-gray-50/50">
+            <tr className="text-[11px] tracking-wider font-bold text-ink-soft uppercase border-b border-border bg-panel-2">
               <th className="text-left px-4 py-3">SKU</th>
               <th className="text-left px-4 py-3">Nomi</th>
               <th className="text-left px-4 py-3">Kategoriya</th>
@@ -225,7 +225,7 @@ export default function ProductManager({
       </div>
 
       {draft && (
-        <div className="fixed inset-0 z-50 bg-black/40 grid place-items-center p-4">
+        <div className="fixed inset-0 z-50 bg-[#0f172a]/60 backdrop-blur-xs grid place-items-center p-4">
           <div className="bg-panel rounded-2xl w-full max-w-md p-6 shadow-2xl animate-fadeIn">
             <div className="flex justify-between items-center mb-4">
               <h3 className="font-bold text-lg">

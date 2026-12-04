@@ -510,9 +510,9 @@ function MonthlyTable({ data, rows, cur }: { data: ForecastData; rows: Projectio
         <h3 className="font-bold">Oyma-oy jadval</h3>
       </div>
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="w-full text-[13px]">
           <thead>
-            <tr className="text-xs text-ink-soft uppercase border-b border-border bg-gray-50/50">
+            <tr className="text-[11px] tracking-wider font-bold text-ink-soft uppercase border-b border-border bg-panel-2">
               <th className="text-left px-4 py-3">Oy</th>
               <th className="text-right px-4 py-3">Buyurtma qarzi</th>
               <th className="text-right px-4 py-3">Sotuv rejasi</th>
@@ -609,9 +609,9 @@ function CompareVersions({ data }: { data: ForecastData }) {
       )}
       {views && (
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="w-full text-[13px]">
             <thead>
-              <tr className="text-xs text-ink-soft uppercase border-b border-border bg-gray-50/50">
+              <tr className="text-[11px] tracking-wider font-bold text-ink-soft uppercase border-b border-border bg-panel-2">
                 <th className="text-left px-4 py-3">Modda</th>
                 <th className="text-right px-4 py-3">v{views.a.version}</th>
                 <th className="text-right px-4 py-3">v{views.b.version}</th>
@@ -746,9 +746,9 @@ function PlannedManager({ data, categories, canWrite }: { data: ForecastData; ca
         <p className="p-6 text-sm text-center text-ink-soft">Ro&apos;yxat bo&apos;sh</p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="w-full text-[13px]">
             <thead>
-              <tr className="text-xs text-ink-soft uppercase border-b border-border bg-gray-50/50">
+              <tr className="text-[11px] tracking-wider font-bold text-ink-soft uppercase border-b border-border bg-panel-2">
                 <th className="text-left px-4 py-3">Sana</th>
                 <th className="text-left px-4 py-3">Nomi</th>
                 <th className="text-left px-4 py-3">Kategoriya</th>

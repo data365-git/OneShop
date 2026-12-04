@@ -116,7 +116,7 @@ export default function PaySalaryButton({
       ) : (
         <button
           onClick={() => setOpen(true)}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary text-white font-semibold hover:bg-primary-dark"
+          className="btn-primary"
         >
           <Plus size={16} /> Oylik to'lash
         </button>
@@ -124,7 +124,7 @@ export default function PaySalaryButton({
 
       {open && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0f172a]/60 backdrop-blur-xs p-4"
           onClick={() => setOpen(false)}
         >
           <div

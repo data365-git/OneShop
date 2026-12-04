@@ -46,13 +46,13 @@ export default function TransferButton({ warehouses }: { warehouses: Warehouse[]
     <>
       <button
         onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary text-white font-semibold hover:bg-primary-dark"
+        className="btn-primary"
       >
         <Plus size={16} /> Yangi o'tkazma
       </button>
 
       {open && (
-        <div className="fixed inset-0 z-50 bg-black/40 grid place-items-center p-4">
+        <div className="fixed inset-0 z-50 bg-[#0f172a]/60 backdrop-blur-xs grid place-items-center p-4">
           <div className="bg-panel rounded-2xl w-full max-w-md p-6 shadow-2xl animate-fadeIn">
             <div className="flex justify-between items-center mb-4">
               <h3 className="font-bold text-lg">Yangi ichki o'tkazma</h3>

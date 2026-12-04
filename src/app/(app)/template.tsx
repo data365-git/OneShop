@@ -1,5 +1,4 @@
-// Har navigatsiyada qayta o'rnatiladi — sahifa bloklari pastdan
-// ko'tarilib chiqish animatsiyasi (globals.css: .page-enter).
+// Har navigatsiyada qayta o'rnatiladi - yangi sahifa yengil paydo bo'ladi.
 export default function AppTemplate({ children }: { children: React.ReactNode }) {
-  return <div className="page-enter">{children}</div>;
+  return <div className="animate-fadeIn">{children}</div>;
 }

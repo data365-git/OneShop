@@ -269,7 +269,7 @@ export default function CategoriesManager({ categories }: { categories: ManagedC
               <button onClick={() => setDraft(null)} className="px-4 py-2 rounded-xl border border-border text-sm font-semibold">
                 Bekor qilish
               </button>
-              <button onClick={save} disabled={saving} className="px-5 py-2 rounded-xl bg-primary text-white text-sm font-semibold disabled:opacity-50">
+              <button onClick={save} disabled={saving} className="btn-primary">
                 {saving ? "Saqlanmoqda..." : "Saqlash"}
               </button>
             </div>

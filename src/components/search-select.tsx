@@ -170,7 +170,7 @@ export default function SearchSelect({
                   setOpen(false);
                   setQ("");
                 }}
-                className="w-full px-3 py-2 text-sm text-left text-primary hover:bg-primary/5"
+                className="w-full px-3 py-2 text-sm text-left text-primary hover:bg-panel-2"
               >
                 + &quot;{q.trim()}&quot; deb yozish
               </button>

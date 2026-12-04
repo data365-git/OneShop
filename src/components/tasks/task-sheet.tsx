@@ -189,7 +189,7 @@ export default function TaskSheet({
 
   return (
     <>
-    <div className="fixed inset-0 z-50 flex items-end sm:items-stretch sm:justify-end bg-black/40" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-end sm:items-stretch sm:justify-end bg-[#0f172a]/60 backdrop-blur-xs" onClick={onClose}>
       <div
         role="dialog"
         aria-label="Vazifa"

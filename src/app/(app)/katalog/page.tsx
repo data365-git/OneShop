@@ -14,11 +14,11 @@ const CATEGORY_STYLES: Record<
   string,
   { icon: React.ReactNode; bg: string; text: string }
 > = {
-  Generatorlar: { icon: <Zap size={22} />, bg: "bg-amber-100", text: "text-amber-600" },
-  Stabilizatorlar: { icon: <Battery size={22} />, bg: "bg-sky-100", text: "text-sky-600" },
-  UPS: { icon: <Plug size={22} />, bg: "bg-violet-100", text: "text-violet-600" },
-  Kabellar: { icon: <Cable size={22} />, bg: "bg-emerald-100", text: "text-emerald-600" },
-  Aksessuarlar: { icon: <Package size={22} />, bg: "bg-slate-100", text: "text-slate-600" },
+  Generatorlar: { icon: <Zap size={22} />, bg: "bg-blue-50", text: "text-blue-600" },
+  Stabilizatorlar: { icon: <Battery size={22} />, bg: "bg-blue-50", text: "text-blue-600" },
+  UPS: { icon: <Plug size={22} />, bg: "bg-blue-50", text: "text-blue-600" },
+  Kabellar: { icon: <Cable size={22} />, bg: "bg-blue-50", text: "text-blue-600" },
+  Aksessuarlar: { icon: <Package size={22} />, bg: "bg-blue-50", text: "text-blue-600" },
 };
 
 function getStyle(name: string) {
