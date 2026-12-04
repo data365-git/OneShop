@@ -4,10 +4,8 @@ import {
   Children,
   Fragment,
   isValidElement,
-  useCallback,
   useEffect,
   useId,
-  useLayoutEffect,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -16,6 +14,7 @@ import {
 } from "react";
 import { ChevronDown, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useAnchoredMenu } from "@/components/use-anchored-menu";
 
 export interface SelectOption {
   value: string;
@@ -73,54 +72,16 @@ function SelectBase({
   const shown = selectedIndex >= 0 ? options[selectedIndex] : fallbackToFirst ? options[0] : undefined;
   const isEmptyValue = !shown || shown.value === "";
 
-  const place = useCallback(() => {
-    const trigger = triggerRef.current;
-    const menu = menuRef.current;
-    if (!trigger || !menu) return;
-    const t = trigger.getBoundingClientRect();
-    menu.style.minWidth = `${t.width}px`;
-    menu.style.maxHeight = "288px";
-    menu.style.top = "0px";
-    menu.style.left = "0px";
-    // Ota elementda transform bo'lsa, fixed shunga nisbatan bo'ladi -
-    // (0,0) qayerga tushganini o'lchab, farqini to'g'rilaymiz.
-    const origin = menu.getBoundingClientRect();
-    const mh = menu.offsetHeight;
-    const mw = menu.offsetWidth;
-    const below = window.innerHeight - t.bottom - 8;
-    const above = t.top - 8;
-    const up = below < Math.min(mh, 220) && above > below;
-    const maxH = Math.max(120, Math.min(288, (up ? above : below) - 6));
-    menu.style.maxHeight = `${maxH}px`;
-    const h = Math.min(mh, maxH);
-    const top = up ? t.top - 6 - h : t.bottom + 6;
-    const left = Math.max(8, Math.min(t.left, window.innerWidth - 8 - mw));
-    menu.style.top = `${top - origin.top}px`;
-    menu.style.left = `${left - origin.left}px`;
-    menu.style.visibility = "visible";
-  }, []);
-
-  useLayoutEffect(() => {
-    if (open) place();
-  }, [open, place, options.length]);
+  useAnchoredMenu(open, triggerRef, menuRef, [options.length]);
 
   useEffect(() => {
     if (!open) return;
     function onDown(e: MouseEvent) {
       if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
     }
-    function onMove() {
-      place();
-    }
     document.addEventListener("mousedown", onDown);
-    window.addEventListener("resize", onMove);
-    window.addEventListener("scroll", onMove, true);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      window.removeEventListener("resize", onMove);
-      window.removeEventListener("scroll", onMove, true);
-    };
-  }, [open, place]);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [open]);
 
   // Faol variant ko'rinib tursin
   useEffect(() => {
