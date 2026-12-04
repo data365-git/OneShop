@@ -8,7 +8,8 @@ import { hasPermission } from "./auth";
 // Sidebar menyu = permission
 export interface NavGate {
   href: string;
-  requires: string;
+  /** null - hammaga ochiq (masalan Sozlamalardagi o'z profili: parol, chiqish) */
+  requires: string | null;
 }
 
 // Sidebar menyu turlarini permissionga bog'lash.
@@ -38,7 +39,11 @@ export const NAV_GATES: NavGate[] = [
   { href: "/xodimlar/davomad", requires: "employees.read" },
   { href: "/xodimlar/oylik", requires: "payroll.read" },
   { href: "/hisobotlar", requires: "reports.read" },
-  { href: "/sozlamalar", requires: "settings.read" },
+  // Aniqrog'i oldin turishi shart - canAccessPath birinchi mosini oladi
+  { href: "/sozlamalar/ruxsatlar", requires: "settings.read" },
+  // Sozlamalar hammaga ochiq: ruxsati yo'qlarga faqat o'z profili (parol,
+  // chiqish) ko'rinadi, tizim sozlamalari sahifaning o'zida yashiriladi
+  { href: "/sozlamalar", requires: null },
 ];
 
 // Barcha rollar uchun "dashboard.read", "clients.read" va shu kabi ruxsatlar
@@ -54,14 +59,14 @@ export function canAccessPath(user: SessionUser, pathname: string): boolean {
   );
   if (!gate) return true; // gate belgilanmagan sahifa — hammaga ochiq
 
-  return hasPermission(user, gate.requires);
+  return gate.requires === null || hasPermission(user, gate.requires);
 }
 
 // Sidebar filter uchun — foydalanuvchiga qaysi hrefs ochiq
 export function allowedHrefs(user: SessionUser): Set<string> {
   const set = new Set<string>();
   for (const g of NAV_GATES) {
-    if (hasPermission(user, g.requires) || user.permissions.includes("*")) {
+    if (g.requires === null || hasPermission(user, g.requires) || user.permissions.includes("*")) {
       set.add(g.href);
     }
   }

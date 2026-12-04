@@ -16,7 +16,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Receipt,
-  LogOut,
   Menu,
   X,
   ListTodo,
@@ -415,24 +414,6 @@ export default function Sidebar({ allowedHrefs }: Props) {
           </div>
         </nav>
 
-        <div className={cn("shrink-0 p-3 border-t border-border", collapsed && "flex justify-center")}>
-          <form action="/api/auth/logout" method="POST">
-            <button
-              type="submit"
-              className={cn(
-                "flex items-center gap-3 rounded-full text-sm font-semibold text-ink-soft hover:text-danger hover:bg-danger/10 transition outline-none focus-visible:ring-2 focus-visible:ring-danger/40",
-                collapsed ? "w-11 h-11 justify-center" : "w-full px-1.5 py-1.5"
-              )}
-              aria-label="Chiqish"
-              title="Chiqish"
-            >
-              <span className="w-9 h-9 shrink-0 rounded-full grid place-items-center bg-gray-50">
-                <LogOut size={16} />
-              </span>
-              {!collapsed && <span>Chiqish</span>}
-            </button>
-          </form>
-        </div>
       </aside>
     </>
   );

@@ -2,9 +2,10 @@ import { prisma } from "@/lib/prisma";
 import PageHeader from "@/components/page-header";
 import { getSession, hasPermission } from "@/lib/auth";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { getRoleLabels } from "@/lib/permissions";
 import { formatMoney } from "@/lib/utils";
-import { Users, Landmark, Layers, Building2, ArrowRightLeft, ShieldCheck, Send, KeyRound } from "lucide-react";
+import { Users, Landmark, Layers, Building2, ArrowRightLeft, ShieldCheck, Send, KeyRound, LogOut } from "lucide-react";
 import UsersManager from "./users-manager";
 import AccountsManager from "@/components/finance/accounts-manager";
 import { loadManagedAccounts } from "@/lib/finance-stats";
@@ -18,7 +19,58 @@ export const dynamic = "force-dynamic";
 
 export default async function SettingsPage() {
   const session = await getSession();
-  const [users, warehouses, accounts, categories, rateSetting, roleLabel] = await Promise.all([
+  if (!session) redirect("/login");
+  const roleLabel = await getRoleLabels();
+  const canSettings = hasPermission(session, "settings.read");
+
+  // Mening profilim - hammaga: parol va chiqish shu yerda
+  const profile = (
+    <div className="panel p-5 mb-6 border-l-4 border-l-primary bg-primary/5">
+      <div className="flex flex-wrap items-center gap-4">
+        <div className="w-14 h-14 rounded-2xl bg-primary text-white grid place-items-center font-bold text-xl">
+          {session.name.slice(0, 1).toUpperCase()}
+        </div>
+        <div className="flex-1 min-w-[160px]">
+          <p className="text-lg font-bold">{session.name}</p>
+          <p className="text-sm text-ink-soft">@{session.username}</p>
+          <div className="chip bg-primary/10 text-primary py-1 px-3 mt-1.5">
+            <ShieldCheck size={13} />
+            <span className="font-bold">{roleLabel[session.role]}</span>
+            <span className="font-normal text-ink-soft">
+              {" · "}
+              {session.permissions.length === 1 && session.permissions[0] === "*"
+                ? "barcha ruxsatlar"
+                : `${session.permissions.length} ta ruxsat`}
+            </span>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link href="/parolni-almashtirish" className="btn-soft text-sm">
+            <KeyRound size={15} className="text-primary" /> Parolni almashtirish
+          </Link>
+          <form action="/api/auth/logout" method="POST">
+            <button
+              type="submit"
+              className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-danger/10 text-danger text-sm font-semibold hover:bg-danger hover:text-white transition-colors"
+            >
+              <LogOut size={15} /> Chiqish
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+  );
+
+  if (!canSettings) {
+    return (
+      <div>
+        <PageHeader title="Sozlamalar" subtitle="Profilingiz" />
+        {profile}
+      </div>
+    );
+  }
+
+  const [users, warehouses, accounts, categories, rateSetting] = await Promise.all([
     prisma.user.findMany({
       orderBy: { createdAt: "desc" },
       include: { customRole: true },
@@ -27,7 +79,6 @@ export default async function SettingsPage() {
     prisma.account.findMany({ orderBy: [{ isActive: "desc" }, { name: "asc" }] }),
     prisma.productCategory.findMany({ orderBy: { sortOrder: "asc" } }),
     prisma.setting.findUnique({ where: { key: "exchange_rate_usd" } }),
-    getRoleLabels(),
   ]);
   const currentRate = (rateSetting?.value as { rate?: number } | null)?.rate ?? 12200;
 
@@ -35,34 +86,7 @@ export default async function SettingsPage() {
     <div>
       <PageHeader title="Sozlamalar" subtitle="Tizim va hisoblar boshqaruvi" />
 
-      {/* Mening rolim — tepada */}
-      {session && (
-        <div className="panel p-5 mb-6 border-l-4 border-l-primary bg-primary/5">
-          <div className="flex items-center gap-4">
-            <div className="w-14 h-14 rounded-2xl bg-primary text-white grid place-items-center font-bold text-xl">
-              {session.name.slice(0, 1).toUpperCase()}
-            </div>
-            <div className="flex-1">
-              <p className="text-lg font-bold">{session.name}</p>
-              <p className="text-sm text-ink-soft">@{session.username}</p>
-            </div>
-            <Link href="/parolni-almashtirish" className="btn-soft text-sm">
-              <KeyRound size={15} className="text-primary" /> Parolni almashtirish
-            </Link>
-            <div className="text-right">
-              <div className="chip bg-primary/10 text-primary py-1.5 px-4">
-                <ShieldCheck size={14} />
-                <span className="font-bold ml-1">{roleLabel[session.role]}</span>
-              </div>
-              <p className="text-xs text-ink-soft mt-1">
-                {session.permissions.length === 1 && session.permissions[0] === "*"
-                  ? "Barcha ruxsatlar"
-                  : `${session.permissions.length} ta ruxsat`}
-              </p>
-            </div>
-          </div>
-        </div>
-      )}
+      {profile}
 
       <div className="grid grid-cols-1 gap-6">
         {/* Foydalanuvchilar */}
@@ -86,7 +110,7 @@ export default async function SettingsPage() {
               mustChangePassword: u.mustChangePassword,
               lastLoginAt: u.lastLoginAt?.toISOString() ?? null,
             }))}
-            meId={session?.id ?? ""}
+            meId={session.id}
             roleLabel={roleLabel}
           />
         </section>

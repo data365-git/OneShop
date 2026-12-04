@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Bell } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { getSession, hasPermission } from "@/lib/auth";
+import { getSession } from "@/lib/auth";
 import { getRoleLabels } from "@/lib/permissions";
 import ThemeToggle from "@/components/theme-toggle";
 import AttendanceButton from "@/components/staff/attendance-button";
@@ -55,11 +55,10 @@ export default async function Topbar() {
           </span>
         )}
       </Link>
-      {/* Profil: sozlamalarga (parolni almashtirish shu yerda), ruxsati
-          bo'lmasa to'g'ridan-to'g'ri parol sahifasiga */}
+      {/* Profil: Sozlamalardagi o'z profili (parol, chiqish) - hammaga ochiq */}
       <Link
-        href={hasPermission(session, "settings.read") ? "/sozlamalar" : "/parolni-almashtirish"}
-        title="Profil va parol"
+        href="/sozlamalar"
+        title="Profil: parol va chiqish"
         className="hidden sm:flex items-center gap-2.5 h-10 pl-1 pr-4 rounded-full border border-border bg-panel hover:border-primary/40 transition"
       >
         <span className="w-8 h-8 rounded-full bg-accent-soft text-primary grid place-items-center text-sm font-bold">
