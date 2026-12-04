@@ -1,6 +1,6 @@
 // Kimga qaysi bo'lim ko'rinishini boshqarish
-// Har bo'lim uchun kerakli ruxsat (permission) — sozlangan.
-// Rahbar/Bosh admin doim "*" ga ega — barchasi ochiq.
+// Har bo'lim uchun kerakli ruxsat (permission) - sozlangan.
+// Rahbar/Bosh admin doim "*" ga ega - barchasi ochiq.
 
 import type { SessionUser } from "./auth";
 import { hasPermission } from "./auth";
@@ -47,22 +47,22 @@ export const NAV_GATES: NavGate[] = [
 ];
 
 // Barcha rollar uchun "dashboard.read", "clients.read" va shu kabi ruxsatlar
-// alohida yozilmagan — quyidagi funksiya ularni permission wildcard bilan
+// alohida yozilmagan - quyidagi funksiya ularni permission wildcard bilan
 // tekshiradi.
 export function canAccessPath(user: SessionUser, pathname: string): boolean {
-  // '*' — bosh admin/rahbar
+  // '*' - bosh admin/rahbar
   if (user.permissions.includes("*")) return true;
 
   // Aynan mos gate
   const gate = NAV_GATES.find(
     (g) => g.href === pathname || pathname.startsWith(g.href + "/")
   );
-  if (!gate) return true; // gate belgilanmagan sahifa — hammaga ochiq
+  if (!gate) return true; // gate belgilanmagan sahifa - hammaga ochiq
 
   return gate.requires === null || hasPermission(user, gate.requires);
 }
 
-// Sidebar filter uchun — foydalanuvchiga qaysi hrefs ochiq
+// Sidebar filter uchun - foydalanuvchiga qaysi hrefs ochiq
 export function allowedHrefs(user: SessionUser): Set<string> {
   const set = new Set<string>();
   for (const g of NAV_GATES) {

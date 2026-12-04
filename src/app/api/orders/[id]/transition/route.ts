@@ -11,7 +11,7 @@ import {
 import { sendGroupMessage, escape } from "@/lib/telegram";
 
 function itemsSummary(items: { productNameSnapshot: string; quantity: number }[]): string {
-  if (items.length === 0) return "—";
+  if (items.length === 0) return "-";
   return items
     .map((it) => `${it.quantity}× ${it.productNameSnapshot}`)
     .join(", ");
@@ -92,7 +92,7 @@ export async function POST(
 
       if (!isManufacturing) return;
 
-      // PROCESSING'ga kirganda — retseptga qarab yetarli xomashyo bormi,
+      // PROCESSING'ga kirganda - retseptga qarab yetarli xomashyo bormi,
       // tekshiradi va yetmasa ogohlantiradi (bloklamaydi).
       if (enteringProcessing) {
         const reqs = await computeRecipeRequirements(tx, id);
@@ -104,7 +104,7 @@ export async function POST(
           await tx.notification.create({
             data: {
               type: "WARNING",
-              title: `Xomashyo yetmaydi — ${order.orderNumber}`,
+              title: `Xomashyo yetmaydi - ${order.orderNumber}`,
               body: shortageWarning,
               link: `/buyurtmalar/${id}`,
             },
@@ -112,20 +112,20 @@ export async function POST(
         }
       }
 
-      // READY'ga kirganda — xomashyoni haqiqatda ayiradi (StockMovement OUT)
+      // READY'ga kirganda - xomashyoni haqiqatda ayiradi (StockMovement OUT)
       if (enteringReady) {
         lowStockHits = await consumeMaterialsForOrder(tx, id, session.id);
       }
 
-      // READY'dan chiqib ketilganda (orqaga yoki bekor) — qaytaradi
+      // READY'dan chiqib ketilganda (orqaga yoki bekor) - qaytaradi
       if (leavingReady) {
         await restoreMaterialsForOrder(tx, id, session.id);
       }
     });
 
-    // Guruhga xabar — bazaga yozilgandan keyin, tashqi so'rov sifatida
+    // Guruhga xabar - bazaga yozilgandan keyin, tashqi so'rov sifatida
     // (muvaffaqiyatsiz bo'lsa ham asosiy jarayonga ta'sir qilmasin).
-    // "Buyurtma tayyor/jo'natishga tayyor" bosqichi — ishlab chiqarishda
+    // "Buyurtma tayyor/jo'natishga tayyor" bosqichi - ishlab chiqarishda
     // READY, savdoda esa YETKAZILMOQDA (ikkalasi ham "haydovchiga topshirish
     // uchun tayyor" degani, shuning uchun bitta xabar shakli ishlatiladi).
     const enteringYetkazilmoqda =
@@ -134,21 +134,21 @@ export async function POST(
       await sendGroupMessage(
         `🎉 <b>Buyurtma tayyor!</b>\n` +
           `📦 ${escape(order.orderNumber)}\n` +
-          `👤 ${escape(order.clientNameSnapshot ?? "—")} — ${escape(order.clientPhoneSnapshot ?? "—")}\n` +
+          `👤 ${escape(order.clientNameSnapshot ?? "-")} - ${escape(order.clientPhoneSnapshot ?? "-")}\n` +
           `🧾 ${escape(itemsSummary(order.items))}\n` +
           `💰 ${(order.agreedAmount ?? 0).toLocaleString("ru-RU")} ${order.orderCurrency}`
       ).catch(() => {});
     }
     if (shortageWarning) {
       await sendGroupMessage(
-        `⚠️ <b>Xomashyo yetmaydi</b> — ${escape(order.orderNumber)}\n${escape(shortageWarning)}`
+        `⚠️ <b>Xomashyo yetmaydi</b> - ${escape(order.orderNumber)}\n${escape(shortageWarning)}`
       ).catch(() => {});
     }
     if (lowStockHits.length > 0) {
       const lines = lowStockHits
         .map(
           (h) =>
-            `${escape(h.materialName)} — qoldi ${h.remainingQty.toFixed(1)} ${h.unit.toLowerCase()}`
+            `${escape(h.materialName)} - qoldi ${h.remainingQty.toFixed(1)} ${h.unit.toLowerCase()}`
         )
         .join("\n");
       await sendGroupMessage(

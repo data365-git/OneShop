@@ -74,6 +74,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
       <PageHeader title="Davomat" subtitle={`${monthLabel(month)} - ${rows.length} ta yozuv`} />
       <SectionTabs tabs={STAFF_TABS} />
       <ListToolbar
+        settings={{ pageKey: "xodimlar-davomad", title: "Davomad" }}
         searchPlaceholder="Xodim ismi..."
         selects={[
           { key: "oy", label: "Oy", options: monthOptions },
@@ -89,7 +90,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
       />
 
       <div className="panel overflow-x-auto mb-4">
-        <table className="w-full text-[13px]">
+        <table className="w-full text-[13px]" data-page-table="xodimlar-davomad">
           <thead>
             <tr className="text-[11px] tracking-wider font-bold text-ink-soft uppercase border-b border-border bg-panel-2">
               <th className="text-left px-5 py-3">Xodim</th>

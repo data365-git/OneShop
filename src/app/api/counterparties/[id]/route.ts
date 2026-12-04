@@ -44,7 +44,7 @@ export async function PATCH(
       data: patch,
     });
 
-    // Tur o'zgarganda mos profil bo'lmasa yaratamiz — aks holda, masalan
+    // Tur o'zgarganda mos profil bo'lmasa yaratamiz - aks holda, masalan
     // "Mijoz"ga o'tkazilgan kontragentda mijoz profili (kredit limit va h.k.)
     // bo'lmay qoladi. Mavjud profilga tegmaymiz.
     if (body.type && body.type !== before.type) {
@@ -82,10 +82,10 @@ export async function PATCH(
   }
 }
 
-// O'chirish — "yumshoq": yozuv bazadan o'chmaydi, faqat ro'yxatlardan
+// O'chirish - "yumshoq": yozuv bazadan o'chmaydi, faqat ro'yxatlardan
 // yashiriladi (deletedAt). Shunda eski buyurtma/to'lovlar tarixi buzilmaydi.
 // Lekin qarzi bor yoki tizim foydalanuvchisiga bog'langan kontragent
-// o'chirilmaydi — aks holda qarz hisobotlardan jimgina g'oyib bo'lardi.
+// o'chirilmaydi - aks holda qarz hisobotlardan jimgina g'oyib bo'lardi.
 export async function DELETE(
   _req: Request,
   { params }: { params: Promise<{ id: string }> }
@@ -102,7 +102,7 @@ export async function DELETE(
 
     if (party.employee?.userId) {
       return jsonErr(
-        "Bu xodim tizim foydalanuvchisiga bog'langan — avval Sozlamalar → Foydalanuvchilar bo'limida foydalanuvchini o'chiring yoki bloklang.",
+        "Bu xodim tizim foydalanuvchisiga bog'langan - avval Sozlamalar → Foydalanuvchilar bo'limida foydalanuvchini o'chiring yoki bloklang.",
         409
       );
     }

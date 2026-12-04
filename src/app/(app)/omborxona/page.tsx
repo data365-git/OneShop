@@ -20,11 +20,13 @@ export default async function WarehousePage({
     q?: string;
     categoryId?: string;
     page?: string;
+    sort?: string;
+    size?: string;
   }>;
 }) {
   const sp = await searchParams;
   const isLowStock = sp.filter === "low-stock";
-  const pageSize = 30;
+  const pageSize = [20, 50, 100].includes(Number(sp.size)) ? Number(sp.size) : 20;
   const pageNum = Math.max(1, Number(sp.page) || 1);
   function hrefWith(patch: Record<string, string | undefined>) {
     const params = new URLSearchParams();
@@ -50,7 +52,7 @@ export default async function WarehousePage({
   const [products, productCount, rolls, lots, categories] = await Promise.all([
     prisma.catalogProduct.findMany({
       where: productWhere,
-      orderBy: { name: "asc" },
+      orderBy: sp.sort === "name_desc" ? { name: "desc" } : sp.sort === "new" ? { createdAt: "desc" } : { name: "asc" },
       skip: (pageNum - 1) * pageSize,
       take: pageSize,
       include: {
@@ -211,6 +213,7 @@ export default async function WarehousePage({
         <div className="p-4 border-b border-border">
           <h3 className="font-bold mb-3">Katalog mahsulotlari</h3>
           <ListToolbar
+        settings={{ pageKey: "omborxona", title: "Omborxona", sizes: [20, 50, 100], defaultSize: 20, sorts: [{ key: "name", label: "Nomi (A-Z)" }, { key: "name_desc", label: "Nomi (Z-A)" }, { key: "new", label: "Avval yangilari" }], defaultSort: "name" }}
             searchPlaceholder="Nomi yoki SKU bo'yicha qidirish..."
             selects={[
               {
@@ -229,7 +232,7 @@ export default async function WarehousePage({
           />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-[13px]">
+            <table className="w-full text-[13px]" data-page-table="omborxona">
               <thead>
                 <tr className="text-[11px] tracking-wider font-bold text-ink-soft uppercase border-b border-border bg-panel-2">
                   <th className="text-left px-5 py-3">Nomi</th>

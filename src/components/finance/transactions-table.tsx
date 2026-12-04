@@ -1,13 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  Columns3,
-  GripVertical,
-  ArrowUp,
-  ArrowDown,
-  RotateCcw,
   Edit2,
   Trash2,
   ReceiptText,
@@ -27,146 +22,10 @@ import type { FinanceOptions } from "@/lib/finance-options";
 import type { PaymentRow } from "@/lib/finance";
 import { DirBadge, StatusBadge, ColorDot, postJson } from "./ui";
 import { EditPaymentModal, BatchEditModal, ReceiptModal } from "./modals";
-
-// ── Ustunlar ────────────────────────────────────────────────────
-
-export const COLUMN_KEYS = [
-  "number",
-  "receipt",
-  "date",
-  "dir",
-  "category",
-  "description",
-  "account",
-  "counterparty",
-  "department",
-  "responsible",
-  "source",
-  "project",
-  "method",
-  "amount",
-  "usd",
-  "currency",
-  "status",
-  "actions",
-] as const;
-export type ColumnKey = (typeof COLUMN_KEYS)[number];
-
-export const COLUMN_LABEL: Record<ColumnKey, string> = {
-  number: "Raqam",
-  receipt: "Chek",
-  date: "Sana va vaqt",
-  dir: "Tur",
-  category: "Kategoriya",
-  description: "Izoh",
-  account: "Hisob",
-  counterparty: "Kontragent",
-  department: "Bo'lim",
-  responsible: "Kim (mas'ul)",
-  source: "Manba",
-  project: "Loyiha",
-  method: "To'lov usuli",
-  amount: "Summa",
-  usd: "Dollar ekv.",
-  currency: "Valyuta",
-  status: "Holat",
-  actions: "Amallar",
-};
-
-const DEFAULT_VISIBLE: Record<ColumnKey, boolean> = {
-  number: true,
-  receipt: false,
-  date: true,
-  dir: true,
-  category: true,
-  description: true,
-  account: true,
-  counterparty: true,
-  department: true,
-  responsible: false,
-  source: true,
-  project: false,
-  method: false,
-  amount: true,
-  usd: false,
-  currency: false,
-  status: true,
-  actions: true,
-};
+import { usePageColumns } from "@/lib/page-settings";
+import { COLUMN_LABEL, TX_COLUMNS, type ColumnKey } from "@/lib/finance-columns";
 
 const RIGHT: ColumnKey[] = ["amount", "usd", "actions"];
-const VISIBLE_KEY = "oneshop_finance_columns_v1";
-const ORDER_KEY = "oneshop_finance_column_order_v1";
-
-function isKey(v: unknown): v is ColumnKey {
-  return typeof v === "string" && (COLUMN_KEYS as readonly string[]).includes(v);
-}
-
-function readVisible(): Record<ColumnKey, boolean> {
-  try {
-    const raw = localStorage.getItem(VISIBLE_KEY);
-    if (!raw) return DEFAULT_VISIBLE;
-    const parsed = JSON.parse(raw) as Record<string, unknown>;
-    const out = { ...DEFAULT_VISIBLE };
-    for (const k of COLUMN_KEYS) if (typeof parsed[k] === "boolean") out[k] = parsed[k] as boolean;
-    return out;
-  } catch {
-    return DEFAULT_VISIBLE;
-  }
-}
-
-function readOrder(): ColumnKey[] {
-  try {
-    const raw = localStorage.getItem(ORDER_KEY);
-    const parsed: unknown = raw ? JSON.parse(raw) : null;
-    const stored = Array.isArray(parsed) ? parsed.filter(isKey) : [];
-    const unique = [...new Set(stored)];
-    for (const k of COLUMN_KEYS) if (!unique.includes(k)) unique.push(k);
-    return unique;
-  } catch {
-    return [...COLUMN_KEYS];
-  }
-}
-
-function store(key: string, value: unknown) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    // saqlanmasa ham joriy oynada ishlayveradi
-  }
-}
-
-function useColumns() {
-  const [visible, setVisible] = useState<Record<ColumnKey, boolean>>(DEFAULT_VISIBLE);
-  const [order, setOrder] = useState<ColumnKey[]>([...COLUMN_KEYS]);
-  // localStorage faqat brauzerda - birinchi chizilgandan keyin o'qiladi
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- brauzer xotirasidan bir marta tiklash
-    setVisible(readVisible());
-    setOrder(readOrder());
-  }, []);
-  return {
-    visible,
-    order,
-    toggle(key: ColumnKey) {
-      setVisible((prev) => {
-        const next = { ...prev, [key]: !prev[key] };
-        store(VISIBLE_KEY, next);
-        return next;
-      });
-    },
-    reorder(next: ColumnKey[]) {
-      setOrder(next);
-      store(ORDER_KEY, next);
-    },
-    reset() {
-      setVisible(DEFAULT_VISIBLE);
-      setOrder([...COLUMN_KEYS]);
-      store(VISIBLE_KEY, DEFAULT_VISIBLE);
-      store(ORDER_KEY, [...COLUMN_KEYS]);
-    },
-  };
-}
 
 // ── Jadval ──────────────────────────────────────────────────────
 
@@ -183,17 +42,13 @@ export default function TransactionsTable({
   openId?: string | null;
 }) {
   const router = useRouter();
-  const cols = useColumns();
+  const { visible: columns } = usePageColumns("tranzaksiyalar", TX_COLUMNS);
   const { confirm, alert, Dialog } = useDialog();
-  const [columnsOpen, setColumnsOpen] = useState(false);
-  const [dragged, setDragged] = useState<ColumnKey | null>(null);
-  const [dragOver, setDragOver] = useState<ColumnKey | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [editing, setEditing] = useState<PaymentRow | null>(null);
   const [receipt, setReceipt] = useState<PaymentRow | null>(null);
   const [batchOpen, setBatchOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!openId) return;
@@ -215,15 +70,6 @@ export default function TransactionsTable({
   }, [rows]);
 
   useEffect(() => {
-    if (!columnsOpen) return;
-    const onDown = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setColumnsOpen(false);
-    };
-    document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
-  }, [columnsOpen]);
-
-  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape" && selected.length > 0 && !editing && !batchOpen && !receipt) setSelected([]);
     };
@@ -231,7 +77,6 @@ export default function TransactionsTable({
     return () => window.removeEventListener("keydown", onKey);
   }, [selected.length, editing, batchOpen, receipt]);
 
-  const columns = cols.order.filter((k) => cols.visible[k]);
   const selectedRows = useMemo(() => rows.filter((r) => selected.includes(r.id)), [rows, selected]);
   const totals = useMemo(() => {
     const byCur = new Map<string, { in: number; out: number }>();
@@ -249,22 +94,6 @@ export default function TransactionsTable({
 
   function toggleRow(id: string) {
     setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
-  }
-
-  function moveColumn(key: ColumnKey, dir: -1 | 1) {
-    const i = cols.order.indexOf(key);
-    const j = i + dir;
-    if (j < 0 || j >= cols.order.length) return;
-    const next = [...cols.order];
-    [next[i], next[j]] = [next[j], next[i]];
-    cols.reorder(next);
-  }
-
-  function dropColumn(target: ColumnKey) {
-    if (!dragged || dragged === target) return;
-    const next = cols.order.filter((k) => k !== dragged);
-    next.splice(next.indexOf(target), 0, dragged);
-    cols.reorder(next);
   }
 
   const [exporting, setExporting] = useState(false);
@@ -416,85 +245,11 @@ export default function TransactionsTable({
   return (
     <>
       {Dialog}
-      <div className="flex justify-end px-3 pt-3">
-        <div ref={menuRef} className="relative">
-          <button
-            type="button"
-            onClick={() => setColumnsOpen((o) => !o)}
-            aria-expanded={columnsOpen}
-            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-border text-xs font-semibold text-ink-soft hover:bg-gray-50"
-          >
-            <Columns3 size={14} /> Ustunlar
-          </button>
-          {columnsOpen && (
-            <div className="absolute right-0 z-30 mt-1.5 w-64 rounded-xl border border-border bg-panel shadow-lg p-2 animate-fadeIn" role="menu" aria-label="Ustunlar">
-              <div className="flex items-center justify-between px-1 pb-2 mb-1 border-b border-border">
-                <span className="text-xs font-bold text-ink-soft uppercase tracking-wider">Ustunlar</span>
-                <button type="button" onClick={cols.reset} className="inline-flex items-center gap-1 text-xs text-primary font-semibold">
-                  <RotateCcw size={12} /> Standart tartib
-                </button>
-              </div>
-              <div className="max-h-80 overflow-auto">
-                {cols.order.map((key, i) => (
-                  <div
-                    key={key}
-                    draggable
-                    onDragStart={() => setDragged(key)}
-                    onDragEnd={() => {
-                      setDragged(null);
-                      setDragOver(null);
-                    }}
-                    onDragOver={(e) => {
-                      e.preventDefault();
-                      setDragOver(key);
-                    }}
-                    onDrop={() => {
-                      dropColumn(key);
-                      setDragged(null);
-                      setDragOver(null);
-                    }}
-                    className={cn(
-                      "flex items-center gap-1.5 px-1 py-1 rounded-lg text-sm",
-                      dragOver === key && dragged !== key && "bg-primary/10",
-                      dragged === key && "opacity-50"
-                    )}
-                  >
-                    <GripVertical size={14} className="text-ink-soft cursor-grab shrink-0" aria-hidden />
-                    <label className="flex-1 flex items-center gap-2 cursor-pointer">
-                      <input type="checkbox" checked={cols.visible[key]} onChange={() => cols.toggle(key)} />
-                      {COLUMN_LABEL[key]}
-                    </label>
-                    <button
-                      type="button"
-                      disabled={i === 0}
-                      onClick={() => moveColumn(key, -1)}
-                      aria-label={`Yuqoriga: ${COLUMN_LABEL[key]}`}
-                      className="p-0.5 rounded hover:bg-gray-100 disabled:opacity-30"
-                    >
-                      <ArrowUp size={13} />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={i === cols.order.length - 1}
-                      onClick={() => moveColumn(key, 1)}
-                      aria-label={`Pastga: ${COLUMN_LABEL[key]}`}
-                      className="p-0.5 rounded hover:bg-gray-100 disabled:opacity-30"
-                    >
-                      <ArrowDown size={13} />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-
       <div className="overflow-x-auto">
-        <table className="w-full text-[13px]">
+        <table className="w-full text-[13px]" data-page-table="tranzaksiyalar">
           <thead>
             <tr className="text-[11px] tracking-wider font-bold text-ink-soft uppercase border-b border-border bg-panel-2">
-              <th className="w-12 px-3 py-3">
+              <th className="w-12 px-3 py-3" data-noexport>
                 <input
                   type="checkbox"
                   className="size-[18px] align-middle cursor-pointer accent-[var(--color-primary)]"
@@ -528,7 +283,7 @@ export default function TransactionsTable({
                   )}
                 >
                   {/* Katak atrofini bosish ham tanlaydi (kichik katakka tegish oson bo'lsin) */}
-                  <td
+                  <td data-noexport
                     className="px-3 py-2.5 cursor-pointer"
                     onClick={(e) => {
                       e.stopPropagation();

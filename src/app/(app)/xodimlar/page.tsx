@@ -17,12 +17,14 @@ import type { Prisma } from "@prisma/client";
 export default async function EmployeesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; page?: string; holat?: string; hisob?: string }>;
+  searchParams: Promise<{ q?: string; page?: string;
+    sort?: string;
+    size?: string; holat?: string; hisob?: string }>;
 }) {
   const sp = await searchParams;
   const session = await getSession();
   const canPayroll = hasPermission(session, "payroll.read");
-  const pageSize = 30;
+  const pageSize = [20, 50, 100].includes(Number(sp.size)) ? Number(sp.size) : 20;
   const pageNum = Math.max(1, Number(sp.page) || 1);
   const holat = sp.holat === "ketgan" || sp.holat === "hammasi" ? sp.holat : "faol";
   function hrefWith(patch: Record<string, string | undefined>) {
@@ -70,7 +72,7 @@ export default async function EmployeesPage({
         counterparty: true,
         user: { select: { username: true, role: true, isActive: true, mustChangePassword: true, lastLoginAt: true, customRole: { select: { label: true } } } },
       },
-      orderBy: { counterparty: { name: "asc" } },
+      orderBy: sp.sort === "name_desc" ? { counterparty: { name: "desc" } } : { counterparty: { name: "asc" } },
       skip: (pageNum - 1) * pageSize,
       take: pageSize,
     }),
@@ -89,6 +91,7 @@ export default async function EmployeesPage({
       />
       <SectionTabs tabs={STAFF_TABS} />
       <ListToolbar
+        settings={{ pageKey: "xodimlar", title: "Xodimlar", sizes: [20, 50, 100], defaultSize: 20, sorts: [{ key: "name", label: "Ism (A-Z)" }, { key: "name_desc", label: "Ism (Z-A)" }], defaultSort: "name" }}
         searchPlaceholder="Ism, lavozim, telefon yoki login..."
         selects={[
           {
@@ -113,7 +116,7 @@ export default async function EmployeesPage({
       />
 
       <div className="panel overflow-x-auto">
-        <table className="w-full text-[13px]">
+        <table className="w-full text-[13px]" data-page-table="xodimlar">
           <thead>
             <tr className="text-[11px] tracking-wider font-bold text-ink-soft uppercase border-b border-border bg-panel-2">
               <th className="text-left px-5 py-3">Ismi</th>

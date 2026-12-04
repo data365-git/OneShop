@@ -1,4 +1,4 @@
-// Telegram Bot webhook — kelayotgan update'larni qabul qiladi.
+// Telegram Bot webhook - kelayotgan update'larni qabul qiladi.
 // Setup: TELEGRAM_BOT_TOKEN va TELEGRAM_WEBHOOK_SECRET .env'da.
 // Webhook o'rnatish: POST /api/telegram/setup
 
@@ -30,15 +30,15 @@ import { NextResponse } from "next/server";
 import type { OrderStatus } from "@prisma/client";
 
 // Savdo (retail/wholesale) buyurtmalari "Yetkazilmoqda"ga, ishlab chiqarish
-// buyurtmalari esa "Tayyor"ga yetganda haydovchiga topshiriladi — ikkala
+// buyurtmalari esa "Tayyor"ga yetganda haydovchiga topshiriladi - ikkala
 // bosqich ham "hali yetkazilmagan, lekin haydovchiga tayyor" degani.
 const ACTIVE_DELIVERY_STATUSES: OrderStatus[] = ["YETKAZILMOQDA", "READY"];
 const DELIVERED_STATUSES: OrderStatus[] = ["YAKUNLANDI", "DELIVERED"];
 
-// Aniq GPS koordinata bazada yo'q — "Manzil" oddiy matn maydoni. Agar shu
+// Aniq GPS koordinata bazada yo'q - "Manzil" oddiy matn maydoni. Agar shu
 // maydonga tayyor Google Maps (yoki boshqa) havola qo'yilgan bo'lsa (masalan,
 // mijoz Telegram'da joylashuvini yuborgan, sotuvchi o'sha havolani nusxalab
-// shu yerga qo'ygan bo'lsa) — uni o'zgartirmasdan ishlatamiz, chunki u aniq
+// shu yerga qo'ygan bo'lsa) - uni o'zgartirmasdan ishlatamiz, chunki u aniq
 // nuqtaga ishora qiladi. Aks holda matn bo'yicha Maps qidiruviga tushamiz.
 function mapsLink(address: string): string {
   const trimmed = address.trim();
@@ -83,11 +83,11 @@ interface Update {
   };
 }
 
-// Foydalanuvchini Telegram ID bo'yicha topadi — bazada to'g'ridan-to'g'ri
+// Foydalanuvchini Telegram ID bo'yicha topadi - bazada to'g'ridan-to'g'ri
 // (metadata.telegram_id). Oldin birinchi 200 ta kontragent olinib, ular
 // ichidan qidirilardi: kontragentlar 200 dan oshgach, yangi qo'shilganlar
 // botga kirgandan keyin ham "avval /start" xatosini olardi. Bir nechta
-// yozuv mos kelsa — eng oxirgi yangilangani (ya'ni hozirgina /start
+// yozuv mos kelsa - eng oxirgi yangilangani (ya'ni hozirgina /start
 // qilib bog'langani) olinadi.
 async function findByTelegramId(tgId: number, type?: "OTHER") {
   return prisma.counterparty.findFirst({
@@ -104,10 +104,10 @@ function normalizePhone(s: string): string {
   return s.replace(/\D/g, "").replace(/^998/, "+998");
 }
 
-// Telegram klaviaturasi qurilmada saqlanib qoladi — bot yangilansa ham,
+// Telegram klaviaturasi qurilmada saqlanib qoladi - bot yangilansa ham,
 // bot yangi reply_markup yubormaguncha eski tugmalar ko'rinib turadi.
 // Shuning uchun har bir javobga joriy rolga mos klaviaturani qayta
-// biriktiramiz — shu bilan u o'z-o'zidan yangilanib boradi.
+// biriktiramiz - shu bilan u o'z-o'zidan yangilanib boradi.
 function keyboardFor(type: string) {
   if (type === "SUPPLIER") return supplierKeyboard;
   if (type === "CLIENT") return clientKeyboard;
@@ -184,21 +184,21 @@ async function handleContact(msg: TelegramMessage) {
   if (found.role === "SUPPLIER") {
     await sendMessage(
       msg.chat.id,
-      `✅ Sizni topdim — <b>${escape(found.counterparty!.name)}</b>\n\n` +
+      `✅ Sizni topdim - <b>${escape(found.counterparty!.name)}</b>\n\n` +
         `Siz <b>ta'minotchi</b>siz.`,
       { reply_markup: supplierKeyboard }
     );
   } else if (found.role === "CLIENT") {
     await sendMessage(
       msg.chat.id,
-      `✅ Sizni topdim — <b>${escape(found.counterparty!.name)}</b>\n\n` +
+      `✅ Sizni topdim - <b>${escape(found.counterparty!.name)}</b>\n\n` +
         `Xush kelibsiz, aziz mijoz!`,
       { reply_markup: clientKeyboard }
     );
   } else if (found.role === "DRIVER") {
     await sendMessage(
       msg.chat.id,
-      `✅ Sizni topdim — <b>${escape(found.counterparty!.name)}</b>\n\n` +
+      `✅ Sizni topdim - <b>${escape(found.counterparty!.name)}</b>\n\n` +
         `Siz <b>haydovchi</b>siz.`,
       { reply_markup: driverKeyboard }
     );
@@ -211,7 +211,7 @@ interface DriverOrClientMeta {
   awaiting_order_request?: boolean;
 }
 
-// Menyu tugmalarining matni — erkin matn kutilayotganda ham, foydalanuvchi
+// Menyu tugmalarining matni - erkin matn kutilayotganda ham, foydalanuvchi
 // tugma bossa, buni "buyurtma matni" deb noto'g'ri qabul qilib qo'ymaslik
 // uchun ro'yxat.
 const MENU_BUTTON_HINTS = [
@@ -243,7 +243,7 @@ async function handleVoice(msg: TelegramMessage) {
   if (!isGeminiConfigured()) {
     await sendMessage(
       chatId,
-      "Kechirasiz, hozircha ovozli xabarlar qabul qilinmaydi — iltimos, matn qilib yozing.",
+      "Kechirasiz, hozircha ovozli xabarlar qabul qilinmaydi - iltimos, matn qilib yozing.",
       { reply_markup: keyboardFor(user.type) }
     );
     return;
@@ -264,14 +264,14 @@ async function handleVoice(msg: TelegramMessage) {
     console.error("[Telegram webhook] ovozli xabarni o'girishda xato:", e);
     await sendMessage(
       chatId,
-      "Kechirasiz, ovozli xabarni tushunolmadim — iltimos, matn qilib yozing.",
+      "Kechirasiz, ovozli xabarni tushunolmadim - iltimos, matn qilib yozing.",
       { reply_markup: keyboardFor(user.type) }
     );
   }
 }
 
 async function handleText(msg: TelegramMessage, overrideText?: string) {
-  // overrideText — ovozli xabar Gemini orqali matnga o'girilganda shu yerdan
+  // overrideText - ovozli xabar Gemini orqali matnga o'girilganda shu yerdan
   // keladi (handleVoice), aks holda foydalanuvchi yozgan matnning o'zi.
   const text = overrideText ?? msg.text ?? "";
   const chatId = msg.chat.id;
@@ -305,7 +305,7 @@ async function handleText(msg: TelegramMessage, overrideText?: string) {
   }
 
   // Mijoz "📦 Yangi buyurtma"ni bosgandan keyin yuborgan KEYINGI erkin
-  // matn — bu uning so'rovi. Menyu tugmasi bosilsa (masalan fikridan
+  // matn - bu uning so'rovi. Menyu tugmasi bosilsa (masalan fikridan
   // qaytib "Buyurtmalarim"ni bossa), buni so'rov deb hisoblamaymiz.
   if (
     user.type === "CLIENT" &&
@@ -319,7 +319,7 @@ async function handleText(msg: TelegramMessage, overrideText?: string) {
     await prisma.notification.create({
       data: {
         type: "INFO",
-        title: `🆕 Yangi buyurtma so'rovi — ${user.name}`,
+        title: `🆕 Yangi buyurtma so'rovi - ${user.name}`,
         body: text,
         link: `/mijozlar/${user.id}`,
       },
@@ -327,7 +327,7 @@ async function handleText(msg: TelegramMessage, overrideText?: string) {
     await prisma.counterpartyNote.create({
       data: {
         counterpartyId: user.id,
-        text: `[Telegram bot — Yangi buyurtma so'rovi]\n${text}`,
+        text: `[Telegram bot - Yangi buyurtma so'rovi]\n${text}`,
       },
     });
     await sendMessage(
@@ -337,7 +337,7 @@ async function handleText(msg: TelegramMessage, overrideText?: string) {
       { reply_markup: kb }
     );
     await sendGroupMessage(
-      `🆕 <b>Yangi buyurtma so'rovi</b> — ${escape(user.name)}\n${escape(text)}`
+      `🆕 <b>Yangi buyurtma so'rovi</b> - ${escape(user.name)}\n${escape(text)}`
     ).catch(() => {});
     return;
   }
@@ -382,13 +382,13 @@ async function handleText(msg: TelegramMessage, overrideText?: string) {
         .map((p) => {
           const isOut = p.type === "CASH_OUT" || p.type === "BANK_OUT";
           const d = new Date(p.date).toLocaleDateString("ru-RU");
-          return `${isOut ? "➖" : "➕"} ${d} — ${p.amount.toLocaleString("ru-RU")} ${p.currency}` +
+          return `${isOut ? "➖" : "➕"} ${d} - ${p.amount.toLocaleString("ru-RU")} ${p.currency}` +
             (p.description ? ` (${escape(p.description)})` : "");
         })
         .join("\n");
       await sendMessage(
         chatId,
-        `<b>${escape(user.name)} — to'lovlar tarixi</b>\n\n${lines}`,
+        `<b>${escape(user.name)} - to'lovlar tarixi</b>\n\n${lines}`,
         { reply_markup: kb }
       );
       return;
@@ -413,7 +413,7 @@ async function handleText(msg: TelegramMessage, overrideText?: string) {
       const lines = orders
         .map(
           (o) =>
-            `📋 ${escape(o.orderNumber)} — ${orderStatusLabel[o.status]} —${(o.agreedAmount ?? 0).toLocaleString("ru-RU")} ${o.orderCurrency}`
+            `📋 ${escape(o.orderNumber)} - ${orderStatusLabel[o.status]} -${(o.agreedAmount ?? 0).toLocaleString("ru-RU")} ${o.orderCurrency}`
         )
         .join("\n");
       await sendMessage(chatId, `<b>Buyurtmalaringiz:</b>\n${lines}`, {
@@ -450,7 +450,7 @@ async function handleText(msg: TelegramMessage, overrideText?: string) {
       await sendMessage(
         chatId,
         "Qaysi buyurtmani yetkazganingizni belgilash uchun " +
-          "«📋 Bugungi yetkazishlar»ni oching — har bir buyurtma tagida " +
+          "«📋 Bugungi yetkazishlar»ni oching - har bir buyurtma tagida " +
           "o'zining «✅ Yetkazdim» tugmasi bor.",
         { reply_markup: kb }
       );
@@ -484,7 +484,7 @@ async function handleText(msg: TelegramMessage, overrideText?: string) {
         .slice(0, 10)
         .map(
           (o) =>
-            `${o.deliveryPaidAt ? "✅" : "⏳"} ${escape(o.orderNumber)} — ${(o.deliveryCost ?? 0).toLocaleString("ru-RU")} so'm` +
+            `${o.deliveryPaidAt ? "✅" : "⏳"} ${escape(o.orderNumber)} - ${(o.deliveryCost ?? 0).toLocaleString("ru-RU")} so'm` +
             (o.deliveryPaidAt ? "" : " (to'lanmagan)")
         )
         .join("\n");
@@ -509,9 +509,9 @@ async function sendDeliveryList(
   driver: { phone: string | null },
   kb?: ReturnType<typeof keyboardFor>
 ) {
-  // Faqat SHU haydovchiga biriktirilgan yetkazishlar — telefon bo'yicha.
+  // Faqat SHU haydovchiga biriktirilgan yetkazishlar - telefon bo'yicha.
   // Sana filtri qo'llanilmaydi: yetkazish kechikkan bo'lsa ham (rejalashtirilgan
-  // sana o'tib ketgan bo'lsa ham), u hali "Yetkazilmoqda" holatida ekan —
+  // sana o'tib ketgan bo'lsa ham), u hali "Yetkazilmoqda" holatida ekan -
   // botdan g'oyib bo'lmasligi kerak.
   const driverPhoneNorm = normalizePhone(driver.phone ?? "");
   const allActive = await prisma.order.findMany({
@@ -536,16 +536,16 @@ async function sendDeliveryList(
     reply_markup: kb,
   });
 
-  // Har bir buyurtma — alohida xabar, o'zining "Yetkazdim" tugmasi bilan
+  // Har bir buyurtma - alohida xabar, o'zining "Yetkazdim" tugmasi bilan
   // (bitta umumiy tugma qaysi buyurtmaga tegishli ekanini bildirmasdi).
   for (const o of orders) {
     const overdue = o.expectedDeliveryDate && o.expectedDeliveryDate < today;
-    const address = o.deliveryAddress || "—";
+    const address = o.deliveryAddress || "-";
     const text =
       `${overdue ? "⚠️ KECHIKMOQDA" : "🚚"} <b>${escape(o.orderNumber)}</b>\n` +
-      `👤 ${escape(o.client?.name ?? "—")}\n` +
+      `👤 ${escape(o.client?.name ?? "-")}\n` +
       `📍 <a href="${mapsLink(address)}">${escape(address)}</a>\n` +
-      `📱 ${escape(o.client?.phone ?? "—")}`;
+      `📱 ${escape(o.client?.phone ?? "-")}`;
     await sendMessage(chatId, text, {
       reply_markup: {
         inline_keyboard: [
@@ -605,7 +605,7 @@ async function handleCallback(query: NonNullable<Update["callback_query"]>) {
   }
 
   // Savdo buyurtmasi uchun keyingi bosqich "Yakunlandi", ishlab chiqarish
-  // buyurtmasi uchun "Yetkazildi" — ikkalasi ham o'sha pipeline'ning
+  // buyurtmasi uchun "Yetkazildi" - ikkalasi ham o'sha pipeline'ning
   // "topshirildi" bosqichi, shuning uchun holat grafigidan olinadi.
   const flow = stagesFor(order.type);
   const nextStatus = flow[flow.indexOf(order.status) + 1] as OrderStatus;
@@ -631,20 +631,20 @@ async function handleCallback(query: NonNullable<Update["callback_query"]>) {
     await editMessageText(
       query.message.chat.id,
       query.message.message_id,
-      `✅ <b>YETKAZILDI</b> — ${escape(order.orderNumber)}`,
+      `✅ <b>YETKAZILDI</b> - ${escape(order.orderNumber)}`,
       { reply_markup: { inline_keyboard: [] } }
     );
   }
   await sendGroupMessage(
     `🚚✅ <b>Yetkazib berildi!</b>\n` +
       `📦 ${escape(order.orderNumber)}\n` +
-      `👤 ${escape(order.clientNameSnapshot ?? "—")} — ${escape(order.clientPhoneSnapshot ?? "—")}\n` +
+      `👤 ${escape(order.clientNameSnapshot ?? "-")} - ${escape(order.clientPhoneSnapshot ?? "-")}\n` +
       `🧑‍✈️ ${escape(driver.name)}`
   ).catch(() => {});
 
-  // Qabul qiluvchi ham botdan foydalansa (telefon raqami orqali topilsa) —
+  // Qabul qiluvchi ham botdan foydalansa (telefon raqami orqali topilsa) -
   // undan "oldingizmi?" deb so'raladi. Topilmasa (u bot bilan tanishmagan),
-  // jim o'tkazib yuboriladi — haydovchi tomonidan belgilangani yetarli.
+  // jim o'tkazib yuboriladi - haydovchi tomonidan belgilangani yetarli.
   if (order.receiverPhone) {
     const receiverPhoneNorm = normalizePhone(order.receiverPhone);
     const receiver = await prisma.counterparty.findFirst({
@@ -699,14 +699,14 @@ async function handleReceiptCallback(
       await editMessageText(
         query.message.chat.id,
         query.message.message_id,
-        `❌ <b>${escape(order.orderNumber)}</b> — qabul qilinmagani bildirildi`,
+        `❌ <b>${escape(order.orderNumber)}</b> - qabul qilinmagani bildirildi`,
         { reply_markup: { inline_keyboard: [] } }
       );
     }
     await sendGroupMessage(
       `🚨 <b>Diqqat! Mijoz olmadi</b>\n` +
         `📦 ${escape(order.orderNumber)}\n` +
-        `👤 ${escape(order.clientNameSnapshot ?? "—")} — ${escape(order.clientPhoneSnapshot ?? order.receiverPhone ?? "—")}\n` +
+        `👤 ${escape(order.clientNameSnapshot ?? "-")} - ${escape(order.clientPhoneSnapshot ?? order.receiverPhone ?? "-")}\n` +
         `👉 Tezroq bog'laning!`
     ).catch(() => {});
     return;
@@ -722,12 +722,12 @@ async function handleReceiptCallback(
     await editMessageText(
       query.message.chat.id,
       query.message.message_id,
-      `✅ <b>${escape(order.orderNumber)}</b> — qabul qilingani tasdiqlandi. Rahmat!`,
+      `✅ <b>${escape(order.orderNumber)}</b> - qabul qilingani tasdiqlandi. Rahmat!`,
       { reply_markup: { inline_keyboard: [] } }
     );
   }
 
-  // Meeting'da aytilganidek — tasdiqlagandan keyin joriy hisob-kitob
+  // Meeting'da aytilganidek - tasdiqlagandan keyin joriy hisob-kitob
   // (schyot) yuboriladi, toki mijoz qarzini har safar eslab tursin.
   if (order.clientId) {
     const debtAgg = await prisma.order.aggregate({
@@ -761,7 +761,7 @@ export async function POST(req: Request) {
 
     // Guruh ID'sini topish rejimi: TELEGRAM_GROUP_CHAT_ID hali sozlanmagan
     // bo'lsa, bot qo'shilgan har qanday guruh/superguruhdagi xabarga o'sha
-    // guruhning ID'sini javob qilib yozadi — shuni nusxalab, .env'ga
+    // guruhning ID'sini javob qilib yozadi - shuni nusxalab, .env'ga
     // GROUP_CHAT_ID sifatida saqlash kifoya. Sozlangandan keyin bu bloк
     // ishlamay qoladi (jim, spam qilmaydi).
     const chatType = update.message?.chat.type;

@@ -1,15 +1,15 @@
-// Ishlab chiqarish — retsept (BOM) asosida xomashyo iste'moli.
+// Ishlab chiqarish - retsept (BOM) asosida xomashyo iste'moli.
 //
 // Acham-fashion'dan o'rganilgan naqshlar (backend/src/routes/entries.ts):
-//  - Retsept HAR DOIM jonli o'qiladi (snapshot emas) — ingredient miqdorini
+//  - Retsept HAR DOIM jonli o'qiladi (snapshot emas) - ingredient miqdorini
 //    o'zgartirsangiz, hali iste'mol qilinmagan buyurtmalarga ta'sir qiladi.
-//  - Yetishmovchilik BLOKLAMAYDI — clamp-at-zero, faqat ogohlantiradi
-//    (meeting: "Yetmasa — ogohlantirish", Acham: Math.max(0, ...)).
+//  - Yetishmovchilik BLOKLAMAYDI - clamp-at-zero, faqat ogohlantiradi
+//    (meeting: "Yetmasa - ogohlantirish", Acham: Math.max(0, ...)).
 //  - Iste'mol FIZIK voqeaga bog'langan (bizda: READY bosqichiga o'tish),
-//    status maydonining o'ziga emas — qayta-qayta chaqirilsa ham xato
+//    status maydonining o'ziga emas - qayta-qayta chaqirilsa ham xato
 //    bo'lmasligi uchun faqat holat chegarasidan o'tganda ishga tushadi.
-//  - Bekor qilinsa / orqaga qaytarilsa — TESKARI qaytariladi (Acham buni
-//    qilmagan — bu bizning ustunligimiz).
+//  - Bekor qilinsa / orqaga qaytarilsa - TESKARI qaytariladi (Acham buni
+//    qilmagan - bu bizning ustunligimiz).
 
 import type { Prisma } from "@prisma/client";
 
@@ -24,7 +24,7 @@ export interface MaterialRequirement {
 
 /**
  * Buyurtma mahsulotlari uchun retsept asosida qancha xomashyo kerakligini
- * hisoblaydi va joriy ombordagi miqdor bilan solishtiradi.  Faqat o'qiydi —
+ * hisoblaydi va joriy ombordagi miqdor bilan solishtiradi.  Faqat o'qiydi -
  * hech narsani o'zgartirmaydi.  PROCESSING bosqichiga o'tishda ogohlantirish
  * uchun ishlatiladi.
  */
@@ -41,8 +41,8 @@ export async function computeRecipeRequirements(
   const needed = new Map<string, number>();
 
   for (const item of items) {
-    // Zakazda aynan qaysi variant tanlangan bo'lsa — o'shani ishlatamiz
-    // (masalan "arzonroq"/"qimmatroq" formulasi). Tanlanmagan bo'lsa —
+    // Zakazda aynan qaysi variant tanlangan bo'lsa - o'shani ishlatamiz
+    // (masalan "arzonroq"/"qimmatroq" formulasi). Tanlanmagan bo'lsa -
     // eski xatti-harakat: mahsulotning birinchi faol retsepti.
     const recipe = item.recipeId
       ? await tx.recipe.findUnique({
@@ -54,7 +54,7 @@ export async function computeRecipeRequirements(
           orderBy: { createdAt: "asc" },
           include: { ingredients: true },
         });
-    if (!recipe) continue; // retsept yo'q — xomashyo talab qilinmaydi (masalan, savdo tovarlari)
+    if (!recipe) continue; // retsept yo'q - xomashyo talab qilinmaydi (masalan, savdo tovarlari)
 
     const scale = item.quantity / (recipe.outputQty || 1);
     for (const ing of recipe.ingredients) {
@@ -102,10 +102,10 @@ export async function computeRecipeRequirements(
 }
 
 /**
- * Xomashyoni haqiqatda ayiradi (StockMovement OUT) — READY bosqichiga
+ * Xomashyoni haqiqatda ayiradi (StockMovement OUT) - READY bosqichiga
  * o'tganda chaqiriladi.  Lotlarni FIFO (eng eski birinchi) tartibda
  * kamaytiradi, InventoryLot.qty manfiy bo'lib qolmasligi uchun 0 da
- * to'xtaydi (Acham naqshi).  Yetmagan qism jimgina hisobdan chiqadi —
+ * to'xtaydi (Acham naqshi).  Yetmagan qism jimgina hisobdan chiqadi -
  * chunki bu bosqichda ogohlantirish allaqachon PROCESSING'da berilgan.
  */
 export interface LowStockHit {
@@ -158,7 +158,7 @@ export async function consumeMaterialsForOrder(
       });
       remaining -= deduct;
     }
-    // remaining > 0 bo'lsa — lotlar tugagan, jimgina qoldiriladi (clamp-at-zero,
+    // remaining > 0 bo'lsa - lotlar tugagan, jimgina qoldiriladi (clamp-at-zero,
     // Acham naqshi). Ogohlantirish PROCESSING bosqichida allaqachon berilgan.
   }
 
@@ -166,10 +166,10 @@ export async function consumeMaterialsForOrder(
 }
 
 /**
- * Iste'mol qilingan xomashyoni teskari qaytaradi — READY'dan chiqib
+ * Iste'mol qilingan xomashyoni teskari qaytaradi - READY'dan chiqib
  * ketilganda (orqaga yoki CANCELLED).  Shu buyurtma uchun yozilgan barcha
  * "Retsept (BOM) iste'moli" OUT harakatlarini topib, ularni aynan o'sha
- * lotlarga qaytaradi.  Acham buni umuman qilmagan — bu bizning tuzatishimiz.
+ * lotlarga qaytaradi.  Acham buni umuman qilmagan - bu bizning tuzatishimiz.
  */
 export async function restoreMaterialsForOrder(
   tx: Prisma.TransactionClient,

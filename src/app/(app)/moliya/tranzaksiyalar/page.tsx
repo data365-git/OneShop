@@ -12,6 +12,7 @@ import { EFFECTIVE_PAYMENT_WHERE, IN_TYPES, OUT_TYPES, shiftDay, tashkentDayEnd,
 import { loadFinanceOptions } from "@/lib/finance-options";
 import { accountActivity } from "@/lib/finance-stats";
 import FinanceFilters from "@/components/finance/filters";
+import { TX_COLUMNS } from "@/lib/finance-columns";
 import NewPaymentButtons from "@/components/finance/new-payment-button";
 import TransactionsTable from "@/components/finance/transactions-table";
 import ExportCsvButton from "@/components/finance/export-csv-button";
@@ -20,15 +21,16 @@ import type { Prisma } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
 
-const PAGE_SIZE = 50;
+const SIZES = [25, 50, 100];
 
-type SP = PaymentFilters & { page?: string; open?: string };
+type SP = PaymentFilters & { page?: string; open?: string; sort?: string; size?: string };
 
 export default async function TransactionsPage({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
   const session = await getSession();
   const canWrite = hasPermission(session, "finance.write");
   const pageNum = Math.max(1, Number(sp.page) || 1);
+  const PAGE_SIZE = SIZES.includes(Number(sp.size)) ? Number(sp.size) : 50;
   const where = buildPaymentWhere(sp);
   const effective: Prisma.PaymentWhereInput = { AND: [where, EFFECTIVE_PAYMENT_WHERE] };
 
@@ -37,7 +39,14 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
     await Promise.all([
       prisma.payment.findMany({
         where,
-        orderBy: [{ date: "desc" }, { seq: "desc" }],
+        orderBy:
+          sp.sort === "old"
+            ? [{ date: "asc" }, { seq: "asc" }]
+            : sp.sort === "sum_desc"
+              ? [{ amount: "desc" }, { date: "desc" }]
+              : sp.sort === "sum_asc"
+                ? [{ amount: "asc" }, { date: "desc" }]
+                : [{ date: "desc" }, { seq: "desc" }],
         skip: (pageNum - 1) * PAGE_SIZE,
         take: PAGE_SIZE,
         include: paymentInclude,
@@ -211,7 +220,24 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
       )}
 
       <div className="mb-4">
-        <FinanceFilters options={options} actions={<ExportCsvButton />} />
+        <FinanceFilters
+          options={options}
+          actions={<ExportCsvButton />}
+          settings={{
+            pageKey: "tranzaksiyalar",
+            title: "Tranzaksiyalar",
+            sorts: [
+              { key: "new", label: "Avval yangilari" },
+              { key: "old", label: "Avval eskilari" },
+              { key: "sum_desc", label: "Summa: kattadan kichikka" },
+              { key: "sum_asc", label: "Summa: kichikdan kattaga" },
+            ],
+            defaultSort: "new",
+            sizes: SIZES,
+            defaultSize: 50,
+            columns: TX_COLUMNS,
+          }}
+        />
       </div>
 
       <div className="panel overflow-hidden">

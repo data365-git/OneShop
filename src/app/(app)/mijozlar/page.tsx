@@ -23,10 +23,12 @@ export default async function ClientsPage({
     from?: string;
     to?: string;
     page?: string;
+    sort?: string;
+    size?: string;
   }>;
 }) {
   const sp = await searchParams;
-  const pageSize = 30;
+  const pageSize = [20, 50, 100].includes(Number(sp.size)) ? Number(sp.size) : 20;
   const pageNum = Math.max(1, Number(sp.page) || 1);
   function hrefWith(patch: Record<string, string | undefined>) {
     const params = new URLSearchParams();
@@ -61,7 +63,7 @@ export default async function ClientsPage({
   const [visible, totalCount] = await Promise.all([
     prisma.counterparty.findMany({
       where,
-      orderBy: { createdAt: "desc" },
+      orderBy: sp.sort === "old" ? { createdAt: "asc" } : sp.sort === "name" ? { name: "asc" } : { createdAt: "desc" },
       include: {
         clientProfile: true,
         _count: { select: { ordersAsClient: true } },
@@ -89,6 +91,7 @@ export default async function ClientsPage({
       />
 
       <ListToolbar
+        settings={{ pageKey: "mijozlar", title: "Mijozlar", sizes: [20, 50, 100], defaultSize: 20, sorts: [{ key: "new", label: "Avval yangilari" }, { key: "old", label: "Avval eskilari" }, { key: "name", label: "Nomi (A-Z)" }], defaultSort: "new" }}
         popover
         searchPlaceholder="Ism yoki telefon bo'yicha qidirish..."
         selects={[
@@ -114,7 +117,7 @@ export default async function ClientsPage({
           />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-[13px]">
+            <table className="w-full text-[13px]" data-page-table="mijozlar">
               <thead>
                 <tr className="text-[11px] tracking-wider font-bold text-ink-soft uppercase border-b border-border bg-panel-2">
                   <th className="text-left px-5 py-3">Ismi</th>

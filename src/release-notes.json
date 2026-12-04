@@ -1,5 +1,40 @@
 [
   {
+    "id": "2026-12-05-sahifa-sozlamalari",
+    "date": "2026-12-05",
+    "area": "umumiy",
+    "where": "Ro'yxat sahifalari → ⚙",
+    "text": "Har ro'yxatda ⚙ sozlamalar: ko'rinish (jadval/kanban), ustunlarni yoqish-o'chirish va sudrab tartiblash, saralash, bir sahifada nechta qator, Excel ga yuklab olish, chop etish va «Standart ko'rinishga qaytarish». Tanlov har xodimning o'zida saqlanadi."
+  },
+  {
+    "id": "2026-12-05-buyurtma-kartochkasi",
+    "date": "2026-12-05",
+    "area": "savdo",
+    "where": "Buyurtmalar → buyurtma kartochkasi",
+    "text": "Buyurtma kartochkasi tartibga keltirildi: tepada mijoz, jami, to'langan va qoldiq; mahsulotlar va xarajatlar bitta kartada. Nakladnoy tugmasi holatlar qatoriga ko'chdi. Sinov uchun uch xil joylashuv (Variant 1, 2, 3) - qaysi biri qulayligini ayting."
+  },
+  {
+    "id": "2026-12-05-orqaga-tugmasi",
+    "date": "2026-12-05",
+    "area": "umumiy",
+    "where": "Barcha sahifalar",
+    "text": "Har sahifa sarlavhasi yonida «Orqaga» tugmasi qaytdi."
+  },
+  {
+    "id": "2026-12-05-buyurtmalar-jadvali",
+    "date": "2026-12-05",
+    "area": "savdo",
+    "where": "Buyurtmalar",
+    "text": "Kanban/Jadval tanlovi ⚙ ichiga o'tdi. Jadvalda «To'langan» va «Qarz» alohida ustun, «Ustuvorlik» standart bo'yicha yashirin. Kanbanda eski holatdagi buyurtmalar ham ko'rinadi."
+  },
+  {
+    "id": "2026-12-05-tranzaksiyalar-ustunlar",
+    "date": "2026-12-05",
+    "area": "moliya",
+    "where": "Moliya → Tranzaksiyalar",
+    "text": "«Ustunlar» tugmasi ⚙ ichiga ko'chdi; kam ishlatiladigan ustunlar standart bo'yicha yashirin, shuning uchun Summa doim ko'rinadi. Saralash va sahifa hajmi qo'shildi."
+  },
+  {
     "id": "2026-12-05-moliya-menyuda",
     "date": "2026-12-05",
     "area": "moliya",

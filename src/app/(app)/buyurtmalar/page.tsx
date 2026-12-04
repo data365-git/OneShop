@@ -4,7 +4,9 @@ import PageHeader from "@/components/page-header";
 import { getSession } from "@/lib/auth";
 import { formatDate, formatDateTime } from "@/lib/utils";
 import { orderTypeLabel, orderStatusLabel } from "@/lib/labels";
-import { Plus, LayoutGrid, Table2 } from "lucide-react";
+import { Plus } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { ORDER_COLUMNS, ORDER_SORTS } from "./columns";
 import type { OrderStatus, OrderType, Prisma } from "@prisma/client";
 import { RETAIL_FLOW, MANUFACTURING_FLOW } from "@/lib/state-machine";
 import ListToolbar from "@/components/list-toolbar";
@@ -34,11 +36,13 @@ export default async function OrdersPage({
     pay?: string;
     page?: string;
     view?: string;
+    sort?: string;
+    size?: string;
   }>;
 }) {
   const sp = await searchParams;
   const filter = sp.filter;
-  const pageSize = 30;
+  const pageSize = [20, 50, 100].includes(Number(sp.size)) ? Number(sp.size) : 20;
   const pageNum = Math.max(1, Number(sp.page) || 1);
   const view = sp.view === "table" ? "table" : "kanban";
   const session = await getSession();
@@ -109,7 +113,14 @@ export default async function OrdersPage({
   const [orders, totalCount] = await Promise.all([
     prisma.order.findMany({
       where,
-      orderBy: { createdAt: "desc" },
+      orderBy:
+        sp.sort === "old"
+          ? { createdAt: "asc" }
+          : sp.sort === "sum_desc"
+            ? { agreedAmount: { sort: "desc", nulls: "last" } }
+            : sp.sort === "sum_asc"
+              ? { agreedAmount: { sort: "asc", nulls: "last" } }
+              : { createdAt: "desc" },
       skip,
       take,
       include: { client: { select: { name: true } } },
@@ -130,6 +141,21 @@ export default async function OrdersPage({
             return true;
           })
         : orders;
+
+  // Kanban ustunlari: tanlangan tur oqimi + ro'yxatda uchragan, lekin oqimda
+  // yo'q (eski) holatlar - aks holda bunday buyurtmalar umuman ko'rinmasdi
+  const flow: OrderStatus[] =
+    sp.type === "MANUFACTURING"
+      ? MANUFACTURING_FLOW
+      : sp.type === "POS"
+        ? ["YANGI_SOROV", "YAKUNLANDI"]
+        : sp.type
+          ? RETAIL_FLOW
+          : [...RETAIL_FLOW, ...MANUFACTURING_FLOW.filter((st) => list.some((o) => o.status === st))];
+  const extra = Array.from(new Set(list.map((o) => o.status))).filter(
+    (st) => !flow.includes(st) && st !== "CANCELLED"
+  );
+  const kanbanStages: OrderStatus[] = [...extra, ...flow, "CANCELLED"];
 
   const countLabel = view === "table" ? totalCount : list.length;
   const subtitle =
@@ -154,55 +180,41 @@ export default async function OrdersPage({
         }
       />
 
-      <div className="flex items-center justify-between flex-wrap gap-3 mb-4">
-        <div className="flex gap-1 p-1 rounded-xl bg-gray-100">
+      <div className="flex items-center gap-1 mb-3 overflow-x-auto" data-print-hide>
+        {[
+          { key: undefined, label: "Barchasi" },
+          { key: "active", label: "Aktiv" },
+          { key: "debt", label: "Qarzli" },
+        ].map((t) => (
           <Link
-            href={hrefWith({ view: "kanban" })}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-semibold ${
-              view === "kanban" ? "bg-panel shadow-sm" : "text-ink-soft"
-            }`}
+            key={t.label}
+            href={hrefWith({ filter: t.key })}
+            className={cn(
+              "px-3 py-1.5 rounded-lg text-[13px] font-semibold whitespace-nowrap transition-colors",
+              filter === t.key ? "bg-[#0f172a] text-white dark:bg-slate-800 dark:text-[#0f172a]" : "text-slate-600 hover:text-ink hover:bg-slate-100"
+            )}
           >
-            <LayoutGrid size={15} /> Kanban
+            {t.label}
           </Link>
-          <Link
-            href={hrefWith({ view: "table" })}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-semibold ${
-              view === "table" ? "bg-panel shadow-sm" : "text-ink-soft"
-            }`}
-          >
-            <Table2 size={15} /> Jadval
-          </Link>
-        </div>
-        <div className="flex gap-1 p-1 rounded-xl bg-gray-100">
-          <Link
-            href={hrefWith({ filter: undefined })}
-            className={`px-3 py-1.5 rounded-lg text-sm font-semibold ${
-              !filter ? "bg-panel shadow-sm" : "text-ink-soft"
-            }`}
-          >
-            Barchasi
-          </Link>
-          <Link
-            href={hrefWith({ filter: "active" })}
-            className={`px-3 py-1.5 rounded-lg text-sm font-semibold ${
-              filter === "active" ? "bg-panel shadow-sm" : "text-ink-soft"
-            }`}
-          >
-            Aktiv
-          </Link>
-          <Link
-            href={hrefWith({ filter: "debt" })}
-            className={`px-3 py-1.5 rounded-lg text-sm font-semibold ${
-              filter === "debt" ? "bg-panel shadow-sm" : "text-ink-soft"
-            }`}
-          >
-            Qarzli
-          </Link>
-        </div>
+        ))}
       </div>
 
       <ListToolbar
-        popover
+        settings={{
+          pageKey: "buyurtmalar",
+          title: "Buyurtmalar",
+          views: [
+            { key: "kanban", label: "Kanban", icon: "kanban" },
+            { key: "table", label: "Jadval", icon: "table" },
+          ],
+          defaultView: "kanban",
+          sorts: view === "table" ? ORDER_SORTS : undefined,
+          defaultSort: "new",
+          sizes: view === "table" ? [20, 50, 100] : undefined,
+          defaultSize: 20,
+          columns: ORDER_COLUMNS.map((c) => ({ ...c })),
+          noColumns: view !== "table",
+        }}
         searchPlaceholder="Raqami yoki mijoz bo'yicha qidirish..."
         selects={[
           {
@@ -236,19 +248,13 @@ export default async function OrdersPage({
 
       {view === "kanban" ? (
         <OrdersKanban
-          stages={
-            sp.type === "MANUFACTURING"
-              ? [...MANUFACTURING_FLOW, "CANCELLED"]
-              : sp.type === "POS"
-                ? (["YANGI_SOROV", "YAKUNLANDI", "CANCELLED"] as OrderStatus[])
-                : [...RETAIL_FLOW, "CANCELLED"]
-          }
+          stages={kanbanStages}
           orders={list.map((o) => ({
             id: o.id,
             orderNumber: o.orderNumber,
             type: o.type,
             status: o.status,
-            clientName: o.client?.name ?? o.clientNameSnapshot ?? "—",
+            clientName: o.client?.name ?? o.clientNameSnapshot ?? "-",
             total: o.agreedAmount ?? 0,
             currency: o.orderCurrency,
             createdAtLabel: formatDateTime(o.createdAt),
@@ -262,7 +268,7 @@ export default async function OrdersPage({
             orderNumber: o.orderNumber,
             createdAt: o.createdAt.toISOString(),
             createdAtLabel: formatDate(o.createdAt),
-            clientName: o.client?.name ?? o.clientNameSnapshot ?? "—",
+            clientName: o.client?.name ?? o.clientNameSnapshot ?? "-",
             type: o.type,
             status: o.status,
             priority: o.priority,

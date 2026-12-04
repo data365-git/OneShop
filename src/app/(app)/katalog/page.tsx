@@ -39,11 +39,13 @@ export default async function CatalogPage({
     q?: string;
     turi?: string;
     page?: string;
+    sort?: string;
+    size?: string;
   }>;
 }) {
   const sp = await searchParams;
   const categoryId = sp.cat;
-  const pageSize = 30;
+  const pageSize = [20, 50, 100].includes(Number(sp.size)) ? Number(sp.size) : 20;
   const pageNum = Math.max(1, Number(sp.page) || 1);
   function hrefWith(patch: Record<string, string | undefined>) {
     const params = new URLSearchParams();
@@ -71,7 +73,7 @@ export default async function CatalogPage({
     prisma.productCategory.findMany({ orderBy: { sortOrder: "asc" } }),
     prisma.catalogProduct.findMany({
       where: productWhere,
-      orderBy: { name: "asc" },
+      orderBy: sp.sort === "name_desc" ? { name: "desc" } : sp.sort === "new" ? { createdAt: "desc" } : { name: "asc" },
       skip: (pageNum - 1) * pageSize,
       take: pageSize,
       include: { category: true },
@@ -158,6 +160,7 @@ export default async function CatalogPage({
         {/* Mahsulotlar jadvali — o'ngda */}
         <div className="lg:col-span-3">
           <ListToolbar
+        settings={{ pageKey: "katalog", title: "Katalog", sizes: [20, 50, 100], defaultSize: 20, sorts: [{ key: "name", label: "Nomi (A-Z)" }, { key: "name_desc", label: "Nomi (Z-A)" }, { key: "new", label: "Avval yangilari" }], defaultSort: "name" }}
             searchPlaceholder="Nomi yoki SKU bo'yicha qidirish..."
             selects={[
               {

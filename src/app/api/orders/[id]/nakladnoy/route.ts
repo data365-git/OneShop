@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { NextResponse } from "next/server";
 
-// Nakladnoy — HTML sifatida qaytariladi.
+// Nakladnoy - HTML sifatida qaytariladi.
 // Brauzer o'zi Ctrl+P → "Save as PDF" bilan PDF'ga aylantiradi.
 // (Serverda PDF generatsiya native bo'lmasa ham, HTML → print flow yaxshi ishlaydi)
 
@@ -108,9 +108,9 @@ export async function GET(
 <div class="grid">
   <div class="box">
     <h3>Mijoz (qabul qiluvchi)</h3>
-    <b>${order.client?.name ?? order.clientNameSnapshot ?? "—"}</b><br>
+    <b>${order.client?.name ?? order.clientNameSnapshot ?? "-"}</b><br>
     ${order.client?.address ?? ""}<br>
-    Tel: ${order.client?.phone ?? order.clientPhoneSnapshot ?? "—"}<br>
+    Tel: ${order.client?.phone ?? order.clientPhoneSnapshot ?? "-"}<br>
     ${order.client?.inn ? `INN: ${order.client.inn}` : ""}
   </div>
   <div class="box">

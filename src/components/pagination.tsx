@@ -34,7 +34,7 @@ export default function Pagination({ page, totalPages, totalCount, pageSize, bui
   }
 
   return (
-    <div className="flex items-center justify-between gap-3 px-5 py-3 border-t border-border flex-wrap">
+    <div className="flex items-center justify-between gap-3 px-5 py-3 border-t border-border flex-wrap" data-print-hide>
       <p className="text-xs text-ink-soft">
         Jami <span className="font-semibold text-ink">{totalCount}</span> tadan{" "}
         <span className="font-semibold text-ink">{from}-{to}</span> ko'rsatilmoqda

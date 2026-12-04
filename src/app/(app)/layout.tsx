@@ -29,8 +29,10 @@ export default async function AppShellLayout({
 
   return (
     <>
-      <UpdateBanner />
-      <div className="flex min-h-dvh">
+      <div data-print-hide>
+        <UpdateBanner />
+      </div>
+      <div className="flex min-h-dvh" data-user-id={session.id}>
         {hasPermission(session, "tasks.read") && <TodayTasksReminder />}
         <Sidebar allowedHrefs={hrefs} />
         {/* min-w-0 - keng kontent (masalan Kanban) butun sahifani yonga

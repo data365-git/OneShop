@@ -46,3 +46,17 @@ describe("release-notes.json", () => {
     }
   });
 });
+
+describe("sahifa sozlamalari", () => {
+  it("foydalanuvchi tartibi qo'llanadi, yangi ustunlar oxiriga tushadi", async () => {
+    const { orderedKeys } = await import("../src/lib/page-settings");
+    expect(orderedKeys(["a", "b", "c", "d"], ["c", "a", "x"])).toEqual(["c", "a", "b", "d"]);
+    expect(orderedKeys(["a", "b"], [])).toEqual(["a", "b"]);
+  });
+  it("tanlov bo'lmasa standart yashirin ustunlar olinadi", async () => {
+    const { hiddenKeys } = await import("../src/lib/page-settings");
+    const cols = [{ key: "a" }, { key: "b", hidden: true }];
+    expect(hiddenKeys({ order: [] }, cols)).toEqual(["b"]);
+    expect(hiddenKeys({ order: [], hidden: [] }, cols)).toEqual([]);
+  });
+});

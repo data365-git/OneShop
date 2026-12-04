@@ -5,7 +5,7 @@ export function cn(...inputs: ClassValue[]) {
 }
 
 export function formatNumber(n: number | null | undefined): string {
-  if (n === null || n === undefined || isNaN(n)) return "—";
+  if (n === null || n === undefined || isNaN(n)) return "-";
   return new Intl.NumberFormat("ru-RU").format(n);
 }
 
@@ -13,7 +13,7 @@ export function formatMoney(
   amount: number | null | undefined,
   currency: string = "UZS"
 ): string {
-  if (amount === null || amount === undefined || isNaN(amount)) return "—";
+  if (amount === null || amount === undefined || isNaN(amount)) return "-";
   const sym = currency === "USD" ? "$" : currency === "EUR" ? "€" : currency === "RUB" ? "₽" : "";
   const suffix = currency === "UZS" ? " so'm" : "";
   // UZS — butun son, ru-RU (ming ajratuvchi bo'shliq). Boshqa valyutalar
@@ -37,8 +37,9 @@ export function formatMoney(
 const TASHKENT_TZ = "Asia/Tashkent";
 
 export function formatDate(date: Date | string | null | undefined): string {
-  if (!date) return "—";
-  return new Intl.DateTimeFormat("uz-UZ", {
+  if (!date) return "-";
+  // ru-RU - "24.10.2026" (uz-UZ "24/10/2026" beradi, dizayn bo'yicha nuqta)
+  return new Intl.DateTimeFormat("ru-RU", {
     day: "2-digit",
     month: "2-digit",
     year: "numeric",
@@ -47,15 +48,17 @@ export function formatDate(date: Date | string | null | undefined): string {
 }
 
 export function formatDateTime(date: Date | string | null | undefined): string {
-  if (!date) return "—";
-  return new Intl.DateTimeFormat("uz-UZ", {
+  if (!date) return "-";
+  return new Intl.DateTimeFormat("ru-RU", {
     day: "2-digit",
     month: "2-digit",
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
     timeZone: TASHKENT_TZ,
-  }).format(new Date(date));
+  })
+    .format(new Date(date))
+    .replace(",", "");
 }
 
 export function generateOrderNumber(prefix = "BZ"): string {
@@ -68,7 +71,7 @@ export function generateOrderNumber(prefix = "BZ"): string {
 }
 
 export function relativeTime(date: Date | string | null | undefined): string {
-  if (!date) return "—";
+  if (!date) return "-";
   const d = new Date(date);
   const diff = Date.now() - d.getTime();
   const min = Math.floor(diff / 60000);
@@ -79,4 +82,14 @@ export function relativeTime(date: Date | string | null | undefined): string {
   const days = Math.floor(h / 24);
   if (days < 7) return `${days} kun oldin`;
   return formatDate(d);
+}
+
+// Telefon raqami: "+998955678901" -> "+998 95 567 89 01". Tanilmagan
+// ko'rinishdagi raqam o'zgarishsiz qaytadi.
+export function formatPhone(phone: string | null | undefined): string {
+  if (!phone) return "-";
+  const d = phone.replace(/\D/g, "");
+  const local = d.length === 12 && d.startsWith("998") ? d.slice(3) : d.length === 9 ? d : null;
+  if (!local) return phone;
+  return `+998 ${local.slice(0, 2)} ${local.slice(2, 5)} ${local.slice(5, 7)} ${local.slice(7)}`;
 }

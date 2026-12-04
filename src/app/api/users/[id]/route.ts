@@ -33,11 +33,11 @@ export async function DELETE(
     try {
       await prisma.user.delete({ where: { id } });
     } catch {
-      // Bu foydalanuvchi buyurtma/to'lov/log kabi yozuvlarga bog'langan —
+      // Bu foydalanuvchi buyurtma/to'lov/log kabi yozuvlarga bog'langan -
       // hard delete FK cheklovi tufayli rad etiladi. Bunday holatda
       // "Bloklangan" (isActive=false) qilish tavsiya etiladi.
       return jsonErr(
-        "Bu foydalanuvchi bilan bog'liq yozuvlar bor (buyurtmalar, to'lovlar va h.k.) — o'chirib bo'lmaydi. Buning o'rniga uni \"Bloklangan\" holatiga o'tkazing.",
+        "Bu foydalanuvchi bilan bog'liq yozuvlar bor (buyurtmalar, to'lovlar va h.k.) - o'chirib bo'lmaydi. Buning o'rniga uni \"Bloklangan\" holatiga o'tkazing.",
         409
       );
     }

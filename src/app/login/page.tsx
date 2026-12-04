@@ -29,7 +29,7 @@ function DemoRow({
       type="button"
       onClick={() => onPick(login, pw)}
       className="w-full flex justify-between items-center p-1.5 rounded-lg hover:bg-panel transition text-left"
-      title="Bosing — maydonlarga qo'yamiz"
+      title="Bosing - maydonlarga qo'yamiz"
     >
       <span>
         <span className="text-primary font-bold">{login}</span>{" "}
@@ -147,7 +147,7 @@ function LoginForm() {
             <DemoRow login="buxgalter" pw="buxgalter123" role="Buxgalter" onPick={(u, p) => { setUsername(u); setPassword(p); }} />
           </div>
           <p className="mt-2 text-center text-[10px] text-ink-soft">
-            Ta'minotchi / Mijoz / Haydovchi rollari — Telegram bot orqali (@oneshop_erp_bot)
+            Ta'minotchi / Mijoz / Haydovchi rollari - Telegram bot orqali (@oneshop_erp_bot)
           </p>
         </details>
       </div>

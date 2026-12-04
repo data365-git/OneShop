@@ -13,6 +13,7 @@ import {
   datesLabel,
   type FilterChip,
 } from "./filters";
+import PageSettings, { type PageSettingsConfig } from "./page-settings";
 
 interface SelectOption {
   value: string;
@@ -34,6 +35,8 @@ interface Props {
   popover?: boolean;
   /** Qidiruv qatorining o'ng tomonidagi qo'shimcha tugmalar (masalan ⚙) */
   actions?: ReactNode;
+  /** ⚙ Sahifa sozlamalari (ko'rinish, ustunlar, saralash, Excel, chop etish) */
+  settings?: PageSettingsConfig;
 }
 
 // Har bir ro'yxat sahifasi uchun qidiruv + «Filtrlar» paneli. Qiymatlar
@@ -45,6 +48,7 @@ export default function ListToolbar({
   selects = [],
   dateRange,
   actions,
+  settings,
 }: Props) {
   const router = useRouter();
   const pathname = usePathname();
@@ -100,11 +104,12 @@ export default function ListToolbar({
   const hasFilters = filterKeys.length > 0;
 
   return (
-    <div className="mb-4 space-y-3">
+    <div className="mb-4 space-y-3" data-print-hide>
       <div className="flex items-center gap-2">
         <SearchBox value={q} onChange={setQ} placeholder={searchPlaceholder} />
         {hasFilters && <FilterButton open={open} activeCount={chips.length} onToggle={() => setOpen((o) => !o)} />}
         {actions}
+        {settings && <PageSettings {...settings} />}
       </div>
 
       {open && (

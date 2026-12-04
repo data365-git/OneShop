@@ -12,10 +12,10 @@ import type { Prisma } from "@prisma/client";
 export default async function PayrollPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; page?: string }>;
+  searchParams: Promise<{ q?: string; page?: string; sort?: string; size?: string }>;
 }) {
   const sp = await searchParams;
-  const pageSize = 30;
+  const pageSize = [20, 50, 100].includes(Number(sp.size)) ? Number(sp.size) : 20;
   const pageNum = Math.max(1, Number(sp.page) || 1);
   function hrefWith(patch: Record<string, string | undefined>) {
     const params = new URLSearchParams();
@@ -88,9 +88,11 @@ export default async function PayrollPage({
         }
       />
       <SectionTabs tabs={STAFF_TABS} />
-      <ListToolbar searchPlaceholder="Xodim ismi bo'yicha qidirish..." />
+      <ListToolbar
+        settings={{ pageKey: "xodimlar-oylik", title: "Oyliklar", sizes: [20, 50, 100], defaultSize: 20 }}
+        searchPlaceholder="Xodim ismi bo'yicha qidirish..." />
       <div className="panel overflow-hidden">
-        <table className="w-full text-[13px]">
+        <table className="w-full text-[13px]" data-page-table="xodimlar-oylik">
           <thead>
             <tr className="text-[11px] tracking-wider font-bold text-ink-soft uppercase border-b border-border bg-panel-2">
               <th className="text-left px-5 py-3">Oy</th>

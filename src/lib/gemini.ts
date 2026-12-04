@@ -1,13 +1,13 @@
-// Gemini (Google AI Studio) — ovozli xabarni matnga o'girish.
+// Gemini (Google AI Studio) - ovozli xabarni matnga o'girish.
 // Meeting: "ovozli xabar tashlasalar ham o'zi kiritib qo'yadi robotni o'zi."
 
 const API_KEY = process.env.GEMINI_API_KEY ?? "";
-// "gemini-flash-latest" alias ANIQ VERSIYAGA PIN QILINMAGAN — production'da
+// "gemini-flash-latest" alias ANIQ VERSIYAGA PIN QILINMAGAN - production'da
 // sinovdan o'tkazilganda bu hozir "gemini-3.8-flash"ga ishora qilib chiqdi,
 // audio uchun "thinking" bosqichi bilan 50-90s+ javob berayotgan (ba'zan
 // 90s'dan ham oshib ketadi). Aniq "gemini-3.6-flash" versiyasi xuddi shu
 // audio uchun izchil ~3-4s javob berdi (uch marta sinovdan o'tkazildi).
-// Shuning uchun aniq versiyaga pin qilamiz — Google keyinchalik buni ham
+// Shuning uchun aniq versiyaga pin qilamiz - Google keyinchalik buni ham
 // o'chirsa, xato aniq "model topilmadi" bo'lib chiqadi (sekin osilib
 // qolish emas), shunda MODEL'ni yangilash kerak bo'ladi.
 const MODEL = "gemini-3.6-flash";
@@ -24,7 +24,7 @@ interface GeminiResponse {
   promptFeedback?: { blockReason?: string };
 }
 
-// "parts[0]" deb ishonib bo'lmaydi — model "thinking"ni yoqib qo'yganda
+// "parts[0]" deb ishonib bo'lmaydi - model "thinking"ni yoqib qo'yganda
 // (yoki Google standart qiymatini o'zgartirganda, bir marta "-latest"
 // alias'ida shunday bo'lgan edi) fikrlash qismi alohida part sifatida
 // kelishi mumkin, asosiy javob keyingi part'da bo'ladi. Shu sababli barcha
@@ -63,7 +63,7 @@ async function callGemini(body: Record<string, unknown>): Promise<GeminiResponse
     } catch (e) {
       throw new Error(
         e instanceof Error && e.name === "TimeoutError"
-          ? "Gemini javob bermadi (timeout) — birozdan keyin qayta urinib ko'ring"
+          ? "Gemini javob bermadi (timeout) - birozdan keyin qayta urinib ko'ring"
           : `Gemini bilan bog'lanishda xato: ${e instanceof Error ? e.message : String(e)}`
       );
     }
@@ -77,7 +77,7 @@ async function callGemini(body: Record<string, unknown>): Promise<GeminiResponse
       }
       throw new Error(
         overloaded
-          ? "Gemini hozir band — birozdan keyin qayta urinib ko'ring"
+          ? "Gemini hozir band - birozdan keyin qayta urinib ko'ring"
           : `Gemini xatosi: ${message}`
       );
     }
@@ -88,7 +88,7 @@ async function callGemini(body: Record<string, unknown>): Promise<GeminiResponse
 
 /**
  * Audio (masalan Telegram ovozli xabar, OGG/Opus) ni Gemini orqali
- * o'zbek tilidagi matnga o'giradi. Xato bo'lsa — throw qiladi, chaqiruvchi
+ * o'zbek tilidagi matnga o'giradi. Xato bo'lsa - throw qiladi, chaqiruvchi
  * tomon foydalanuvchiga tushunarli xabar ko'rsatishi kerak.
  */
 export async function transcribeAudio(
@@ -114,7 +114,7 @@ export async function transcribeAudio(
         ],
       },
     ],
-    // Transkripsiya oddiy vazifa — "thinking" kerak emas va ba'zan butun
+    // Transkripsiya oddiy vazifa - "thinking" kerak emas va ba'zan butun
     // token byudjetini fikrlashga sarflab, javob matnisiz qolib ketishiga
     // olib kelgan ("Gemini matn qaytarmadi" xatosi shundan kelib chiqqan).
     generationConfig: { thinkingConfig: { thinkingBudget: 0 } },
@@ -135,11 +135,11 @@ export interface VoiceTransactionResult {
 }
 
 /**
- * Meeting: "ikkinchi etap ovoz" — rahbar/xodim tranzaksiyani (kirim/chiqim)
+ * Meeting: "ikkinchi etap ovoz" - rahbar/xodim tranzaksiyani (kirim/chiqim)
  * qo'lda forma to'ldirmasdan, ovozli aytib kiritsin (masalan "kommunal
  * to'lov uchun kassadan 500 ming to'ladim"). BITTA Gemini chaqiruvida
  * audio to'g'ridan-to'g'ri JSON'ga o'giriladi (transkripsiya + tahlil
- * birga) — Google free-tier kvotasi juda tor (5 so'rov/daqiqa, ovozli
+ * birga) - Google free-tier kvotasi juda tor (5 so'rov/daqiqa, ovozli
  * tranzaksiya bilan Telegram bot bitta kalitni bo'lishadi), shuning uchun
  * ikkita chaqiruv o'rniga bittasi kifoya qilinadi. Forma shu javob bilan
  * oldindan to'ldiriladi, lekin tranzaksiya YARATILMAYDI: rahbar ko'rib,
@@ -158,7 +158,7 @@ export async function parseVoiceTransaction(
     '"currency": "UZS" yoki "USD" yoki "EUR" yoki "RUB", ' +
     `"accountName": mavjud hisoblardan eng mos keladigani yoki null (mavjud hisoblar: ${accountNames.join(", ")}), ` +
     '"description": qisqa izoh (masalan "Kommunal to\'lov")}\n' +
-    "\"kind\" — agar pul kirim bo'lsa (sotuv, to'lov qabul qilindi) \"IN\", agar chiqim bo'lsa (xarajat, to'lov qilindi) \"OUT\". " +
+    "\"kind\" - agar pul kirim bo'lsa (sotuv, to'lov qabul qilindi) \"IN\", agar chiqim bo'lsa (xarajat, to'lov qilindi) \"OUT\". " +
     "Agar summa aniq aytilmagan bo'lsa, amount: 0 qaytar.";
 
   const data = await callGemini({

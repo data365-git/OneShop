@@ -9,15 +9,14 @@ interface Props {
   subtitle?: string;
   actions?: ReactNode;
   /**
-   * Faqat ichki sahifalarda (kartochka va h.k.):
-   * string = shu href'ga o'tadi (tarix bo'lmasa)
-   * true   = "/" ga o'tadi
-   * false (standart) = tugma ko'rsatilmaydi
+   * true (standart) = orqaga (tarix bo'lmasa "/" ga)
+   * string = orqaga (tarix bo'lmasa shu href'ga)
+   * false  = tugma ko'rsatilmaydi (faqat Bosh sahifa)
    */
   back?: boolean | string;
 }
 
-export default function PageHeader({ title, subtitle, actions, back = false }: Props) {
+export default function PageHeader({ title, subtitle, actions, back = true }: Props) {
   const router = useRouter();
 
   function onBackClick() {
@@ -51,7 +50,7 @@ export default function PageHeader({ title, subtitle, actions, back = false }: P
             {subtitle && <p className="text-[13px] text-ink-soft mt-0.5">{subtitle}</p>}
           </div>
         </div>
-        {actions && <div className="flex gap-2 items-center flex-wrap">{actions}</div>}
+        {actions && <div className="flex gap-2 items-center flex-wrap" data-print-hide>{actions}</div>}
       </div>
     </div>
   );

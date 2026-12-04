@@ -40,7 +40,7 @@ export function handleError(e: unknown) {
     const field = first?.path?.join(".") || "";
     const detail = first?.message || "";
     const message = field
-      ? `Validatsiya xatosi: "${field}" — ${detail}`
+      ? `Validatsiya xatosi: "${field}" - ${detail}`
       : `Validatsiya xatosi: ${detail}`;
     return jsonErr(message, 422, "VALIDATION", { issues: e.issues });
   }

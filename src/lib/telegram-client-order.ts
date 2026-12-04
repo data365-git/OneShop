@@ -45,7 +45,7 @@ type Target = { chatId: number; messageId?: number };
 type Markup = { inline_keyboard: { text: string; callback_data: string }[][] };
 
 // Faqat sotiladigan, narxi so'mda belgilangan faol mahsulotlar. Narxi yo'q
-// yoki boshqa valyutadagi mahsulotni mijoz o'zi buyurtma qila olmaydi —
+// yoki boshqa valyutadagi mahsulotni mijoz o'zi buyurtma qila olmaydi -
 // u menejer bilan kelishiladi.
 const SELLABLE: Prisma.CatalogProductWhereInput = {
   status: "active",
@@ -119,7 +119,7 @@ async function loadProducts(ids: string[]) {
 }
 
 // Savatni hozirgi katalog bilan solishtirib qaytaradi (mahsulot o'chirilgan
-// yoki sotuvdan olingan bo'lsa — savatdan tushib qoladi).
+// yoki sotuvdan olingan bo'lsa - savatdan tushib qoladi).
 async function cartLines(draft: Draft) {
   const products = await loadProducts(draft.items.map((i) => i.pid));
   const byId = new Map<string, Product>(products.map((p) => [p.id, p]));
@@ -159,7 +159,7 @@ async function showCategories(t: Target, draft: Draft) {
     await show(t, "Hozircha buyurtma berish uchun mahsulotlar yo'q. Menejer bilan bog'laning.");
     return;
   }
-  // Bitta kategoriya bo'lsa — tanlatib o'tirmaymiz
+  // Bitta kategoriya bo'lsa - tanlatib o'tirmaymiz
   if (groups.length === 1) {
     await showProducts(t, draft, groups[0].categoryId ?? "_", 0);
     return;
@@ -201,7 +201,7 @@ async function showProducts(t: Target, draft: Draft, cat: string, page: number) 
   ]);
   const rows = products.map((p) => [
     {
-      text: `${p.name} — ${money(p.basePrice ?? 0)}`.slice(0, 60),
+      text: `${p.name} - ${money(p.basePrice ?? 0)}`.slice(0, 60),
       callback_data: `co:p:${p.id}`,
     },
   ]);
@@ -268,7 +268,7 @@ export async function startClientOrder(chatId: number, client: Counterparty) {
 
 /**
  * Savat jarayonida yozilgan matn (miqdor yoki manzil). Matn shu jarayonga
- * tegishli bo'lsa true qaytaradi — chaqiruvchi boshqa ishlov bermasin.
+ * tegishli bo'lsa true qaytaradi - chaqiruvchi boshqa ishlov bermasin.
  */
 export async function handleClientOrderText(
   chatId: number,
@@ -439,7 +439,7 @@ export async function handleClientOrderCallback(query: CallbackQuery, client: Co
       break;
 
     case "free":
-      // Katalogda yo'q narsa kerak bo'lsa — eski usul: erkin matn so'rovi
+      // Katalogda yo'q narsa kerak bo'lsa - eski usul: erkin matn so'rovi
       await saveDraft(client.id, null);
       await prisma.counterparty.update({
         where: { id: client.id },
@@ -453,7 +453,7 @@ export async function handleClientOrderCallback(query: CallbackQuery, client: Co
       });
       await show(
         t,
-        "📦 Nima kerakligini bitta xabarda yozing — mahsulot nomi va miqdorini ko'rsating.\n\n" +
+        "📦 Nima kerakligini bitta xabarda yozing - mahsulot nomi va miqdorini ko'rsating.\n\n" +
           "Masalan: <i>\"Polizol 33kg standart, 20 dona\"</i>"
       );
       break;
@@ -464,7 +464,7 @@ export async function handleClientOrderCallback(query: CallbackQuery, client: Co
 
 // ───────────────────────── buyurtmani yaratish ─────────────────────────
 
-// Xato bo'lsa — mijozga ko'rsatiladigan qisqa matn qaytaradi (alert uchun).
+// Xato bo'lsa - mijozga ko'rsatiladigan qisqa matn qaytaradi (alert uchun).
 async function submitOrder(
   chatId: number,
   client: Counterparty,
@@ -486,7 +486,7 @@ async function submitOrder(
     const profile = await prisma.clientProfile.findUnique({
       where: { counterpartyId: client.id },
     });
-    // Kredit limiti oshsa ham buyurtmani RAD ETMAYMIZ — menejerga ogohlantirish
+    // Kredit limiti oshsa ham buyurtmani RAD ETMAYMIZ - menejerga ogohlantirish
     // bilan tushadi, qaror menejerda.
     let limitNote = "";
     if (profile?.creditLimitEnabled && profile.creditLimit != null) {
@@ -547,7 +547,7 @@ async function submitOrder(
     await prisma.notification.create({
       data: {
         type: limitNote ? "WARNING" : "INFO",
-        title: `📱 Telegramdan buyurtma — ${client.name}`,
+        title: `📱 Telegramdan buyurtma - ${client.name}`,
         body:
           `${order.orderNumber}: ${lines.length} xil mahsulot, ${money(total)}` +
           (limitNote ? `\n${limitNote}` : ""),
@@ -568,8 +568,8 @@ async function submitOrder(
     await sendGroupMessage(
       `🆕 <b>Telegramdan yangi buyurtma</b>\n` +
         `📦 ${escape(order.orderNumber)}\n` +
-        `👤 ${escape(client.name)} — ${escape(client.phone ?? "—")}\n` +
-        lines.map((l) => `• ${escape(l.name)} — ${qtyText(l.qty)} ${UNIT_LABEL[l.unit]}`).join("\n") +
+        `👤 ${escape(client.name)} - ${escape(client.phone ?? "-")}\n` +
+        lines.map((l) => `• ${escape(l.name)} - ${qtyText(l.qty)} ${UNIT_LABEL[l.unit]}`).join("\n") +
         `\n💰 ${money(total)}` +
         (limitNote ? `\n${escape(limitNote)}` : "")
     ).catch(() => {});

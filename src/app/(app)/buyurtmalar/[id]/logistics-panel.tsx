@@ -33,11 +33,11 @@ interface Props {
 export default function LogisticsPanel({ orderId, drivers, initial }: Props) {
   const router = useRouter();
   const [f, setF] = useState(initial);
-  // Yetkazish endi yangi buyurtma yaratilayotganda belgilanadi — shu
+  // Yetkazish endi yangi buyurtma yaratilayotganda belgilanadi - shu
   // sabab, agar buyurtmada hali hech qanday yetkazish ma'lumoti bo'lmasa
   // (masalan bu funksiyadan oldin yaratilgan eski buyurtma, yoki mijoz
   // o'zi olib ketadigan buyurtma), forma yopiq turadi va bekorga bo'sh
-  // joy egallamaydi — kerak bo'lsa "+ Yetkazish qo'shish" bilan ochiladi.
+  // joy egallamaydi - kerak bo'lsa "+ Yetkazish qo'shish" bilan ochiladi.
   const hasDeliveryData = Boolean(
     initial.driverName ||
       initial.driverPhone ||
@@ -47,20 +47,20 @@ export default function LogisticsPanel({ orderId, drivers, initial }: Props) {
       initial.receiverPhone ||
       initial.expectedDeliveryDate
   );
-  // Saqlangan holat — ko'rish rejimida shu ko'rsatiladi, "Bekor qilish"
+  // Saqlangan holat - ko'rish rejimida shu ko'rsatiladi, "Bekor qilish"
   // bosilsa forma shu qiymatlarga qaytadi.
   const [saved, setSaved] = useState(initial);
   const [hasSaved, setHasSaved] = useState(hasDeliveryData);
-  // Saqlangan ma'lumot bo'lsa — avval faqat ko'rish rejimi; o'zgartirish
+  // Saqlangan ma'lumot bo'lsa - avval faqat ko'rish rejimi; o'zgartirish
   // uchun alohida "Tahrirlash" tugmasi bosiladi.
   const [editing, setEditing] = useState(false);
   const [driversList, setDriversList] = useState(drivers);
-  // Avval qo'lda kiritilgan (yoki hali tanlanmagan) buyurtmalar uchun —
+  // Avval qo'lda kiritilgan (yoki hali tanlanmagan) buyurtmalar uchun -
   // telefon raqami bo'yicha mos haydovchini avtomatik topamiz.
   const [driverId, setDriverId] = useState(
     () => driversList.find((d) => d.phone && d.phone === initial.driverPhone)?.id ?? ""
   );
-  // Raqam maydoni alohida matn sifatida boshqariladi — aks holda foydalanuvchi
+  // Raqam maydoni alohida matn sifatida boshqariladi - aks holda foydalanuvchi
   // "0" ni butunlay o'chirib bo'sh qoldira olmaydi (bo'sh qiymat darhol 0'ga
   // aylanib, ekranda yana "0" bo'lib qolaveradi).
   const [costText, setCostText] = useState(
@@ -84,7 +84,7 @@ export default function LogisticsPanel({ orderId, drivers, initial }: Props) {
     setSaving(true);
     setMsg(null);
     try {
-      // "Rejalashtirilgan sana" — faqat to'g'ri YYYY-MM-DD ko'rinishida
+      // "Rejalashtirilgan sana" - faqat to'g'ri YYYY-MM-DD ko'rinishida
       // yuboriladi, aks holda serverga noto'g'ri sana (masalan qo'lda
       // kiritishda paydo bo'lgan xato yil) yuborilib xato beradi.
       const validDate = /^\d{4}-\d{2}-\d{2}$/.test(f.expectedDeliveryDate)
@@ -133,7 +133,7 @@ export default function LogisticsPanel({ orderId, drivers, initial }: Props) {
   if (!hasSaved && !editing) {
     return (
       <div className="panel p-5">
-        <h3 className="font-bold mb-1 flex items-center gap-2">
+        <h3 className="font-bold text-[15px] mb-1 flex items-center gap-2">
           <Truck size={16} className="text-primary" /> Yetkazish (logistika)
         </h3>
         <p className="text-xs text-ink-soft mb-3">
@@ -150,7 +150,7 @@ export default function LogisticsPanel({ orderId, drivers, initial }: Props) {
     );
   }
 
-  // Ko'rish rejimi: saqlangan ma'lumotlar o'qish uchun, o'zgartirish —
+  // Ko'rish rejimi: saqlangan ma'lumotlar o'qish uchun, o'zgartirish -
   // faqat "Tahrirlash" tugmasi orqali.
   if (!editing) {
     const isLink = /^https?:\/\//i.test(saved.deliveryAddress.trim());
@@ -159,7 +159,7 @@ export default function LogisticsPanel({ orderId, drivers, initial }: Props) {
     return (
       <div className="panel p-5">
         <div className="flex items-center justify-between gap-2 mb-2">
-          <h3 className="font-bold flex items-center gap-2">
+          <h3 className="font-bold text-[15px] flex items-center gap-2">
             <Truck size={16} className="text-primary" /> Yetkazish (logistika)
           </h3>
           <button
@@ -176,7 +176,7 @@ export default function LogisticsPanel({ orderId, drivers, initial }: Props) {
             <div className="min-w-0">
               <p className="text-xs text-ink-soft">Manzil</p>
               {!saved.deliveryAddress ? (
-                <p className="text-ink-soft">—</p>
+                <p className="text-ink-soft">-</p>
               ) : isLink ? (
                 <a
                   href={saved.deliveryAddress.trim()}
@@ -195,7 +195,7 @@ export default function LogisticsPanel({ orderId, drivers, initial }: Props) {
             <Truck size={15} className={icon} />
             <div className="min-w-0">
               <p className="text-xs text-ink-soft">Haydovchi</p>
-              <p className="font-medium">{saved.driverName || "—"}</p>
+              <p className="font-medium">{saved.driverName || "-"}</p>
               {(saved.driverPhone || saved.driverCarNumber) && (
                 <div className="mt-1 flex items-center gap-2 flex-wrap">
                   {saved.driverPhone && (
@@ -223,7 +223,7 @@ export default function LogisticsPanel({ orderId, drivers, initial }: Props) {
                 <p className="font-medium">
                   {saved.deliveryCost
                     ? `${saved.deliveryCost.toLocaleString("ru-RU")} so'm`
-                    : "—"}
+                    : "-"}
                 </p>
               </div>
               {saved.deliveryCost > 0 && (
@@ -246,7 +246,7 @@ export default function LogisticsPanel({ orderId, drivers, initial }: Props) {
               <p className="font-medium">
                 {saved.expectedDeliveryDate
                   ? saved.expectedDeliveryDate.split("-").reverse().join(".")
-                  : "—"}
+                  : "-"}
               </p>
             </div>
           </div>
@@ -254,7 +254,7 @@ export default function LogisticsPanel({ orderId, drivers, initial }: Props) {
             <User size={15} className={icon} />
             <div>
               <p className="text-xs text-ink-soft">Qabul qiluvchi</p>
-              <p className="font-medium">{saved.receiverName || "—"}</p>
+              <p className="font-medium">{saved.receiverName || "-"}</p>
               {saved.receiverPhone && (
                 <a
                   href={`tel:${saved.receiverPhone}`}
@@ -273,7 +273,7 @@ export default function LogisticsPanel({ orderId, drivers, initial }: Props) {
 
   return (
     <div className="panel p-5">
-      <h3 className="font-bold mb-3 flex items-center gap-2">
+      <h3 className="font-bold text-[15px] mb-3 flex items-center gap-2">
         <Truck size={16} className="text-primary" /> Yetkazish (logistika)
       </h3>
       <div className="space-y-2 text-sm">
@@ -282,7 +282,7 @@ export default function LogisticsPanel({ orderId, drivers, initial }: Props) {
             Manzil
             <span className="text-ink-soft font-normal">
               {" "}
-              — mijoz aniq lokatsiya yuborgan bo'lsa, o'sha Google Maps
+              - mijoz aniq lokatsiya yuborgan bo'lsa, o'sha Google Maps
               havolasini qo'ying (eng aniqi); bilmasa, tuman/mahalla nomini
               taxminan yozib qo'ysangiz ham bo'ladi
             </span>
@@ -299,7 +299,7 @@ export default function LogisticsPanel({ orderId, drivers, initial }: Props) {
           <Select
             value={driverId}
             onChange={selectDriver}
-            placeholder="— tanlang —"
+            placeholder="- tanlang -"
             options={driversList.map((d) => ({
               value: d.id,
               label: d.name + (d.phone ? ` (${d.phone})` : ""),
@@ -371,7 +371,7 @@ export default function LogisticsPanel({ orderId, drivers, initial }: Props) {
             <span className="font-semibold">Yo'l kira haydovchiga to'landi</span>
             <br />
             <span className="text-ink-soft">
-              Belgilansa — haydovchi Telegram botdagi "Yo'l kira" bo'limida
+              Belgilansa - haydovchi Telegram botdagi "Yo'l kira" bo'limida
               buni to'langan deb ko'radi.
             </span>
           </span>

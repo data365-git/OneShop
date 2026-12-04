@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Columns3, Download } from "lucide-react";
 import type { OrderStatus, OrderType, OrderPriority, Currency } from "@prisma/client";
 import { orderStatusLabel, orderStatusColor, orderTypeLabel, orderPriorityLabel, orderPriorityColor } from "@/lib/labels";
-import { formatMoney, formatDate } from "@/lib/utils";
+import { formatMoney } from "@/lib/utils";
+import { usePageColumns } from "@/lib/page-settings";
+import { ORDER_COLUMNS, type OrderColumnKey } from "./columns";
 import ClickableRow from "@/components/clickable-row";
 import EmptyState from "@/components/empty-state";
 import { ShoppingCart } from "lucide-react";
@@ -27,56 +27,6 @@ export interface TableOrder {
   currency: Currency;
 }
 
-const COLUMNS = [
-  { key: "orderNumber", label: "Raqami" },
-  { key: "createdAt", label: "Sana" },
-  { key: "clientName", label: "Mijoz" },
-  { key: "type", label: "Turi" },
-  { key: "status", label: "Holat" },
-  { key: "priority", label: "Ustuvorlik" },
-  { key: "total", label: "Summa" },
-  { key: "debt", label: "To'landi / Qarz" },
-] as const;
-
-type ColumnKey = (typeof COLUMNS)[number]["key"];
-
-const STORAGE_KEY = "oneshop:buyurtmalar:hiddenColumns";
-
-function csvEscape(v: string): string {
-  if (v.includes(",") || v.includes('"') || v.includes("\n")) {
-    return `"${v.replace(/"/g, '""')}"`;
-  }
-  return v;
-}
-
-function downloadCsv(orders: TableOrder[], visible: ColumnKey[]) {
-  const cols = COLUMNS.filter((c) => visible.includes(c.key));
-  const rows = orders.map((o) => {
-    const debt = o.total - o.paidAmount;
-    const values: Record<ColumnKey, string> = {
-      orderNumber: o.orderNumber,
-      createdAt: formatDate(o.createdAt),
-      clientName: o.clientName,
-      type: orderTypeLabel[o.type],
-      status: orderStatusLabel[o.status],
-      priority: orderPriorityLabel[o.priority],
-      total: String(o.total),
-      debt: o.status === "CANCELLED" ? "—" : String(debt),
-    };
-    return cols.map((c) => csvEscape(values[c.key])).join(",");
-  });
-  const csv = [cols.map((c) => csvEscape(c.label)).join(","), ...rows].join("\n");
-  const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `buyurtmalar-${new Date().toISOString().slice(0, 10)}.csv`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
-}
-
 export default function OrdersTable({
   orders,
   footer,
@@ -84,70 +34,13 @@ export default function OrdersTable({
   orders: TableOrder[];
   footer?: React.ReactNode;
 }) {
-  const [hidden, setHidden] = useState<ColumnKey[]>([]);
-  const [menuOpen, setMenuOpen] = useState(false);
-
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) setHidden(JSON.parse(raw));
-    } catch {
-      // localStorage ishlamasa — hammasi ko'rinadi, muammo emas
-    }
-  }, []);
-
-  function toggle(key: ColumnKey) {
-    setHidden((prev) => {
-      const next = prev.includes(key)
-        ? prev.filter((k) => k !== key)
-        : [...prev, key];
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-      } catch {}
-      return next;
-    });
-  }
-
-  const visibleCols = COLUMNS.filter((c) => !hidden.includes(c.key));
+  const { visible } = usePageColumns("buyurtmalar", ORDER_COLUMNS);
+  const labelOf = Object.fromEntries(ORDER_COLUMNS.map((c) => [c.key, c.label])) as Record<OrderColumnKey, string>;
+  const visibleCols = visible.map((key) => ({ key, label: labelOf[key] }));
+  const right = (k: OrderColumnKey) => k === "total" || k === "paid" || k === "debt";
 
   return (
     <div className="panel overflow-hidden">
-      <div className="flex items-center justify-end gap-2 p-3 border-b border-border relative">
-        <button
-          onClick={() => setMenuOpen((v) => !v)}
-          className="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-border text-sm font-semibold hover:bg-gray-50"
-        >
-          <Columns3 size={16} /> Ustunlar
-        </button>
-        {menuOpen && (
-          <>
-            <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} />
-            <div className="absolute right-[132px] top-14 z-20 panel p-2 w-52">
-              {COLUMNS.map((c) => (
-                <label
-                  key={c.key}
-                  className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-gray-50 text-sm cursor-pointer"
-                >
-                  <input
-                    type="checkbox"
-                    checked={!hidden.includes(c.key)}
-                    onChange={() => toggle(c.key)}
-                    className="accent-primary"
-                  />
-                  {c.label}
-                </label>
-              ))}
-            </div>
-          </>
-        )}
-        <button
-          onClick={() => downloadCsv(orders, visibleCols.map((c) => c.key))}
-          className="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-border text-sm font-semibold hover:bg-gray-50"
-        >
-          <Download size={16} /> Yuklab olish
-        </button>
-      </div>
-
       {orders.length === 0 ? (
         <EmptyState
           title="Buyurtma yo'q"
@@ -156,15 +49,13 @@ export default function OrdersTable({
         />
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full text-[13px]">
+          <table className="w-full text-[13px]" data-page-table="buyurtmalar">
             <thead>
               <tr className="text-[11px] tracking-wider font-bold text-ink-soft uppercase border-b border-border bg-panel-2">
                 {visibleCols.map((c) => (
                   <th
                     key={c.key}
-                    className={`px-5 py-3 ${
-                      c.key === "total" || c.key === "debt" ? "text-right" : "text-left"
-                    }`}
+                    className={`px-5 py-3 ${right(c.key) ? "text-right" : "text-left"}`}
                   >
                     {c.label}
                   </th>
@@ -175,7 +66,7 @@ export default function OrdersTable({
               {orders.map((o) => {
                 const debt = o.total - o.paidAmount;
                 const paidFully = debt <= 0;
-                const cellFor = (key: ColumnKey) => {
+                const cellFor = (key: OrderColumnKey) => {
                   switch (key) {
                     case "orderNumber":
                       return (
@@ -210,22 +101,17 @@ export default function OrdersTable({
                           {formatMoney(o.total, o.currency)}
                         </span>
                       );
-                    case "debt":
-                      return o.status === "CANCELLED" ? (
-                        <span className="text-ink-soft">—</span>
-                      ) : paidFully ? (
-                        <span className="text-success font-semibold whitespace-nowrap">
-                          ✓ {formatMoney(o.paidAmount, o.currency)}
-                        </span>
+                    case "paid":
+                      return o.paidAmount > 0 ? (
+                        <span className="whitespace-nowrap">{formatMoney(o.paidAmount, o.currency)}</span>
                       ) : (
-                        <div className="flex flex-col items-end">
-                          <span className="text-xs text-ink-soft whitespace-nowrap">
-                            {formatMoney(o.paidAmount, o.currency)}
-                          </span>
-                          <span className="text-danger font-bold whitespace-nowrap">
-                            −{formatMoney(debt, o.currency)}
-                          </span>
-                        </div>
+                        <span className="text-ink-soft">-</span>
+                      );
+                    case "debt":
+                      return o.status === "CANCELLED" || paidFully ? (
+                        <span className="text-ink-soft">-</span>
+                      ) : (
+                        <span className="text-danger font-bold whitespace-nowrap">{formatMoney(debt, o.currency)}</span>
                       );
                   }
                 };
@@ -233,14 +119,12 @@ export default function OrdersTable({
                   <ClickableRow
                     key={o.id}
                     href={`/buyurtmalar/${o.id}`}
-                    className="border-b border-border/50 hover:bg-gray-50/50"
+                    className="border-b border-border last:border-0 hover:bg-panel-2"
                   >
                     {visibleCols.map((c) => (
                       <td
                         key={c.key}
-                        className={`px-5 py-3 ${
-                          c.key === "total" || c.key === "debt" ? "text-right" : ""
-                        }`}
+                        className={`px-5 py-3 ${right(c.key) ? "text-right" : ""}`}
                       >
                         {cellFor(c.key)}
                       </td>

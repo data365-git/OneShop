@@ -350,3 +350,15 @@ a.panel:hover, .panel-hover:hover {
     color: #111;
   }
 }
+
+/* ⚙ → «Chop etish»: faqat sahifa mazmuni (menyu, yuqori panel, filtrlar,
+   tugmalar yashiriladi) */
+@media print {
+  body { background: #fff !important; }
+  [data-print-hide], aside, main > header, .print\:hidden { display: none !important; }
+  main > div { padding: 0 !important; }
+  .panel { box-shadow: none !important; border-color: #d1d5db !important; break-inside: avoid-page; }
+  .overflow-x-auto { overflow: visible !important; }
+  table { font-size: 11px; }
+  tr { break-inside: avoid; }
+}

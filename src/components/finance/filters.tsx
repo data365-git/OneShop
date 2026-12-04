@@ -1,4 +1,5 @@
 "use client";
+import PageSettings, { type PageSettingsConfig } from "@/components/page-settings";
 
 import { useCallback, useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -16,7 +17,15 @@ type FilterKey = (typeof FILTER_KEYS)[number];
 
 // Qidiruv, filtrlar paneli va faol filtrlar "chip" lari. Hammasi URL da -
 // sahifa yangilansa ham, havola ulashilsa ham filtr saqlanadi.
-export default function FinanceFilters({ options, actions }: { options: FinanceOptions; actions?: React.ReactNode }) {
+export default function FinanceFilters({
+  options,
+  actions,
+  settings,
+}: {
+  options: FinanceOptions;
+  actions?: React.ReactNode;
+  settings?: PageSettingsConfig;
+}) {
   const router = useRouter();
   const pathname = usePathname();
   const sp = useSearchParams();
@@ -78,11 +87,12 @@ export default function FinanceFilters({ options, actions }: { options: FinanceO
   const resetAll = () => push(Object.fromEntries(FILTER_KEYS.map((k) => [k, null])));
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3" data-print-hide>
       <div className="flex items-center gap-2">
         <SearchBox value={q} onChange={setQ} placeholder="Raqam (TR-12), kontragent, izoh, kategoriya, hisob, summa..." />
         <FilterButton open={open} activeCount={chips.length} onToggle={() => setOpen((o) => !o)} />
         {actions}
+        {settings && <PageSettings {...settings} />}
       </div>
       {open && (
         <FilterPanel activeCount={chips.length} onReset={resetAll} onClose={close}>

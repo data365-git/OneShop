@@ -162,7 +162,7 @@ export default function ProductManager({
       </div>
 
       <div className="overflow-x-auto max-h-[65vh] overflow-y-auto">
-        <table className="w-full text-[13px]">
+        <table className="w-full text-[13px]" data-page-table="katalog">
           <thead className="sticky top-0 bg-panel z-10 shadow-sm">
             <tr className="text-[11px] tracking-wider font-bold text-ink-soft uppercase border-b border-border bg-panel-2">
               <th className="text-left px-4 py-3">SKU</th>
