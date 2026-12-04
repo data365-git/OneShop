@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, Check, Search, X } from "lucide-react";
+import { ChevronDown, ChevronRight, Check, Search, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export interface SearchOption {
@@ -10,6 +10,10 @@ export interface SearchOption {
   hint?: string;
   group?: string;
   disabled?: boolean;
+  /** Ichki variant (masalan subkategoriya): ota variantning value'si */
+  parent?: string;
+  /** Ota ichida ko'rsatiladigan qisqa nom (to'liq label tanlanganda ko'rinadi) */
+  short?: string;
 }
 
 interface Props {
@@ -41,6 +45,8 @@ export default function SearchSelect({
 }: Props) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
+  // Qaysi ota variantlar ochiq (ichidagilar ko'rinadi)
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const ref = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -72,6 +78,15 @@ export default function SearchSelect({
     return list.slice(0, 200);
   }, [options, q]);
 
+  const childCount = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const o of options) if (o.parent) m.set(o.parent, (m.get(o.parent) ?? 0) + 1);
+    return m;
+  }, [options]);
+  const searching = q.trim() !== "";
+  // Qidirilmayotganda: ichki variantlar faqat otasi ochiq bo'lsa ko'rinadi
+  const visible = searching ? filtered : filtered.filter((o) => !o.parent || expanded.has(o.parent));
+
   const selected = options.find((o) => o.value === value);
   const shown = selected?.label ?? (freeTextValue || "");
 
@@ -86,7 +101,14 @@ export default function SearchSelect({
       <button
         type="button"
         aria-label={ariaLabel}
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => {
+          if (!open) {
+            // Tanlangan ichki variant bo'lsa - uning otasi ochiq tursin
+            const parent = options.find((o) => o.value === value)?.parent;
+            setExpanded(parent ? new Set([parent]) : new Set());
+          }
+          setOpen((o) => !o);
+        }}
         className={cn(
           "w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border bg-panel text-left text-sm transition border-border hover:border-primary/40",
           open && "border-primary ring-2 ring-primary/15",
@@ -156,28 +178,59 @@ export default function SearchSelect({
             {filtered.length === 0 && !(allowFreeText && q.trim()) && (
               <p className="px-3 py-2 text-sm text-ink-soft">Topilmadi</p>
             )}
-            {filtered.map((o, i) => {
-              const header = o.group && o.group !== filtered[i - 1]?.group ? o.group : null;
+            {visible.map((o, i) => {
+              const header = o.group && o.group !== visible[i - 1]?.group ? o.group : null;
+              const kids = searching ? 0 : (childCount.get(o.value) ?? 0);
+              const isOpen = expanded.has(o.value);
+              const nested = !searching && !!o.parent;
               return (
                 <div key={o.value}>
                   {header && (
                     <p className="px-3 pt-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-ink-soft">{header}</p>
                   )}
-                  <button
-                    type="button"
-                    disabled={o.disabled}
-                    onClick={() => pick(o.value)}
+                  <div
                     className={cn(
-                      "w-full flex items-center justify-between gap-2 px-3 py-2 text-sm text-left transition disabled:opacity-40",
+                      "flex items-center transition",
                       o.value === value ? "bg-primary/8 text-primary font-medium" : "hover:bg-gray-50 text-ink"
                     )}
                   >
-                    <span className="truncate">
-                      {o.label}
-                      {o.hint && <span className="ml-1.5 text-xs text-ink-soft">{o.hint}</span>}
-                    </span>
-                    {o.value === value && <Check size={14} className="shrink-0" />}
-                  </button>
+                    <button
+                      type="button"
+                      disabled={o.disabled}
+                      onClick={() => pick(o.value)}
+                      className={cn(
+                        "flex-1 min-w-0 flex items-center justify-between gap-2 py-2 pr-2 text-sm text-left disabled:opacity-40",
+                        nested ? "pl-8" : "pl-3"
+                      )}
+                    >
+                      <span className="truncate">
+                        {nested && <span className="text-ink-soft mr-1.5">-</span>}
+                        {nested ? (o.short ?? o.label) : o.label}
+                        {o.hint && <span className="ml-1.5 text-xs text-ink-soft">{o.hint}</span>}
+                      </span>
+                      {o.value === value && <Check size={14} className="shrink-0" />}
+                    </button>
+                    {kids > 0 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpanded((s) => {
+                            const n = new Set(s);
+                            if (n.has(o.value)) n.delete(o.value);
+                            else n.add(o.value);
+                            return n;
+                          })
+                        }
+                        aria-expanded={isOpen}
+                        aria-label={`${isOpen ? "Yopish" : "Ochish"}: ${o.label}`}
+                        title={isOpen ? "Yopish" : `Ichidagilar (${kids})`}
+                        className="shrink-0 mr-1.5 inline-flex items-center gap-1 rounded-lg px-1.5 py-1 text-xs text-ink-soft hover:bg-gray-100 hover:text-ink"
+                      >
+                        {kids}
+                        <ChevronRight size={14} className={cn("transition-transform", isOpen && "rotate-90")} />
+                      </button>
+                    )}
+                  </div>
                 </div>
               );
             })}

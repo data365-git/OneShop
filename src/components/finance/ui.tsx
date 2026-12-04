@@ -70,7 +70,9 @@ export function categoryOptions(
   type: "income" | "expense" | null,
   opts: { keepId?: string | null; keepSubId?: string | null; withSubs?: boolean } = {}
 ) {
-  const out: { value: string; label: string; group?: string }[] = [];
+  // Subkategoriyalarda `parent` bor - qidiruvli ro'yxat ularni asosiy
+  // kategoriya ichiga yig'ib, yopiq ko'rsatadi
+  const out: { value: string; label: string; group?: string; parent?: string; short?: string }[] = [];
   for (const c of categories) {
     if (type && c.type !== type) continue;
     const keep = c.id === opts.keepId;
@@ -79,7 +81,7 @@ export function categoryOptions(
     if (opts.withSubs) {
       for (const s of c.subcategories) {
         if (s.archived && s.id !== opts.keepSubId) continue;
-        out.push({ value: `sub:${s.id}`, label: `${c.name} / ${s.name}` });
+        out.push({ value: `sub:${s.id}`, label: `${c.name} / ${s.name}`, parent: c.id, short: s.name });
       }
     }
   }
