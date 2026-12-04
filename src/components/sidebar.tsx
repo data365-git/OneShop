@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ChevronLeft, ChevronRight, Menu, X } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Menu, X } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { NAV_GROUPS, isNavActive } from "@/components/nav-items";
+import { NAV_GROUPS, isNavActive, pathMatches, type NavItem } from "@/components/nav-items";
 
 const BUILD_ID = process.env.NEXT_PUBLIC_BUILD_ID ?? "dev";
 
@@ -14,12 +14,18 @@ const BUILD_ID = process.env.NEXT_PUBLIC_BUILD_ID ?? "dev";
 // 3px ko'k chiziq.
 export default function Sidebar({ allowedHrefs }: { allowedHrefs: string[] }) {
   const allowed = new Set(allowedHrefs);
-  const groups = NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => allowed.has(i.href)) })).filter(
-    (g) => g.items.length > 0
-  );
+  const groups = NAV_GROUPS.map((g) => ({
+    ...g,
+    items: g.items
+      .filter((i) => allowed.has(i.href))
+      .map((i) => (i.children ? { ...i, children: i.children.filter((c) => allowed.has(c.href)) } : i)),
+  })).filter((g) => g.items.length > 0);
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  // Ichki bandli bo'limlar: foydalanuvchi o'zi ochib-yopgan holat; tanlanmagan
+  // bo'lsa - shu bo'lim ichida turgan bo'lsak ochiq
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   // Sahifa o'zgarganda telefondagi menyu yopiladi (render paytida - effektsiz)
   const [lastPath, setLastPath] = useState(pathname);
   if (lastPath !== pathname) {
@@ -92,23 +98,36 @@ export default function Sidebar({ allowedHrefs }: { allowedHrefs: string[] }) {
               <div className="space-y-0.5">
                 {g.items.map((item) => {
                   const on = isNavActive(pathname, item);
+                  if (!item.children?.length) {
+                    return <NavLink key={item.href} item={item} on={on} collapsed={collapsed} />;
+                  }
+                  const open = expanded[item.href] ?? on;
                   return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      title={collapsed ? item.label : undefined}
-                      aria-current={on ? "page" : undefined}
-                      className={cn(
-                        "flex items-center gap-2.5 rounded-[11px] px-3 py-2.5 text-[13px] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-blue-400/60",
-                        collapsed && "md:justify-center md:px-0",
-                        on
-                          ? "bg-sidebar-active text-white font-semibold shadow-[inset_3px_0_0_var(--sidebar-accent)]"
-                          : "text-sidebar-ink font-medium hover:bg-sidebar-hover hover:text-white"
+                    <div key={item.href}>
+                      {/* Yig'ilgan menyuda - oddiy havola (bo'limning birinchi sahifasi) */}
+                      {collapsed && <NavLink item={item} on={on} collapsed className="hidden md:flex" />}
+                      <button
+                        type="button"
+                        onClick={() => setExpanded((e) => ({ ...e, [item.href]: !open }))}
+                        aria-expanded={open}
+                        className={cn(
+                          "w-full flex items-center gap-2.5 rounded-[11px] px-3 py-2.5 text-[13px] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-blue-400/60",
+                          collapsed && "md:hidden",
+                          on ? "text-white font-semibold" : "text-sidebar-ink font-medium hover:bg-sidebar-hover hover:text-white"
+                        )}
+                      >
+                        <item.icon size={18} className="shrink-0" />
+                        <span className="flex-1 text-left truncate">{item.label}</span>
+                        <ChevronDown size={15} className={cn("shrink-0 opacity-60 transition-transform duration-200", open && "rotate-180")} />
+                      </button>
+                      {open && (
+                        <div className={cn("ml-[21px] pl-2.5 border-l border-sidebar-border space-y-0.5 py-0.5", collapsed && "md:hidden")}>
+                          {item.children.map((c) => (
+                            <NavLink key={c.href} item={c} on={pathMatches(pathname, c.href)} collapsed={false} small />
+                          ))}
+                        </div>
                       )}
-                    >
-                      <item.icon size={18} className="shrink-0" />
-                      <span className={cn("truncate", collapsed && "md:hidden")}>{item.label}</span>
-                    </Link>
+                    </div>
                   );
                 })}
               </div>
@@ -133,5 +152,39 @@ export default function Sidebar({ allowedHrefs }: { allowedHrefs: string[] }) {
         </div>
       </aside>
     </>
+  );
+}
+
+function NavLink({
+  item,
+  on,
+  collapsed,
+  small,
+  className,
+}: {
+  item: NavItem;
+  on: boolean;
+  collapsed: boolean;
+  small?: boolean;
+  className?: string;
+}) {
+  return (
+    <Link
+      href={item.href}
+      title={collapsed ? item.label : undefined}
+      aria-current={on ? "page" : undefined}
+      className={cn(
+        "flex items-center gap-2.5 rounded-[11px] text-[13px] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-blue-400/60",
+        small ? "px-2.5 py-2" : "px-3 py-2.5",
+        collapsed && "md:justify-center md:px-0",
+        on
+          ? "bg-sidebar-active text-white font-semibold shadow-[inset_3px_0_0_var(--sidebar-accent)]"
+          : "text-sidebar-ink font-medium hover:bg-sidebar-hover hover:text-white",
+        className
+      )}
+    >
+      <item.icon size={small ? 16 : 18} className="shrink-0" />
+      <span className={cn("truncate", collapsed && "md:hidden")}>{item.label}</span>
+    </Link>
   );
 }

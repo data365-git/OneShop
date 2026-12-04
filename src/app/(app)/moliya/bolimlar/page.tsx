@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import PageHeader from "@/components/page-header";
-import FinanceTabs from "@/components/finance/finance-tabs";
 import DepartmentsManager from "@/components/finance/departments-manager";
 import { ColorDot } from "@/components/finance/ui";
 import { cn, formatMoney } from "@/lib/utils";
@@ -44,7 +43,6 @@ export default async function DepartmentsPage({ searchParams }: { searchParams: 
   return (
     <div>
       <PageHeader title="Bo'limlar" subtitle="Xarajat va daromad markazlari" />
-      <FinanceTabs />
       <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-4 items-start">
         <section className="panel p-5">
           <DepartmentsManager

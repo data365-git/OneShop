@@ -1,6 +1,5 @@
 import { getSession, hasPermission } from "@/lib/auth";
 import PageHeader from "@/components/page-header";
-import FinanceTabs from "@/components/finance/finance-tabs";
 import BudgetEditor from "@/components/finance/budget-editor";
 import { budgetForYear, budgetView, listBudgets } from "@/lib/budget";
 import { loadFinanceOptions } from "@/lib/finance-options";
@@ -19,7 +18,6 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
   return (
     <div>
       <PageHeader title="Byudjet" subtitle="Yillik smeta: moddalar bo'yicha reja va haqiqat" />
-      <FinanceTabs />
       <BudgetEditor
         key={budget?.id ?? `none-${year}`}
         year={year}

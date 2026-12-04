@@ -1,6 +1,5 @@
 import { prisma } from "@/lib/prisma";
 import PageHeader from "@/components/page-header";
-import FinanceTabs from "@/components/finance/finance-tabs";
 import CategoriesManager from "@/components/finance/categories-manager";
 
 export const dynamic = "force-dynamic";
@@ -19,7 +18,6 @@ export default async function CategoriesPage() {
   return (
     <div>
       <PageHeader title="Kategoriyalar" subtitle="Kirim va chiqim moddalari: asosiy va subkategoriyalar" />
-      <FinanceTabs />
       <section className="panel p-5">
         <CategoriesManager
           categories={categories.map((c) => ({

@@ -1,6 +1,5 @@
 import { getSession, hasPermission } from "@/lib/auth";
 import PageHeader from "@/components/page-header";
-import FinanceTabs from "@/components/finance/finance-tabs";
 import ForecastView from "@/components/finance/forecast-view";
 import { forecast } from "@/lib/budget";
 import { loadFinanceOptions } from "@/lib/finance-options";
@@ -22,7 +21,6 @@ export default async function ForecastPage({
   return (
     <div>
       <PageHeader title="Moliyaviy prognoz" subtitle="O'tgan oylar - haqiqat, keyingilari - kutilayotgani" />
-      <FinanceTabs />
       <ForecastView
         key={`${data.year}-${data.budget?.id ?? "none"}-${data.currency}`}
         data={data}

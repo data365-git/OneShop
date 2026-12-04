@@ -5,7 +5,6 @@ import Pagination from "@/components/pagination";
 import { Trash2 } from "lucide-react";
 import { getSession, hasPermission } from "@/lib/auth";
 import { buildPaymentWhere, paymentInclude, toPaymentRow } from "@/lib/finance";
-import FinanceTabs from "@/components/finance/finance-tabs";
 import TrashTable from "@/components/finance/trash-table";
 
 export const dynamic = "force-dynamic";
@@ -30,7 +29,6 @@ export default async function TrashPage({ searchParams }: { searchParams: Promis
   return (
     <div>
       <PageHeader title="Korzina" subtitle="O'chirilgan operatsiyalar: tiklash yoki butunlay o'chirish" />
-      <FinanceTabs trashCount={total} />
       <div className="panel overflow-hidden">
         {rows.length === 0 ? (
           <EmptyState title="Korzina bo'sh" icon={<Trash2 size={22} />} />

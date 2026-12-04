@@ -1,7 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { getSession, hasPermission } from "@/lib/auth";
 import PageHeader from "@/components/page-header";
-import FinanceTabs from "@/components/finance/finance-tabs";
 import RecurringManager from "@/components/finance/recurring-manager";
 import { loadFinanceOptions } from "@/lib/finance-options";
 import { RECURRENCE_INTERVALS, tashkentToday, type RecurrenceInterval } from "@/lib/finance-core";
@@ -24,7 +23,6 @@ export default async function RecurringPage() {
   return (
     <div>
       <PageHeader title="Takroriy to'lovlar" subtitle="Ijara, obunalar va doimiy xarajatlar - muddati yaqinlashganda eslatma keladi" />
-      <FinanceTabs />
       <RecurringManager
         today={tashkentToday()}
         options={options}

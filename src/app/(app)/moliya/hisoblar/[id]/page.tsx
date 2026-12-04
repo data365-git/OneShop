@@ -11,7 +11,6 @@ import { CreditCard, TrendingUp, TrendingDown, Wallet } from "lucide-react";
 import { paymentEffects, round2, tashkentDayStart, tashkentToday } from "@/lib/finance-core";
 import { paymentInclude, toPaymentRow } from "@/lib/finance";
 import { DirBadge, StatusBadge } from "@/components/finance/ui";
-import FinanceTabs from "@/components/finance/finance-tabs";
 
 export const dynamic = "force-dynamic";
 
@@ -112,7 +111,6 @@ export default async function AccountLedgerPage({
           </div>
         }
       />
-      <FinanceTabs />
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
         {cards.map((c) => (

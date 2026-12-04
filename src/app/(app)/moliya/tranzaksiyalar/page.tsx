@@ -11,7 +11,6 @@ import { buildPaymentWhere, paymentInclude, toPaymentRow, type PaymentFilters } 
 import { EFFECTIVE_PAYMENT_WHERE, IN_TYPES, OUT_TYPES, shiftDay, tashkentDayEnd, tashkentToday } from "@/lib/finance-core";
 import { loadFinanceOptions } from "@/lib/finance-options";
 import { accountActivity } from "@/lib/finance-stats";
-import FinanceTabs from "@/components/finance/finance-tabs";
 import FinanceFilters from "@/components/finance/filters";
 import NewPaymentButtons from "@/components/finance/new-payment-button";
 import TransactionsTable from "@/components/finance/transactions-table";
@@ -34,7 +33,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
   const effective: Prisma.PaymentWhereInput = { AND: [where, EFFECTIVE_PAYMENT_WHERE] };
 
   const soon = tashkentDayEnd(shiftDay(tashkentToday(), 3));
-  const [rows, totalCount, options, accounts, kirim, chiqim, trashCount, pendingCount, noRateCount, noRateFirst, dueRecurring, activity] =
+  const [rows, totalCount, options, accounts, kirim, chiqim, pendingCount, noRateCount, noRateFirst, dueRecurring, activity] =
     await Promise.all([
       prisma.payment.findMany({
         where,
@@ -48,7 +47,6 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
       prisma.account.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
       prisma.payment.groupBy({ by: ["currency"], where: { AND: [effective, { type: { in: IN_TYPES } }] }, _sum: { amount: true } }),
       prisma.payment.groupBy({ by: ["currency"], where: { AND: [effective, { type: { in: OUT_TYPES } }] }, _sum: { amount: true } }),
-      prisma.payment.count({ where: { deletedAt: { not: null }, purgedAt: null } }),
       prisma.payment.count({ where: { deletedAt: null, status: "PENDING" } }),
       prisma.payment.count({ where: buildPaymentWhere({ norate: "1" }) }),
       prisma.payment.findFirst({ where: buildPaymentWhere({ norate: "1" }), select: { id: true } }),
@@ -126,7 +124,6 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
         subtitle="Barcha pul harakatlari bir joyda"
         actions={canWrite ? <NewPaymentButtons options={options} /> : undefined}
       />
-      <FinanceTabs trashCount={trashCount} />
 
       {alerts.length > 0 && (
         <div className="space-y-2 mb-4" role="region" aria-label="Muhim ogohlantirishlar">

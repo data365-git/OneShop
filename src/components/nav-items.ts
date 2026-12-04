@@ -9,6 +9,15 @@ import {
   Settings,
   Receipt,
   ListTodo,
+  ArrowLeftRight,
+  Landmark,
+  Tags,
+  Building2,
+  Repeat,
+  PiggyBank,
+  TrendingUp,
+  HandCoins,
+  Trash2,
 } from "lucide-react";
 
 export interface NavItem {
@@ -18,6 +27,8 @@ export interface NavItem {
   // Shu href'dan tashqari, boshqa qaysi yo'llarda ham bu band "faol"
   // ko'rinishi kerak (masalan Katalog - Omborxona bo'limining ichki tab'i).
   matchHrefs?: string[];
+  /** Ichki bandlar - menyuda bo'lim ostida ochiladi */
+  children?: NavItem[];
 }
 
 export interface NavGroup {
@@ -39,7 +50,23 @@ export const NAV_GROUPS: NavGroup[] = [
     title: "Boshqaruv",
     items: [
       { label: "Omborxona", href: "/omborxona", icon: Package, matchHrefs: ["/katalog"] },
-      { label: "Moliya", href: "/moliya/tranzaksiyalar", icon: Wallet, matchHrefs: ["/moliya"] },
+      {
+        label: "Moliya",
+        href: "/moliya/tranzaksiyalar",
+        icon: Wallet,
+        matchHrefs: ["/moliya"],
+        children: [
+          { label: "Tranzaksiyalar", href: "/moliya/tranzaksiyalar", icon: ArrowLeftRight },
+          { label: "Hisoblar", href: "/moliya/hisoblar", icon: Landmark },
+          { label: "Kategoriyalar", href: "/moliya/kategoriyalar", icon: Tags },
+          { label: "Bo'limlar", href: "/moliya/bolimlar", icon: Building2 },
+          { label: "Takroriy to'lovlar", href: "/moliya/takroriy", icon: Repeat },
+          { label: "Byudjet", href: "/moliya/byudjet", icon: PiggyBank },
+          { label: "Prognoz", href: "/moliya/prognoz", icon: TrendingUp },
+          { label: "Qarzdorliklar", href: "/moliya/qarzdorliklar", icon: HandCoins },
+          { label: "Korzina", href: "/moliya/korzina", icon: Trash2 },
+        ],
+      },
       { label: "Vazifalar", href: "/vazifalar", icon: ListTodo },
       { label: "Xodimlar", href: "/xodimlar", icon: UserCog },
     ],
