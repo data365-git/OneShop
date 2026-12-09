@@ -141,7 +141,7 @@ export default function UsersManager({
       <table className="w-full text-[13px]">
         <thead>
           <tr className="text-[11px] tracking-wider font-bold text-ink-soft uppercase border-b border-border bg-panel-2">
-            <th className="text-left py-2">Foydalanuvchi</th>
+            <th className="text-left py-2">Login</th>
             <th className="text-left py-2">Ismi</th>
             <th className="text-left py-2">Rol</th>
             <th className="text-center py-2">Holat</th>
@@ -227,27 +227,36 @@ export default function UsersManager({
             </div>
             <div className="space-y-3">
               <div className="grid grid-cols-2 gap-2">
+                <label className="grid gap-1">
+                <span className="text-xs font-semibold text-ink-soft">Login</span>
                 <input
                   value={draft.username}
                   onChange={(e) =>
                     setDraft({ ...draft, username: e.target.value })
                   }
-                  placeholder="Foydalanuvchi (login)"
+                  placeholder="masalan: buxgalter_1"
                   className="px-3 py-2 rounded-xl border border-border bg-panel"
                   autoFocus
                 />
+                </label>
+                <label className="grid gap-1">
+                <span className="text-xs font-semibold text-ink-soft">Ismi</span>
                 <input
                   value={draft.name}
                   onChange={(e) => setDraft({ ...draft, name: e.target.value })}
                   placeholder="To'liq ismi"
                   className="px-3 py-2 rounded-xl border border-border bg-panel"
                 />
+                </label>
               </div>
+              <div className="grid gap-1">
+              <span className="text-xs font-semibold text-ink-soft">Rol</span>
               <Select
                 value={draft.role}
                 onChange={(v) => setDraft({ ...draft, role: v as Role })}
                 options={ROLES.map((r) => ({ value: r, label: roleLabel[r] }))}
               />
+              </div>
               {!draft.id && (
                 <p className="text-xs text-ink-soft">
                   Parolni tizim o&apos;zi yaratadi va saqlagandan keyin bir marta ko&apos;rsatadi. Xodim birinchi kirishda o&apos;z parolini qo&apos;yadi.
@@ -262,7 +271,7 @@ export default function UsersManager({
                     setDraft({ ...draft, isActive: e.target.checked })
                   }
                 />
-                <span className="text-sm">Faol</span>
+                <span className="text-sm">Faol (belgi olib tashlansa, xodim tizimga kira olmaydi)</span>
               </label>
               {err && (
                 <div className="p-2 rounded-lg bg-danger-light/30 text-danger text-sm">

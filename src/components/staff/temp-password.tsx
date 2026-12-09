@@ -23,7 +23,7 @@ export function TempPasswordModal({
   onClose: () => void;
 }) {
   const [copied, setCopied] = useState(false);
-  const text = `Login: ${username}\nParol: ${password}`;
+  const text = password;
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(text);
@@ -57,7 +57,7 @@ export function TempPasswordModal({
         <div className="flex-1 rounded-xl bg-gray-100 dark:bg-white/5 border border-border px-3 py-3 text-xl font-black tracking-wider text-center font-mono select-all" data-testid="temp-password">
           {groupPassword(password)}
         </div>
-        <button onClick={copy} className="btn-soft !px-3 !py-3" aria-label="Nusxalash" title="Login va parolni nusxalash">
+        <button onClick={copy} className="btn-soft !px-3 !py-3" aria-label="Nusxalash" title="Parolni nusxalash">
           {copied ? <Check size={18} className="text-success" /> : <Copy size={18} />}
         </button>
       </div>
