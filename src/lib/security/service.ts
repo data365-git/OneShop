@@ -5,6 +5,7 @@ import {
   botUsername,
   generateCode,
   generateToken,
+  alertTarget,
   groupChatId,
   hashCode,
   hashToken,
@@ -108,15 +109,15 @@ export async function record(
 const alertSeen = new Map<string, number>();
 /** Group "General" topic. Same key at most once a minute. Never throws. */
 async function alertGeneral(key: string, lines: string[]) {
-  const chat = groupChatId();
-  if (!chat) return;
+  const target = alertTarget();
+  if (!target) return;
   const now = Date.now();
   const last = alertSeen.get(key);
   if (last !== undefined && now - last < 60_000) return;
   if (alertSeen.size > 500) alertSeen.clear();
   alertSeen.set(key, now);
   try {
-    await tgSend(chat, lines.join("\n"));
+    await tgSend(target.chat, lines.join("\n"), undefined, target.thread);
   } catch (e) {
     console.error("2FA: guruhga yuborilmadi", e);
   }
@@ -604,10 +605,10 @@ export async function handleNotMe(cb: TgCallback, eventId: string) {
       ].join("\n"),
     );
   }
-  const group = groupChatId();
-  if (group) {
+  const notMeTo = alertTarget();
+  if (notMeTo) {
     await tgSend(
-      group,
+      notMeTo.chat,
       [
         "🚨 <b>«Bu men emasman» bosildi</b>",
         "",
@@ -616,6 +617,8 @@ export async function handleNotMe(cb: TgCallback, eventId: string) {
         "",
         "Barcha sessiyalari yopildi, akkaunt bloklandi. Blokdan chiqarish: Xodimlar > xodim profili > Xavfsizlik.",
       ].join("\n"),
+      undefined,
+      notMeTo.thread,
     );
   }
 }
@@ -666,16 +669,18 @@ export async function checkForeign(
       [{ text: "🚫 Bu men emasman", data: `nm:${alertId}` }],
     );
   }
-  const group = groupChatId();
-  if (group) {
+  const foreignTo = alertTarget();
+  if (foreignTo) {
     await tgSend(
-      group,
+      foreignTo.chat,
       [
         "🌍 <b>Chet davlatdan kirish</b>",
         "",
         user ? `👤 ${escapeHtml(user.name)}` : `👤 Login: ${escapeHtml(who)} (bunday xodim yo'q)`,
         ...body,
       ].join("\n"),
+      undefined,
+      foreignTo.thread,
     );
   }
 }

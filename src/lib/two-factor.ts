@@ -39,6 +39,18 @@ export function groupChatId() {
   return process.env.TWO_FA_GROUP_CHAT_ID?.trim() || "";
 }
 
+/**
+ * Where warnings go (foreign login, wrong password/code, lock, "Bu men emasman").
+ * TWO_FA_ALERT_CHAT_ID defaults to the code group; TWO_FA_ALERT_THREAD_ID is the
+ * forum topic id (empty = General). Codes themselves stay in the code group.
+ */
+export function alertTarget(): { chat: string; thread?: number } | null {
+  const chat = process.env.TWO_FA_ALERT_CHAT_ID?.trim() || groupChatId();
+  if (!chat) return null;
+  const t = Number(process.env.TWO_FA_ALERT_THREAD_ID?.trim() || "");
+  return Number.isInteger(t) && t > 1 ? { chat, thread: t } : { chat };
+}
+
 /** Telegram webhook sarlavhasida qaytaradigan maxfiy qiymat - tokendan olinadi */
 export function webhookSecret() {
   const t = botToken();
@@ -76,9 +88,15 @@ export interface InlineButton {
 }
 
 /** HTML xabar, ixtiyoriy inline tugmalar (har biri alohida qatorda). true = yetkazildi. */
-export async function tgSend(chatId: string | number, html: string, buttons?: InlineButton[]): Promise<boolean> {
+export async function tgSend(
+  chatId: string | number,
+  html: string,
+  buttons?: InlineButton[],
+  threadId?: number,
+): Promise<boolean> {
   const r = await tgCall("sendMessage", {
     chat_id: chatId,
+    ...(threadId ? { message_thread_id: threadId } : {}),
     text: html,
     parse_mode: "HTML",
     disable_web_page_preview: true,
