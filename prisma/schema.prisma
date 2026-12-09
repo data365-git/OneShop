@@ -1553,3 +1553,25 @@ model TaskEvent {
 
   @@index([taskId, createdAt])
 }
+
+/// Telegram bot: ovozli/matnli kirim-chiqim qoralamasi. Pul yozuvi faqat
+/// "Tasdiqlash" bosilganda yaratiladi (status PENDING -> CONFIRMING -> DONE).
+model TelegramFinanceDraft {
+  id         String   @id @default(cuid())
+  userId     String
+  chatId     String
+  /// "voice" | "text"
+  source     String
+  sourceText String
+  /// Draft (src/lib/finance-voice-core.ts)
+  payload    Json
+  /// PENDING | CONFIRMING | DONE | CANCELLED
+  status     String   @default("PENDING")
+  paymentIds Json?
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([userId, status])
+  @@map("telegram_finance_drafts")
+}

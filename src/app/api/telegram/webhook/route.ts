@@ -17,7 +17,15 @@ import {
   sendGroupMessage,
   downloadTelegramFile,
 } from "@/lib/telegram";
-import { transcribeAudio, isGeminiConfigured } from "@/lib/gemini";
+import { transcribeAudio, isSttConfigured } from "@/lib/gemini";
+import {
+  HELP_TEXT,
+  findStaffByTelegramId,
+  handleFinanceCallback,
+  hasAmountInText,
+  looksFinancial,
+  startFinanceDraft,
+} from "@/lib/finance-voice";
 import {
   startClientOrder,
   handleClientOrderText,
@@ -233,6 +241,36 @@ async function handleVoice(msg: TelegramMessage) {
   if (!msg.voice) return;
 
   const user = msg.from ? await findByTelegramId(msg.from.id) : null;
+
+  // Tizim xodimi (User.telegramChatId): ovozli kirim-chiqim. Kontragent bo'lmasa har doim,
+  // bo'lsa faqat matn moliyaviy ko'ringanda (mijoz/haydovchi oqimini buzmaslik uchun).
+  const staff = msg.from && msg.chat.type === "private" ? await findStaffByTelegramId(msg.from.id) : null;
+  if (staff) {
+    if (msg.voice.duration > 120 || (msg.voice.file_size ?? 0) > 5 * 1024 * 1024) {
+      await sendMessage(chatId, "Ovozli xabar juda uzun. Iltimos, 2 daqiqadan qisqa qilib yuboring.");
+      return;
+    }
+    if (!isSttConfigured()) {
+      await sendMessage(chatId, "Hozircha ovozli xabarlar qabul qilinmaydi - iltimos, matn qilib yozing.");
+      return;
+    }
+    try {
+      const audio = await downloadTelegramFile(msg.voice.file_id);
+      const transcript = await transcribeAudio(audio, msg.voice.mime_type ?? "audio/ogg");
+      if (!user || looksFinancial(transcript)) {
+        await sendMessage(chatId, `🎙 Eshitib oldim:\n<i>"${escape(transcript)}"</i>`);
+        await startFinanceDraft(chatId, staff, transcript, "voice");
+        return;
+      }
+      await sendMessage(chatId, `🎙 Eshitib oldim:\n<i>"${escape(transcript)}"</i>`);
+      await handleText(msg, transcript);
+    } catch (e) {
+      console.error("[Telegram webhook] ovozli kirim-chiqimda xato:", e);
+      await sendMessage(chatId, "Kechirasiz, ovozli xabarni tushunolmadim - iltimos, matn qilib yozing.");
+    }
+    return;
+  }
+
   if (!user) {
     await sendMessage(chatId, "Iltimos, avval /start orqali tanishuv.", {
       reply_markup: contactRequestKeyboard,
@@ -240,7 +278,7 @@ async function handleVoice(msg: TelegramMessage) {
     return;
   }
 
-  if (!isGeminiConfigured()) {
+  if (!isSttConfigured()) {
     await sendMessage(
       chatId,
       "Kechirasiz, hozircha ovozli xabarlar qabul qilinmaydi - iltimos, matn qilib yozing.",
@@ -278,6 +316,23 @@ async function handleText(msg: TelegramMessage, overrideText?: string) {
 
   // Find who this user is by their telegram_id
   const user = msg.from ? await findByTelegramId(msg.from.id) : null;
+
+  // Tizim xodimi: matnli kirim-chiqim (ovozdan kelgan matn handleVoice'da alohida ishlanadi)
+  if (!overrideText && msg.from && msg.chat.type === "private") {
+    const staff = await findStaffByTelegramId(msg.from.id);
+    if (staff && (!user || looksFinancial(text))) {
+      if (text.startsWith("/start") || text.startsWith("/yordam") || text.startsWith("/help")) {
+        await sendMessage(chatId, `Salom, ${escape(staff.name)}!\n\n${HELP_TEXT}`);
+        return;
+      }
+      if (!user && !hasAmountInText(text)) {
+        await sendMessage(chatId, HELP_TEXT);
+        return;
+      }
+      await startFinanceDraft(chatId, staff, text, "text");
+      return;
+    }
+  }
 
   if (!user) {
     if (text.startsWith("/start")) {
@@ -559,6 +614,12 @@ async function sendDeliveryList(
 async function handleCallback(query: NonNullable<Update["callback_query"]>) {
   const data = query.data ?? "";
 
+  // Kirim-chiqim qoralamasi tugmalari ("fd:...")
+  if (data.startsWith("fd:")) {
+    await handleFinanceCallback(query);
+    return;
+  }
+
   // Mijozning katalog orqali buyurtma berish tugmalari ("co:..."). Faqat
   // CLIENT roli; boshqa rollarning tugmalariga tegmaydi.
   if (data.startsWith("co:")) {
@@ -746,6 +807,16 @@ async function handleReceiptCallback(
   }
 }
 
+// Oxirgi update_id'lar (Telegram qayta yuborishidan himoya). Bitta nusxada ishlaydi.
+const recentUpdates = new Map<number, number>();
+function seenUpdate(id: number): boolean {
+  const now = Date.now();
+  for (const [k, ts] of recentUpdates) if (now - ts > 10 * 60_000) recentUpdates.delete(k);
+  if (recentUpdates.has(id)) return true;
+  recentUpdates.set(id, now);
+  return false;
+}
+
 export async function POST(req: Request) {
   // Verify webhook secret (if set)
   const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
@@ -758,6 +829,9 @@ export async function POST(req: Request) {
 
   try {
     const update: Update = await req.json();
+
+    // Telegram javob kechiksa shu update'ni qayta yuboradi: ikki marta ishlamaslik uchun
+    if (seenUpdate(update.update_id)) return NextResponse.json({ ok: true, duplicate: true });
 
     // Guruh ID'sini topish rejimi: TELEGRAM_GROUP_CHAT_ID hali sozlanmagan
     // bo'lsa, bot qo'shilgan har qanday guruh/superguruhdagi xabarga o'sha
