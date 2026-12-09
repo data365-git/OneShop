@@ -5,13 +5,15 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getRoleLabels } from "@/lib/permissions";
 import { formatMoney } from "@/lib/utils";
-import { Users, Landmark, Layers, Building2, ArrowRightLeft, ShieldCheck, Send, KeyRound, LogOut, ChevronRight } from "lucide-react";
+import { Users, Landmark, Layers, Building2, ArrowRightLeft, ShieldCheck, ShieldAlert, Send, KeyRound, LogOut, ChevronRight } from "lucide-react";
 import UsersManager from "./users-manager";
 import CategoriesManager from "./categories-manager";
 import WarehousesManager from "./warehouses-manager";
 import ExchangeRateManager from "./exchange-rate-manager";
 import TelegramSetup from "./telegram-setup";
 import { isTelegramConfigured } from "@/lib/telegram";
+import MyTelegramCard from "@/components/security/my-telegram-card";
+import { canManageSecurity } from "@/lib/security/route-helpers";
 
 export const dynamic = "force-dynamic";
 
@@ -67,6 +69,7 @@ export default async function SettingsPage() {
       <div>
         <PageHeader title="Sozlamalar" subtitle="Profilingiz" />
         {profile}
+        <MyTelegramCard />
       </div>
     );
   }
@@ -88,8 +91,23 @@ export default async function SettingsPage() {
       <PageHeader title="Sozlamalar" subtitle="Tizim va hisoblar boshqaruvi" />
 
       {profile}
+      <MyTelegramCard />
 
       <div className="grid grid-cols-1 gap-4">
+        {/* Xavfsizlik: ikki bosqichli kirish, qurilmalar, jurnal - faqat rahbar */}
+        {canManageSecurity(session) && (
+          <Link href="/sozlamalar/xavfsizlik" className="panel p-5 flex items-center gap-3" data-link="xavfsizlik">
+            <span className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 grid place-items-center">
+              <ShieldAlert size={16} />
+            </span>
+            <span className="flex-1 min-w-0">
+              <span className="block text-[15px] font-bold">Xavfsizlik</span>
+              <span className="block text-[13px] text-ink-soft">Ikki bosqichli kirish (@mardonbek_2fa_bot), qurilmalar va kirishlar jurnali</span>
+            </span>
+            <ChevronRight size={18} className="text-ink-soft" />
+          </Link>
+        )}
+
         {/* Foydalanuvchilar */}
         <section className="panel p-5">
           <UsersManager

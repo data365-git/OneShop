@@ -19,6 +19,8 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { prisma } from "@/lib/prisma";
+import StaffSecurity from "@/components/security/staff-security";
+import { canManageSecurity } from "@/lib/security/route-helpers";
 import { getSession, hasPermission } from "@/lib/auth";
 import { tashkentToday } from "@/lib/finance-core";
 import { getRoleLabels } from "@/lib/permissions";
@@ -322,6 +324,8 @@ export default async function EmployeeProfilePage({ params }: { params: Promise<
             </ul>
           )}
         </section>
+
+        {emp.user && canManageSecurity(session) && <StaffSecurity userId={emp.user.id} name={c.name} />}
 
         <section className="panel p-5 lg:col-span-2">
           <div className="flex items-center gap-2 mb-3">

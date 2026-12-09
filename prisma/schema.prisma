@@ -30,6 +30,14 @@ model User {
   lastLoginAt        DateTime?
   /// Shu paytdan oldin berilgan tokenlar yaroqsiz (bloklash, parol tiklash)
   tokensValidAfter   DateTime?
+  /// Ikki bosqichli kirish (@mardonbek_2fa_bot): ulangan Telegram chat
+  telegramChatId     String?     @unique
+  telegramLinkedAt   DateTime?
+  /// Xato kodlar yoki "Bu men emasman" - rahbar ochmaguncha / muddat tugaguncha
+  lockedUntil        DateTime?
+  lockReason         String?
+  /// Tokendagi `sv` shu qiymatga teng bo'lmasa - token yaroqsiz (bloklash, Telegramni uzish)
+  sessionVersion     Int         @default(0)
   metadata           Json?
   createdAt          DateTime    @default(now())
   updatedAt          DateTime    @updatedAt
@@ -52,6 +60,10 @@ model User {
   taskEvents          TaskEvent[]           @relation("TaskEventAuthor")
   stockMovements      StockMovement[]
   stockTransfers      StockTransfer[]
+  loginChallenges     LoginChallenge[]
+  securityEvents      SecurityEvent[]
+  devices             UserDevice[]          @relation("UserDeviceOwner")
+  devicesReviewed     UserDevice[]          @relation("UserDeviceReviewer")
 
   @@index([customRoleId])
 }
@@ -130,8 +142,91 @@ model Session {
   userAgent String?
   createdAt DateTime  @default(now())
   revokedAt DateTime?
+  /// Oxirgi faollik (brauzer har daqiqada xabar beradi) - faolliksiz qulf uchun
+  activeAt  DateTime  @default(now())
+  deviceKey String?
 
   @@index([userId])
+}
+
+/// Kirish bosqichi: kod (login), Telegramni ulash havolasi (link), qulf oynasi (reauth).
+/// Kodning o'zi saqlanmaydi, faqat heshi.
+model LoginChallenge {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purpose    String    @default("login")
+  codeHash   String
+  expiresAt  DateTime
+  attempts   Int       @default(0)
+  verifiedAt DateTime?
+  consumedAt DateTime?
+  /// sha256(/start token) - purpose "link"
+  linkHash   String?   @unique
+  /// Havola kirish jarayonida berilgan: ulangach kod yuboriladi
+  loginFlow  Boolean   @default(false)
+  /// reauth: Session.id
+  sessionId  String?
+  codeSentAt DateTime?
+  ip         String?
+  userAgent  String?
+  createdAt  DateTime  @default(now())
+
+  @@index([userId, createdAt])
+}
+
+/// Xavfsizlik sozlamalari (bitta qator, id = 1). mode: off | pilot | all
+model SecuritySettings {
+  id             Int      @id @default(1)
+  mode           String   @default("all")
+  pilotUserIds   String[] @default([])
+  codeTtlMinutes Int      @default(5)
+  maxAttempts    Int      @default(3)
+  lockMinutes    Int      @default(15)
+  idleMinutes    Int      @default(2880)
+  foreignAlert   Boolean  @default(true)
+  homeCountries  String[] @default(["UZ"])
+  updatedById    String?
+  updatedAt      DateTime @updatedAt
+}
+
+/// Kirishlar va xavfsizlik jurnali (kod va parol hech qachon yozilmaydi)
+model SecurityEvent {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  type      String
+  ip        String?
+  country   String?
+  city      String?
+  userAgent String?
+  detail    Json?
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([type, createdAt])
+  @@index([createdAt])
+}
+
+/// Xodim qurilmasi: foydalanuvchi + brauzer cookie (oneshop_device)
+model UserDevice {
+  id           String    @id @default(cuid())
+  userId       String
+  user         User      @relation("UserDeviceOwner", fields: [userId], references: [id], onDelete: Cascade)
+  key          String
+  name         String?
+  /// pending | approved | blocked
+  status       String    @default("pending")
+  userAgent    String?
+  lastIp       String?
+  firstSeenAt  DateTime  @default(now())
+  lastSeenAt   DateTime  @default(now())
+  reviewedById String?
+  reviewedBy   User?     @relation("UserDeviceReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt   DateTime?
+
+  @@unique([userId, key])
+  @@index([status])
 }
 
 // ─────────────────────────────────────────────────────────────

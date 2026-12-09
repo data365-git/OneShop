@@ -13,11 +13,32 @@ const PUBLIC = [
   "/api/auth/logout",
   "/version.json", // yangi versiya banneri (components/update-banner.tsx)
   "/api/telegram/webhook", // Telegram calls without our cookies; secret token verifies.
+  "/api/telegram/2fa", // 2FA boti (@mardonbek_2fa_bot) webhook'i; maxfiy sarlavha tekshiriladi
+  "/api/login", // kirish sahifasining Telegram ulash bosqichi holati (cookie bo'yicha)
   "/api/cron", // External scheduler calls without our cookies; CRON_SECRET verifies.
 ];
 
+const DEVICE_COOKIE = "oneshop_device";
+
+/** Har bir brauzerga qurilma cookie'si (lib/security/devices.ts) - 2 yil */
+function withDevice(req: NextRequest, res: NextResponse) {
+  if (!/^[A-Za-z0-9_-]{20,64}$/.test(req.cookies.get(DEVICE_COOKIE)?.value ?? "")) {
+    const bytes = crypto.getRandomValues(new Uint8Array(24));
+    const key = btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    res.cookies.set(DEVICE_COOKIE, key, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: req.nextUrl.protocol === "https:" || req.headers.get("x-forwarded-proto") === "https",
+      path: "/",
+      maxAge: 2 * 365 * 24 * 60 * 60,
+    });
+  }
+  return res;
+}
+
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
+  if (pathname === "/login") return withDevice(req, NextResponse.next());
   if (PUBLIC.some((p) => pathname === p || pathname.startsWith(p + "/"))) {
     return NextResponse.next();
   }
@@ -49,7 +70,7 @@ export async function middleware(req: NextRequest) {
     // Server komponent (layout)'ga joriy pathname'ni yuborish uchun header o'rnatamiz
     const headers = new Headers(req.headers);
     headers.set("x-pathname", pathname);
-    return NextResponse.next({ request: { headers } });
+    return withDevice(req, NextResponse.next({ request: { headers } }));
   } catch {
     if (pathname.startsWith("/api")) {
       return NextResponse.json(

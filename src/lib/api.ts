@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { getSession, hasPermission, type SessionUser } from "./auth";
+import { securityState } from "./security/service";
 
 export function jsonOk<T>(data: T, init?: ResponseInit) {
   return NextResponse.json({ ok: true, data }, init);
@@ -61,6 +62,10 @@ export async function requireApiSession(): Promise<SessionUser> {
   if (s.mustChangePassword) {
     throw new ApiError("Avval vaqtinchalik parolni almashtiring", 403, "MUST_CHANGE_PASSWORD");
   }
+  // Faolliksiz qulf: ma'lumot API'lari yangi Telegram kodigacha 423 qaytaradi
+  // (qulf oynasi API'lari - /api/security/activity, reauth - getSession'dan foydalanadi)
+  const st = await securityState(s.sid, s.id);
+  if (st.reauthRequired) throw new ApiError("Qayta tasdiqlash kerak", 423, "REAUTH_REQUIRED");
   return s;
 }
 

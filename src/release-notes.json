@@ -1,5 +1,12 @@
 [
   {
+    "id": "2026-12-09-xavfsizlik-2fa",
+    "date": "2026-12-09",
+    "area": "umumiy",
+    "where": "Kirish, Sozlamalar → Xavfsizlik",
+    "text": "Ikki bosqichli kirish: login va paroldan keyin @mardonbek_2fa_bot Telegram botiga kelgan kod so'raladi (Rahbar va Bosh administratordan tashqari). Birinchi kirishda bot bir martalik havola orqali ulanadi. Sozlamalar → Xavfsizlik: rejim (hamma / sinov / o'chiq), qurilmalar va kirishlar jurnali."
+  },
+  {
     "id": "2026-12-05-bolimlar-tartibi",
     "date": "2026-12-05",
     "area": "umumiy",

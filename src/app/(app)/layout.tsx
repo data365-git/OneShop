@@ -7,6 +7,8 @@ import { getSession, hasPermission } from "@/lib/auth";
 import TodayTasksReminder from "@/components/tasks/today-reminder";
 import { allowedHrefs, canAccessPath } from "@/lib/access";
 import { Ban } from "lucide-react";
+import IdleLock from "@/components/security/idle-lock";
+import { securityState } from "@/lib/security/service";
 
 export const dynamic = "force-dynamic";
 
@@ -26,6 +28,8 @@ export default async function AppShellLayout({
   const hrefs = Array.from(allowedHrefs(session));
 
   const allowed = canAccessPath(session, pathname);
+  // Faolliksiz qulf: qulflangan sessiyada sahifa ma'lumoti ko'rsatilmaydi
+  const sec = await securityState(session.sid, session.id, true);
 
   return (
     <>
@@ -40,7 +44,7 @@ export default async function AppShellLayout({
         <main className="flex-1 min-w-0 max-w-full">
           <Topbar />
           <div className="p-4 md:p-6">
-            {allowed ? (
+            {sec.reauthRequired ? null : allowed ? (
               children
             ) : (
               <div className="max-w-md mx-auto mt-20 panel p-8 text-center">
@@ -57,6 +61,7 @@ export default async function AppShellLayout({
           </div>
         </main>
       </div>
+      {sec.twoFactor && <IdleLock initialLocked={sec.reauthRequired} initialLinked={sec.telegramLinked} />}
     </>
   );
 }

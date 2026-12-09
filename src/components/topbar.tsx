@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Bell } from "lucide-react";
+import { Bell, MonitorSmartphone } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { getRoleLabels } from "@/lib/permissions";
@@ -7,6 +7,8 @@ import ThemeToggle from "@/components/theme-toggle";
 import Breadcrumbs from "@/components/breadcrumbs";
 import AttendanceButton from "@/components/staff/attendance-button";
 import { getMyAttendance } from "@/lib/attendance";
+import { pendingDeviceCount } from "@/lib/security/devices";
+import { canManageSecurity } from "@/lib/security/route-helpers";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +16,7 @@ export default async function Topbar() {
   const session = await getSession();
   if (!session) return null;
 
-  const [unread, attendance, roleLabels] = await Promise.all([
+  const [unread, attendance, roleLabels, newDevices] = await Promise.all([
     prisma.notification.count({
       where: {
         OR: [{ userId: null }, { userId: session.id }],
@@ -24,6 +26,8 @@ export default async function Topbar() {
     // Xodimga bog'lanmagan akkauntda (masalan bosh admin) tugma chiqmaydi
     getMyAttendance(session.id).catch(() => null),
     getRoleLabels(),
+    // Rahbarga eslatma: tasdiqlanmagan yangi qurilmalar
+    canManageSecurity(session) ? pendingDeviceCount().catch(() => 0) : Promise.resolve(0),
   ]);
   const initials = session.name
     .split(/\s+/)
@@ -37,6 +41,18 @@ export default async function Topbar() {
       <div className="flex-1 min-w-0">
         <Breadcrumbs />
       </div>
+      {newDevices > 0 && (
+        <Link
+          href="/sozlamalar/xavfsizlik/qurilmalar"
+          className="h-[42px] shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 text-amber-800 hover:bg-amber-100 transition-colors"
+          title="Tasdiqlanmagan yangi qurilmalar"
+          data-device-badge
+        >
+          <MonitorSmartphone size={16} />
+          <span className="text-[13px] font-bold tabular-nums">{newDevices}</span>
+          <span className="hidden md:inline text-[12px] font-semibold">yangi qurilma</span>
+        </Link>
+      )}
       {attendance && <AttendanceButton initial={attendance} />}
       <ThemeToggle />
       <Link

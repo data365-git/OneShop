@@ -1,11 +1,13 @@
 import { SignJWT, jwtVerify } from "jose";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { cache } from "react";
 import { createHash } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { prisma } from "./prisma";
 import type { Role } from "@prisma/client";
 import { canonicalRole, defaultPermissionsForRole, effectivePermissions } from "./permissions-core";
+import { deviceSeen } from "./security/devices";
+import { DEVICE_COOKIE, ipFromHeaders, validDeviceKey } from "./security/request";
 
 export { defaultPermissionsForRole };
 
@@ -24,6 +26,8 @@ export interface SessionUser {
   permissions: string[];
   /** Vaqtinchalik parol bilan kirgan - avval parolni almashtiradi */
   mustChangePassword?: boolean;
+  /** Sessiya (Session.id) - faolliksiz qulf va qayta tasdiqlash uchun. Tokenga yozilmaydi. */
+  sid?: string | null;
 }
 
 export async function hashPassword(pw: string) {
@@ -34,7 +38,7 @@ export async function verifyPassword(pw: string, hash: string) {
   return bcrypt.compare(pw, hash);
 }
 
-export async function signToken(user: SessionUser) {
+export async function signToken(user: SessionUser & { sv?: number }) {
   return await new SignJWT({ ...user })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
@@ -42,10 +46,10 @@ export async function signToken(user: SessionUser) {
     .sign(SECRET);
 }
 
-export async function verifyToken(token: string): Promise<(SessionUser & { iat?: number }) | null> {
+export async function verifyToken(token: string): Promise<(SessionUser & { iat?: number; sv?: number }) | null> {
   try {
     const { payload } = await jwtVerify(token, SECRET);
-    return payload as unknown as SessionUser & { iat?: number };
+    return payload as unknown as SessionUser & { iat?: number; sv?: number };
   } catch {
     return null;
   }
@@ -85,17 +89,32 @@ export async function resolvePermissions(u: {
   return effectivePermissions({ role: u.role, customRolePermissions: custom, roleOverrides, userOverrides: u.permissionOverrides });
 }
 
-const loadSession = cache(async (token: string): Promise<SessionUser | null> => {
+const loadSession = cache(async (token: string, deviceKey: string | null): Promise<SessionUser | null> => {
   const payload = await verifyToken(token);
   if (!payload?.id) return null;
   const [u, row] = await Promise.all([
     prisma.user.findUnique({ where: { id: payload.id }, include: USER_ACCESS_INCLUDE }),
-    prisma.session.findUnique({ where: { jwtHash: tokenHash(token) }, select: { revokedAt: true } }),
+    prisma.session.findUnique({ where: { jwtHash: tokenHash(token) }, select: { id: true, revokedAt: true } }),
   ]);
   if (!u || !u.isActive) return null;
   if (row?.revokedAt) return null;
   if (u.tokensValidAfter && (payload.iat ?? 0) < Math.floor(u.tokensValidAfter.getTime() / 1000)) return null;
+  // Bloklash / "Bu men emasman" / Telegramni uzish: sessionVersion oshadi -
+  // eski tokenlar darhol yaroqsiz (sv yo'q eski tokenlar = 0)
+  if ((payload.sv ?? 0) !== u.sessionVersion) return null;
+  if (u.lockedUntil && u.lockedUntil.getTime() > Date.now()) return null;
+  // Qurilma: rahbar bloklagan brauzerdan hech narsa ochilmaydi
+  if (deviceKey) {
+    try {
+      const h = await headers();
+      const device = await deviceSeen({ userId: u.id, key: deviceKey, ip: ipFromHeaders(h), userAgent: h.get("user-agent")?.slice(0, 300) ?? null });
+      if (device.status === "blocked") return null;
+    } catch (e) {
+      console.error("Qurilma yozilmadi", e);
+    }
+  }
   return {
+    sid: row?.id ?? null,
     id: u.id,
     username: u.username,
     name: u.name,
@@ -126,19 +145,29 @@ export async function getSession(): Promise<SessionUser | null> {
   const jar = await cookies();
   const token = jar.get(COOKIE_NAME)?.value;
   if (!token) return null;
-  return loadSession(token);
+  const key = jar.get(DEVICE_COOKIE)?.value;
+  return loadSession(token, validDeviceKey(key) ? key : null);
 }
 
 /** Kirish: token, cookie, sessiya yozuvi (qurilma va IP) va oxirgi kirish vaqti */
 export async function startSession(user: SessionUser, req?: Request): Promise<string> {
-  const { mustChangePassword: _m, ...claims } = user;
+  const { mustChangePassword: _m, sid: _s, ...claims } = user;
   void _m;
-  const token = await signToken(claims);
+  void _s;
+  const row = await prisma.user.findUnique({ where: { id: user.id }, select: { sessionVersion: true } });
+  const token = await signToken({ ...claims, sv: row?.sessionVersion ?? 0 });
   await setSessionCookie(token);
-  const ip = req?.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || req?.headers.get("x-real-ip") || null;
+  const ip = req ? ipFromHeaders(req.headers) : null;
+  const rawKey = (await cookies()).get(DEVICE_COOKIE)?.value;
   await prisma.$transaction([
     prisma.session.create({
-      data: { userId: user.id, jwtHash: tokenHash(token), ip, userAgent: req?.headers.get("user-agent")?.slice(0, 300) ?? null },
+      data: {
+        userId: user.id,
+        jwtHash: tokenHash(token),
+        ip,
+        userAgent: req?.headers.get("user-agent")?.slice(0, 300) ?? null,
+        deviceKey: validDeviceKey(rawKey) ? rawKey : null,
+      },
     }),
     prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } }),
   ]);
