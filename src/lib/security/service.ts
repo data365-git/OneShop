@@ -132,8 +132,13 @@ function contextLines(ctx: Ctx, place: GeoPlace | null, now: Date) {
   ];
 }
 
-export function placeOf(ip: string | null): GeoPlace | null {
+/**
+ * IP -> place. The GeoIP file loads lazily (and again after every restart), so
+ * wait for it (max 8s) instead of answering "Noma'lum joy" for the first logins.
+ */
+export async function placeOf(ip: string | null): Promise<GeoPlace | null> {
   if (!ip || isPrivateIp(ip)) return null;
+  if (!geo.ready()) await Promise.race([geo.ensure(), new Promise((r) => setTimeout(r, 8000))]);
   return geo.lookup(ip);
 }
 
@@ -183,7 +188,7 @@ async function issueCode(
     },
   });
 
-  const place = purpose === "login" ? placeOf(ctx.ip) : null;
+  const place = purpose === "login" ? (await placeOf(ctx.ip)) : null;
   const flag: "foreign" | "new" | null =
     purpose !== "login" || !place?.country
       ? null
@@ -241,6 +246,7 @@ async function issueCode(
       copy.push(
         `🕒 ${formatWhen(now)}`,
         `📍 ${escapeHtml(describePlace(place?.country, place?.city))}`,
+        `🌐 IP: ${escapeHtml(ctx.ip ?? "-")}`,
         `💻 ${escapeHtml(describeDevice(ctx.userAgent))}`,
         "",
       );
@@ -276,7 +282,7 @@ async function lockUser(userId: string, until: Date, reason: "too_many_attempts"
     "⛔️ <b>Akkaunt bloklandi</b>",
     `👤 ${escapeHtml(await userName(userId))}`,
     reason === "not_me" ? "Sabab: «Bu men emasman» bosildi" : "Sabab: kod ko'p marta xato kiritildi",
-    ...contextLines(ctx, placeOf(ctx.ip), now),
+    ...contextLines(ctx, (await placeOf(ctx.ip)), now),
   ]);
 }
 
@@ -326,7 +332,7 @@ async function failCode(user: { id: string; name: string; telegramChatId: string
     "⚠️ <b>Kirish kodi noto'g'ri kiritildi</b>",
     `👤 ${escapeHtml(user.name)}`,
     `Urinish qoldi: ${attemptsLeft}`,
-    ...contextLines(ctx, placeOf(ctx.ip), now),
+    ...contextLines(ctx, (await placeOf(ctx.ip)), now),
   ]);
   if (attemptsLeft > 0) return { status: "bad", attemptsLeft };
 
@@ -382,7 +388,7 @@ export function verifyLoginCode(challengeId: string, rawCode: string, ctx: Ctx):
           data: { verifiedAt: now, expiresAt: new Date(now.getTime() + STEP_TTL_MS) },
         });
         if (res.count !== 1) return { status: "expired" };
-        await record("code_ok", ch.userId, ctx, placeOf(ctx.ip), { purpose: "login" });
+        await record("code_ok", ch.userId, ctx, (await placeOf(ctx.ip)), { purpose: "login" });
         return { status: "ok" };
       });
     });
@@ -411,7 +417,7 @@ export async function startLogin(
   user: { id: string; name: string; telegramChatId: string | null },
   ctx: Ctx,
 ): Promise<StartResult> {
-  await checkForeign(user.id, user.name, ctx, placeOf(ctx.ip), "second_factor");
+  await checkForeign(user.id, user.name, ctx, (await placeOf(ctx.ip)), "second_factor");
   const now = new Date();
   if (!user.telegramChatId) {
     const quota = await assertLinkQuota(user.id);
@@ -696,7 +702,7 @@ export async function recordAuth(
   reason?: FailReason,
 ) {
   try {
-    const place = placeOf(ctx.ip);
+    const place = (await placeOf(ctx.ip));
     const detail = { ...(userId ? {} : { username }), ...(reason ? { reason } : {}) };
     await record(action, userId, ctx, place, Object.keys(detail).length ? detail : null);
     if (action === "login_failed") {
@@ -815,7 +821,7 @@ export function verifyReauth(sid: string, userId: string, rawCode: string, ctx: 
     if (res.count !== 1) return { status: "expired" };
     await prisma.session.updateMany({ where: { id: sid }, data: { activeAt: now } });
     forgetState(userId, sid);
-    await record("reauth_ok", userId, ctx, placeOf(ctx.ip));
+    await record("reauth_ok", userId, ctx, (await placeOf(ctx.ip)));
     return { status: "ok" };
   });
 }
