@@ -146,7 +146,6 @@ export default function LoginClient({ initial }: { initial: LoginState }) {
           <p className="text-sm text-ink-soft mt-1">
             {st.stage === "code" ? "Tasdiqlash kodi" : st.stage === "link" ? "Telegramni ulash" : "Tizimga kirish"}
           </p>
-          {st.stage === "password" && <p className="text-lg font-semibold text-primary mt-2">Hello</p>}
         </div>
 
         {st.stage === "code" && (
