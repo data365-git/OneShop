@@ -1,5 +1,12 @@
 [
   {
+    "id": "2026-12-11-telegram-kirim-chiqim",
+    "date": "2026-12-11",
+    "area": "moliya",
+    "where": "Telegram bot",
+    "text": "Telegram botga ovozli yoki matnli xabar yuborib kirim-chiqim yozish mumkin: masalan \"Kassadan 500 ming so'm ta'minotchi Karimga to'ladim\". Bot summa, hisob, kategoriya, kontragent va sanani aniqlab qoralama ko'rsatadi, Tasdiqlash bosilgandagina yozuv Tranzaksiyalarga tushadi. Topilmagan maydon tanlanmagan bo'lib qoladi va tugmalar bilan tanlanadi. Faqat Telegrami ulangan va moliya yozish ruxsati bor xodimlar foydalana oladi."
+  },
+  {
     "id": "2026-12-09-xavfsizlik-2fa",
     "date": "2026-12-09",
     "area": "umumiy",

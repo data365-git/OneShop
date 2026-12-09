@@ -1,6 +1,9 @@
 // Gemini (Google AI Studio) - ovozli xabarni matnga o'girish.
 // Meeting: "ovozli xabar tashlasalar ham o'zi kiritib qo'yadi robotni o'zi."
 
+import { isOpenRouterConfigured, transcribeViaOpenRouter } from "@/lib/stt-openrouter";
+import type { AiHints, Cur, Kind } from "@/lib/finance-voice-core";
+
 const API_KEY = process.env.GEMINI_API_KEY ?? "";
 // "gemini-flash-latest" alias ANIQ VERSIYAGA PIN QILINMAGAN - production'da
 // sinovdan o'tkazilganda bu hozir "gemini-3.8-flash"ga ishora qilib chiqdi,
@@ -14,6 +17,11 @@ const MODEL = "gemini-3.6-flash";
 
 export function isGeminiConfigured() {
   return !!API_KEY;
+}
+
+/** Ovozni matnga o'girish uchun kamida bitta xizmat (OpenRouter yoki Gemini) sozlangan. */
+export function isSttConfigured() {
+  return isOpenRouterConfigured() || !!API_KEY;
 }
 
 interface GeminiResponse {
@@ -46,7 +54,7 @@ function describeEmptyResponse(data: GeminiResponse): string {
   return `Gemini matn qaytarmadi (${detail})`;
 }
 
-async function callGemini(body: Record<string, unknown>): Promise<GeminiResponse> {
+async function callGemini(body: Record<string, unknown>, timeoutMs = 25_000): Promise<GeminiResponse> {
   if (!API_KEY) throw new Error("GEMINI_API_KEY sozlanmagan");
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${API_KEY}`;
   const attempts = 2;
@@ -58,7 +66,7 @@ async function callGemini(body: Record<string, unknown>): Promise<GeminiResponse
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
-        signal: AbortSignal.timeout(25_000),
+        signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (e) {
       throw new Error(
@@ -95,6 +103,14 @@ export async function transcribeAudio(
   audio: Buffer,
   mimeType: string
 ): Promise<string> {
+  // OpenRouter (Gemini Flash) birinchi, xato bo'lsa pastdagi to'g'ridan-to'g'ri Gemini
+  if (isOpenRouterConfigured()) {
+    try {
+      return await transcribeViaOpenRouter(audio, mimeType);
+    } catch (e) {
+      console.warn("[stt] OpenRouter ishlamadi, Gemini'ga o'tamiz:", e instanceof Error ? e.message : e);
+    }
+  }
   const data = await callGemini({
     contents: [
       {
@@ -196,5 +212,64 @@ export async function parseVoiceTransaction(
         : "UZS",
     accountName: parsed.accountName ?? null,
     description: parsed.description ?? "",
+  };
+}
+
+export interface FinanceParseContext {
+  todayIso: string;
+  accounts: string[];
+  categories: { name: string; type: "income" | "expense"; subs: string[] }[];
+  counterparties: string[];
+  departments: string[];
+}
+
+/**
+ * Telegram bot: matndan (ovoz allaqachon matnga o'girilgan) kirim/chiqim maydonlarini
+ * ajratadi. Natija faqat TAKLIF: nomlar keyin mavjud ro'yxatlar bilan tekshiriladi,
+ * ro'yxatda yo'q narsa qabul qilinmaydi.
+ */
+export async function parseFinanceText(text: string, ctx: FinanceParseContext): Promise<AiHints> {
+  const prompt =
+    "Quyidagi xabarda odam kassa/bank tranzaksiyasi (pul kirimi yoki chiqimi) haqida gapiryapti (o'zbek yoki rus tilida). " +
+    "Faqat JSON qaytar, boshqa hech narsa yozma:\n" +
+    '{"kind":"IN"|"OUT"|null,"amount":son yoki null,"currency":"UZS"|"USD"|"EUR"|"RUB"|null,' +
+    '"accountName":ro\'yxatdan aynan bitta nom yoki null,"categoryName":ro\'yxatdan nom yoki null,' +
+    '"subcategoryName":ro\'yxatdan nom yoki null,"counterpartyName":kimga/kimdan (ism yoki kompaniya) yoki null,' +
+    '"departmentName":ro\'yxatdan nom yoki null,"description":qisqa izoh yoki null,' +
+    '"date":"YYYY-MM-DD" yoki null}\n' +
+    "Qoidalar: pul chiqsa (to'ladim, berdim, xarajat) kind=OUT, kirsa (oldim, tushdi) kind=IN. " +
+    "Summani raqamda yoz (500 ming = 500000). Ro'yxatda aniq mos nom bo'lmasa null qoldir, taxmin qilma. " +
+    "'kecha' = bugundan bir kun oldin. Bugun: " + ctx.todayIso + ".\n" +
+    "Hisoblar: " + ctx.accounts.join("; ") + "\n" +
+    "Kategoriyalar: " + ctx.categories.map((c) => `${c.name} [${c.type === "income" ? "kirim" : "chiqim"}]` + (c.subs.length ? ` (${c.subs.join(", ")})` : "")).join("; ") + "\n" +
+    "Kontragentlar: " + ctx.counterparties.join("; ") + "\n" +
+    "Bo'limlar: " + ctx.departments.join("; ") + "\n" +
+    "Xabar: " + JSON.stringify(text);
+
+  const data = await callGemini({
+    contents: [{ parts: [{ text: prompt }] }],
+    generationConfig: { responseMimeType: "application/json", temperature: 0, thinkingConfig: { thinkingBudget: 0 } },
+  }, 12_000);
+  const raw = extractText(data);
+  if (!raw) throw new Error(describeEmptyResponse(data));
+  let p: Record<string, unknown>;
+  try {
+    p = JSON.parse(raw);
+  } catch {
+    throw new Error("Gemini javobini o'qib bo'lmadi");
+  }
+  const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 200) : null);
+  const cur = p.currency === "USD" || p.currency === "EUR" || p.currency === "RUB" || p.currency === "UZS" ? (p.currency as Cur) : null;
+  return {
+    kind: p.kind === "IN" || p.kind === "OUT" ? (p.kind as Kind) : null,
+    amount: typeof p.amount === "number" && Number.isFinite(p.amount) ? p.amount : null,
+    currency: cur,
+    accountName: str(p.accountName),
+    categoryName: str(p.categoryName),
+    subcategoryName: str(p.subcategoryName),
+    counterpartyName: str(p.counterpartyName),
+    departmentName: str(p.departmentName),
+    description: str(p.description),
+    date: str(p.date),
   };
 }
