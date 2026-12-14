@@ -1,11 +1,139 @@
 "use client";
 
-import { useState } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowRightLeft, Check, ChevronDown, ChevronLeft, ChevronRight, MoreVertical, Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { DEPARTMENT_LABEL, MONTH_NAMES, monthGrid, shiftMonth } from "@/lib/tasks-core";
+import { useAnchoredMenu } from "@/components/use-anchored-menu";
 import { StatusColumnMenu, type StatusActions } from "./board-controls";
+import { statusesForDept } from "./task-form";
 import { Avatar, BugBadge, DueText, PriorityBadge, StatusDot, COLUMN_ACCENT, TaskMeta, type CardFields, type TaskStatusView, type TaskView } from "./task-ui";
+
+/** Bir bosishda "bajarildi" / "qayta ochish" */
+function DoneCheck({ task, done, onToggle, className }: { task: TaskView; done: boolean; onToggle: (t: TaskView) => void; className?: string }) {
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={done}
+      aria-label={done ? `#${task.number} ni qayta ochish` : `#${task.number} ni bajarildi deb belgilash`}
+      title={done ? "Qayta ochish" : "Bajarildi"}
+      onClick={(e) => {
+        e.stopPropagation();
+        onToggle(task);
+      }}
+      className={cn("size-8 grid place-items-center shrink-0 rounded-full group/check", className)}
+    >
+      <span
+        className={cn(
+          "size-5 rounded-full border-2 grid place-items-center transition-colors",
+          done ? "bg-success border-success text-white" : "border-border text-transparent group-hover/check:border-success group-hover/check:text-success"
+        )}
+      >
+        <Check size={12} strokeWidth={3} aria-hidden />
+      </span>
+    </button>
+  );
+}
+
+/** Klaviatura va telefon uchun: kartani boshqa ustunga ko'chirish menyusi */
+function CardMoveMenu({
+  task,
+  statuses,
+  onMove,
+  labeled = false,
+}: {
+  task: TaskView;
+  statuses: TaskStatusView[];
+  onMove: (taskId: string, statusId: string) => void;
+  /** Telefonda: matnli, ko'rinib turadigan "Ko'chirish" tugmasi (sudrab tashlash ishlamaydi) */
+  labeled?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  useAnchoredMenu(open, btnRef, menuRef, [statuses.length]);
+  useEffect(() => {
+    if (!open) return;
+    const onDoc = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (!menuRef.current?.contains(t) && !btnRef.current?.contains(t)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setOpen(false);
+        btnRef.current?.focus();
+      }
+    };
+    document.addEventListener("mousedown", onDoc);
+    document.addEventListener("keydown", onKey, true);
+    // Birinchi bandga fokus
+    menuRef.current?.querySelector<HTMLElement>("button")?.focus();
+    return () => {
+      document.removeEventListener("mousedown", onDoc);
+      document.removeEventListener("keydown", onKey, true);
+    };
+  }, [open]);
+  const options = statusesForDept(statuses, task.department).filter((s) => s.id !== task.statusId);
+  if (options.length === 0) return null;
+  return (
+    <>
+      <button
+        ref={btnRef}
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={`#${task.number} ni boshqa ustunga ko'chirish`}
+        title="Ko'chirish"
+        onClick={(e) => {
+          e.stopPropagation();
+          setOpen((o) => !o);
+        }}
+        className={
+          labeled
+            ? "h-9 px-3 inline-flex items-center gap-1.5 rounded-lg border border-border text-[13px] font-semibold text-ink-soft hover:text-ink hover:bg-panel-2 shrink-0"
+            : "size-8 -mr-1.5 grid place-items-center rounded-lg text-ink-soft hover:text-ink hover:bg-panel-2 shrink-0"
+        }
+      >
+        {labeled ? (
+          <>
+            <ArrowRightLeft size={14} aria-hidden /> Ko&apos;chirish
+          </>
+        ) : (
+          <MoreVertical size={15} aria-hidden />
+        )}
+      </button>
+      {open && (
+        <div
+          ref={menuRef}
+          role="menu"
+          aria-label="Ko'chirish"
+          style={{ position: "fixed", visibility: "hidden" }}
+          onClick={(e) => e.stopPropagation()}
+          className="z-50 min-w-44 overflow-y-auto rounded-xl border border-border bg-panel shadow-pop p-1"
+        >
+          <p className="px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-ink-soft">Ko&apos;chirish</p>
+          {options.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                onMove(task.id, s.id);
+              }}
+              className="w-full flex items-center gap-2 text-left text-[13px] rounded-lg px-2.5 py-2 min-h-8 hover:bg-panel-2"
+            >
+              <StatusDot color={s.color} />
+              <span className="truncate">{s.name}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
 
 // ── Ro'yxat ────────────────────────────────────────────────────
 
@@ -15,6 +143,7 @@ export function ListView({
   today,
   onOpen,
   onAdd,
+  onToggleDone,
   canWrite,
 }: {
   tasks: TaskView[];
@@ -22,6 +151,7 @@ export function ListView({
   today: string;
   onOpen: (id: string) => void;
   onAdd: (statusId: string) => void;
+  onToggleDone: (t: TaskView) => void;
   canWrite: boolean;
 }) {
   // Bajarilganlar standart holatda yig'ilgan
@@ -30,7 +160,16 @@ export function ListView({
     .map((s) => ({ status: s, items: tasks.filter((t) => t.statusId === s.id) }))
     .filter((g) => g.items.length > 0 || !g.status.isDone);
   if (tasks.length === 0) {
-    return <div className="panel p-10 text-center text-sm text-ink-soft">Vazifa topilmadi</div>;
+    return (
+      <div className="panel p-10 text-center">
+        <p className="text-sm text-ink-soft">Vazifa topilmadi</p>
+        {canWrite && (
+          <button type="button" onClick={() => onAdd("")} className="btn-primary mt-3 inline-flex items-center gap-1.5 text-sm">
+            <Plus size={15} aria-hidden /> Vazifa qo&apos;shish
+          </button>
+        )}
+      </div>
+    );
   }
   return (
     <div className="space-y-4">
@@ -40,8 +179,10 @@ export function ListView({
           <section key={status.id} className="panel overflow-hidden">
             <div className="flex items-center gap-2 px-4 py-2.5 border-b border-border bg-gray-50/60 dark:bg-white/[0.02]">
               <button
+                type="button"
+                aria-expanded={!collapsed}
                 onClick={() => setToggled((p) => ({ ...p, [status.id]: !collapsed }))}
-                className="flex items-center gap-2 text-sm font-bold"
+                className="flex items-center gap-2 text-sm font-bold min-h-8"
               >
                 <ChevronDown size={16} className={cn("transition", collapsed && "-rotate-90")} />
                 <StatusDot color={status.color} />
@@ -50,8 +191,8 @@ export function ListView({
               </button>
               {status.department && <span className="text-[11px] text-ink-soft">({DEPARTMENT_LABEL[status.department]})</span>}
               {canWrite && (
-                <button onClick={() => onAdd(status.id)} className="ml-auto p-1.5 rounded-lg text-ink-soft hover:text-primary hover:bg-primary/10" aria-label="Vazifa qo'shish">
-                  <Plus size={16} />
+                <button type="button" onClick={() => onAdd(status.id)} className="ml-auto size-8 grid place-items-center rounded-lg text-ink-soft hover:text-primary hover:bg-primary/10" aria-label={`${status.name}: vazifa qo'shish`}>
+                  <Plus size={16} aria-hidden />
                 </button>
               )}
             </div>
@@ -59,8 +200,9 @@ export function ListView({
               <ul className="divide-y divide-border">
                 {items.length === 0 && <li className="px-4 py-3 text-xs text-ink-soft">Bo&apos;sh</li>}
                 {items.map((t) => (
-                  <li key={t.id}>
-                    <button onClick={() => onOpen(t.id)} className="w-full text-left px-4 py-2.5 hover:bg-gray-50 dark:hover:bg-white/[0.03] flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3">
+                  <li key={t.id} className="flex items-center hover:bg-gray-50 dark:hover:bg-white/[0.03]">
+                    {canWrite && <DoneCheck task={t} done={status.isDone} onToggle={onToggleDone} className="ml-2" />}
+                    <button type="button" onClick={() => onOpen(t.id)} className={cn("flex-1 min-w-0 text-left py-2.5 pr-4 flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3", canWrite ? "pl-1" : "pl-4")}>
                       <div className="flex items-center gap-2 min-w-0 flex-1">
                         <span className="text-xs text-ink-soft font-mono shrink-0">#{t.number}</span>
                         {t.isBug && <BugBadge />}
@@ -95,6 +237,7 @@ export function BoardView({
   onOpen,
   onMove,
   onAdd,
+  onToggleDone,
   canWrite,
   canManageStatus,
   statusActions,
@@ -106,10 +249,12 @@ export function BoardView({
   onOpen: (id: string) => void;
   onMove: (taskId: string, statusId: string) => void;
   onAdd: (statusId: string) => void;
+  onToggleDone: (t: TaskView) => void;
   canWrite: boolean;
   canManageStatus: (s: TaskStatusView) => boolean;
   statusActions: StatusActions;
 }) {
+  const allStatuses = statuses;
   const [dragging, setDragging] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
   return (
@@ -145,8 +290,8 @@ export function BoardView({
               {s.department && <span className="text-[10px] text-ink-soft truncate">· {DEPARTMENT_LABEL[s.department]}</span>}
               <div className="ml-auto flex items-center">
                 {canWrite && (
-                  <button onClick={() => onAdd(s.id)} className="p-1 rounded-lg text-ink-soft hover:text-primary hover:bg-panel" aria-label="Vazifa qo'shish">
-                    <Plus size={15} />
+                  <button type="button" onClick={() => onAdd(s.id)} className="size-8 grid place-items-center rounded-lg text-ink-soft hover:text-primary hover:bg-panel" aria-label={`${s.name}: vazifa qo'shish`}>
+                    <Plus size={15} aria-hidden />
                   </button>
                 )}
                 {canManageStatus(s) && (
@@ -158,6 +303,14 @@ export function BoardView({
               {items.map((t) => (
                 <article
                   key={t.id}
+                  tabIndex={0}
+                  aria-label={`#${t.number} ${t.title}`}
+                  onKeyDown={(e) => {
+                    if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+                      e.preventDefault();
+                      onOpen(t.id);
+                    }
+                  }}
                   draggable={canWrite}
                   onDragStart={(e) => {
                     e.dataTransfer.setData("text/task", t.id);
@@ -170,13 +323,19 @@ export function BoardView({
                   }}
                   onClick={() => onOpen(t.id)}
                   className={cn(
-                    "rounded-xl bg-panel border border-border p-3 cursor-pointer shadow-[0_1px_3px_rgb(var(--c-shadow)/0.08)] hover:border-primary/40 hover:shadow-md transition space-y-2",
+                    "rounded-xl bg-panel border border-border p-3 cursor-pointer shadow-[0_1px_3px_rgb(var(--c-shadow)/0.08)] hover:border-primary/40 hover:shadow-md focus-visible:outline-2 focus-visible:outline-primary transition space-y-2",
                     dragging === t.id && "opacity-40"
                   )}
                 >
                   <div className="flex items-start gap-1.5">
+                    {canWrite && <DoneCheck task={t} done={s.isDone} onToggle={onToggleDone} className="-ml-1.5 -mt-1.5" />}
                     <span className="text-[11px] text-ink-soft font-mono mt-0.5">#{t.number}</span>
                     <p className={cn("text-sm font-medium leading-snug flex-1 break-words", s.isDone && "line-through text-ink-soft")}>{t.title}</p>
+                    {canWrite && (
+                      <span className="pointer-coarse:hidden shrink-0">
+                        <CardMoveMenu task={t} statuses={allStatuses} onMove={onMove} />
+                      </span>
+                    )}
                   </div>
                   {(t.isBug || (fields.priority && t.priority) || fields.department) && (
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -190,9 +349,14 @@ export function BoardView({
                     {fields.due && <DueText due={t.dueDate} today={today} done={s.isDone} />}
                     {fields.assignee && t.assignee && <Avatar name={t.assignee.name} className="ml-auto" />}
                   </div>
+                  {canWrite && (
+                    <div className="hidden pointer-coarse:block">
+                      <CardMoveMenu task={t} statuses={allStatuses} onMove={onMove} labeled />
+                    </div>
+                  )}
                 </article>
               ))}
-              {items.length === 0 && <p className="text-xs text-ink-soft text-center py-6 rounded-xl border border-dashed border-border">Bu yerga sudrab tashlang</p>}
+              {items.length === 0 && <p className="text-xs text-ink-soft text-center py-6 rounded-xl border border-dashed border-border">{canWrite ? "Bu yerga sudrab tashlang" : "Vazifa yo'q"}</p>}
             </div>
           </section>
         );
@@ -235,6 +399,7 @@ export function CalendarView({
   const statusOf = (id: string) => statuses.find((s) => s.id === id);
   const noDue = tasks.filter((t) => !t.dueDate && !statusOf(t.statusId)?.isDone).length;
   const [y, m] = month.split("-").map(Number);
+  const [expanded, setExpanded] = useState<string | null>(null);
   return (
     <div className="panel p-3 sm:p-4">
       <div className="flex items-center gap-2 mb-3">
@@ -279,14 +444,14 @@ export function CalendarView({
                   {canWrite && (
                     <button
                       onClick={() => onAddOnDay(d)}
-                      className="ml-auto p-0.5 rounded text-ink-soft hover:text-primary opacity-0 group-hover:opacity-100 focus:opacity-100"
+                      className="ml-auto size-6 grid place-items-center rounded text-ink-soft hover:text-primary opacity-0 group-hover:opacity-100 focus:opacity-100 [@media(hover:none)]:opacity-60"
                       aria-label={`${d} kuniga vazifa`}
                     >
                       <Plus size={14} />
                     </button>
                   )}
                 </div>
-                {items.slice(0, 4).map((t) => {
+                {(expanded === d ? items : items.slice(0, 4)).map((t) => {
                   const st = statusOf(t.statusId);
                   const overdue = !st?.isDone && d < today;
                   return (
@@ -305,7 +470,16 @@ export function CalendarView({
                     </button>
                   );
                 })}
-                {items.length > 4 && <span className="text-[11px] text-ink-soft px-1">+{items.length - 4} ta</span>}
+                {items.length > 4 && (
+                  <button
+                    type="button"
+                    aria-expanded={expanded === d}
+                    onClick={() => setExpanded(expanded === d ? null : d)}
+                    className="text-left text-[11px] font-semibold text-primary hover:underline px-1 min-h-6"
+                  >
+                    {expanded === d ? "Kamroq ko'rsatish" : `+${items.length - 4} ta yana`}
+                  </button>
+                )}
               </div>
             );
           })}

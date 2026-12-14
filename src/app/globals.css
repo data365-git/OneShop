@@ -33,7 +33,7 @@
   --sidebar-hover: rgb(30 41 59 / 0.7);
   --sidebar-active: #172554;
   --sidebar-accent: #3b82f6;
-  --sidebar-muted: #64748b;
+  --sidebar-muted: #94a3b8;
   --sidebar-border: #1e293b;
   /* Grafik seriyalari: kirim yashil, chiqim qizil, reja ko'k */
   --chart-in: #16a34a;
@@ -41,6 +41,11 @@
   --chart-plan: #2563eb;
   --chart-track: #eef2f6;
   --chart-grid: #e5e7eb;
+  /* Oyna orqasidagi qoplama va «teskari» (to'q) belgi - tablar, btn-dark */
+  --c-scrim: rgb(15 23 42 / 0.6);
+  --c-inverse: #0f172a;
+  --c-inverse-hover: #1e293b;
+  --c-inverse-ink: #ffffff;
   color-scheme: light;
 }
 
@@ -70,6 +75,10 @@
   --chart-plan: #60a5fa;
   --chart-track: #1f2937;
   --chart-grid: #1f2937;
+  --c-scrim: rgb(2 6 23 / 0.7);
+  --c-inverse: #e2e8f0;
+  --c-inverse-hover: #ffffff;
+  --c-inverse-ink: #0f172a;
   color-scheme: dark;
 
   /* Kodda to'g'ridan-to'g'ri yozilgan Tailwind neytral va "chip"
@@ -153,6 +162,10 @@
   --color-sidebar-accent: var(--sidebar-accent);
   --color-sidebar-muted: var(--sidebar-muted);
   --color-sidebar-border: var(--sidebar-border);
+  --color-scrim: var(--c-scrim);
+  --color-inverse: var(--c-inverse);
+  --color-inverse-hover: var(--c-inverse-hover);
+  --color-inverse-ink: var(--c-inverse-ink);
   --shadow-card: var(--shadow-card);
   --shadow-pop: var(--shadow-pop);
   --font-sans: var(--font-jakarta), "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -209,7 +222,74 @@ input::placeholder, textarea::placeholder {
 .animate-spin { animation: spin 1s linear infinite; }
 
 @media (prefers-reduced-motion: reduce) {
-  .animate-fadeIn, .animate-slideIn { animation: none; }
+  .animate-fadeIn, .animate-slideIn, .animate-pulse, [class*="animate-[selectIn"] { animation: none; }
+  /* Aylanish - holat belgisi, butunlay to'xtatilmaydi, faqat sekinlashadi */
+  .animate-spin { animation-duration: 2.4s; }
+  .transition-all, aside { transition: none !important; }
+}
+
+/* Modal / menyu ochiq: sahifa aylanmaydi (components/use-focus-trap.ts - hisoblagich) */
+html[data-scroll-locked],
+html[data-scroll-locked] body {
+  overflow: hidden;
+}
+
+/* Telefonda ikki marta bosib kattalashtirish kechikishi bo'lmasin */
+button, a, input, select, textarea, label, summary, [role="button"] {
+  touch-action: manipulation;
+}
+
+/* Yuqoridagi ingichka navigatsiya chizig'i (components/nav-progress.tsx) */
+@keyframes navProgress {
+  0% { transform: scaleX(0); }
+  20% { transform: scaleX(0.3); }
+  60% { transform: scaleX(0.7); }
+  100% { transform: scaleX(0.92); }
+}
+@keyframes navProgressIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.nav-progress {
+  transform-origin: left;
+  transform: scaleX(0);
+  opacity: 0;
+}
+.nav-progress[data-state="loading"] {
+  /* 150 ms dan tez o'tsa chiziq ko'rinmaydi */
+  animation: navProgress 8s cubic-bezier(0.1, 0.6, 0.3, 1) forwards, navProgressIn 0.1s linear 0.15s forwards;
+}
+@keyframes navProgressDone {
+  0% { transform: scaleX(0.92); opacity: 1; }
+  50% { transform: scaleX(1); opacity: 1; }
+  100% { transform: scaleX(1); opacity: 0; }
+}
+.nav-progress[data-state="done"] {
+  animation: navProgressDone 0.4s ease-out forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .nav-progress[data-state="loading"] { animation: navProgressIn 0.1s linear 0.15s forwards; transform: scaleX(0.6); }
+}
+
+/* Yangilanish banneri telefonda pastda turadi - bildirishnomalar undan yuqorida */
+@media (max-width: 767px) {
+  html[data-update-banner] .toast-region { bottom: 5.5rem; }
+}
+
+/* ListToolbar qidiruv/filtr kutilayotganda ro'yxat xiralashadi */
+[data-list-toolbar][data-pending="true"] ~ * {
+  opacity: 0.6;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+/* ClickableRow: qatordagi havola fokusda bo'lsa butun qator belgilanadi */
+tr[data-clickable-row]:has(:focus-visible) > td {
+  background: var(--color-accent-soft);
+}
+tr[data-clickable-row]:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
 }
 
 @layer components {
@@ -322,17 +402,69 @@ a.panel:hover, .panel-hover:hover {
 }
 .btn-primary { background: var(--color-primary); color: #fff; }
 .btn-primary:hover { background: var(--color-primary-dark); }
-.btn-dark { background: #0f172a; color: #fff; }
-.btn-dark:hover { background: #1e293b; }
-.dark .btn-dark { background: #e2e8f0; color: #0f172a; }
-.dark .btn-dark:hover { background: #fff; }
-.btn-success { background: #059669; color: #fff; }
-.btn-success:hover { background: #047857; }
+.btn-dark { background: var(--color-inverse); color: var(--color-inverse-ink); }
+.btn-dark:hover { background: var(--color-inverse-hover); }
+.btn-success { background: var(--color-success); color: #fff; }
+.btn-success:hover { background: color-mix(in oklab, var(--color-success) 85%, black); }
 .btn-soft { border-color: var(--color-border); color: var(--color-ink); background: var(--color-panel); }
 .btn-soft:hover { background: var(--color-panel-2); }
 .btn-danger { border-color: var(--color-rose-200); color: var(--color-rose-600); background: var(--color-panel); }
 .btn-danger:hover { background: var(--color-rose-50); }
 .btn-primary:disabled, .btn-soft:disabled, .btn-success:disabled, .btn-dark:disabled, .btn-danger:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* Kutish holati: <button className="btn-primary" aria-busy={saving} disabled={saving}>
+   Matn joyida qoladi (kenglik o'zgarmaydi), ustida aylanuvchi belgi. */
+.btn-primary { --btn-spin: #fff; }
+.btn-success { --btn-spin: #fff; }
+.btn-dark { --btn-spin: var(--color-inverse-ink); }
+.btn-soft { --btn-spin: var(--color-ink); }
+.btn-danger { --btn-spin: var(--color-danger); }
+.btn-primary[aria-busy="true"],
+.btn-soft[aria-busy="true"],
+.btn-success[aria-busy="true"],
+.btn-dark[aria-busy="true"],
+.btn-danger[aria-busy="true"] {
+  position: relative;
+  color: transparent !important;
+  pointer-events: none;
+  cursor: progress;
+  opacity: 0.75;
+}
+.btn-primary[aria-busy="true"] > *,
+.btn-soft[aria-busy="true"] > *,
+.btn-success[aria-busy="true"] > *,
+.btn-dark[aria-busy="true"] > *,
+.btn-danger[aria-busy="true"] > * {
+  visibility: hidden;
+}
+.btn-primary[aria-busy="true"]::after,
+.btn-soft[aria-busy="true"]::after,
+.btn-success[aria-busy="true"]::after,
+.btn-dark[aria-busy="true"]::after,
+.btn-danger[aria-busy="true"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  border: 2px solid var(--btn-spin);
+  border-right-color: transparent;
+  animation: spin 0.7s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn-primary[aria-busy="true"]::after,
+  .btn-soft[aria-busy="true"]::after,
+  .btn-success[aria-busy="true"]::after,
+  .btn-dark[aria-busy="true"]::after,
+  .btn-danger[aria-busy="true"]::after { animation-duration: 2.4s; }
+}
+
+/* Telefonda (barmoq) tugmalar kattaroq - kamida 40px */
+@media (pointer: coarse) {
+  .btn-primary, .btn-soft, .btn-success, .btn-dark, .btn-danger { min-height: 40px; }
+}
 }
 :where(button, a, [role="button"], [tabindex]):focus-visible {
   outline: 2px solid var(--color-primary);
@@ -356,7 +488,7 @@ a.panel:hover, .panel-hover:hover {
 @media print {
   body { background: #fff !important; }
   [data-print-hide], aside, main > header, .print\:hidden { display: none !important; }
-  main > div { padding: 0 !important; }
+  main > div, #main { padding: 0 !important; }
   .panel { box-shadow: none !important; border-color: #d1d5db !important; break-inside: avoid-page; }
   .overflow-x-auto { overflow: visible !important; }
   table { font-size: 11px; }

@@ -12,6 +12,7 @@
 //    qilmagan - bu bizning ustunligimiz).
 
 import type { Prisma } from "@prisma/client";
+import { consumeForOrder, restoreForOrder } from "./stock";
 
 export interface MaterialRequirement {
   materialProductId: string;
@@ -20,6 +21,16 @@ export interface MaterialRequirement {
   requiredQty: number;
   availableQty: number;
   shortage: number; // > 0 bo'lsa yetishmaydi
+  /** Buyurtma qatori birligi retsept birligiga mos kelmadi va aylantirib bo'lmadi - miqdor taxminiy */
+  unitMismatch?: boolean;
+}
+
+/** Buyurtma qatori birligidan retsept chiqish birligiga aylantirish (faqat metr <-> mm ma'lum) */
+function convertQty(qty: number, from: string, to: string): number | null {
+  if (from === to) return qty;
+  if (from === "METR" && to === "MM") return qty * 1000;
+  if (from === "MM" && to === "METR") return qty / 1000;
+  return null;
 }
 
 /**
@@ -34,11 +45,12 @@ export async function computeRecipeRequirements(
 ): Promise<MaterialRequirement[]> {
   const items = await tx.orderItem.findMany({
     where: { orderId },
-    select: { catalogProductId: true, quantity: true, recipeId: true },
+    select: { catalogProductId: true, quantity: true, recipeId: true, unitType: true },
   });
 
   // materialProductId -> required qty (jamlangan)
   const needed = new Map<string, number>();
+  const mismatched = new Set<string>();
 
   for (const item of items) {
     // Zakazda aynan qaysi variant tanlangan bo'lsa - o'shani ishlatamiz
@@ -56,8 +68,14 @@ export async function computeRecipeRequirements(
         });
     if (!recipe) continue; // retsept yo'q - xomashyo talab qilinmaydi (masalan, savdo tovarlari)
 
-    const scale = item.quantity / (recipe.outputQty || 1);
+    // Birlik tekshiruvi (WH-24): M2 dagi buyurtma DONA dagi retseptga ko'paytirilsa,
+    // iste'mol jimgina noto'g'ri chiqardi. Aylantirib bo'lmasa - belgilab qo'yamiz.
+    const converted = convertQty(item.quantity, item.unitType, recipe.outputUnit);
+    const qtyForScale = converted ?? item.quantity;
+    const unitBad = converted === null;
+    const scale = qtyForScale / (recipe.outputQty || 1);
     for (const ing of recipe.ingredients) {
+      if (unitBad) mismatched.add(ing.materialProductId);
       const withWaste = ing.quantity * (1 + ing.wastePercent / 100) * scale;
       needed.set(
         ing.materialProductId,
@@ -97,6 +115,7 @@ export async function computeRecipeRequirements(
       requiredQty: required,
       availableQty: available,
       shortage: Math.max(0, required - available),
+      ...(mismatched.has(id) ? { unitMismatch: true } : {}),
     };
   });
 }
@@ -119,88 +138,35 @@ export async function consumeMaterialsForOrder(
   orderId: string,
   userId?: string
 ): Promise<LowStockHit[]> {
+  // Idempotent va net hisobli umumiy yordamchi (lib/stock.ts): buyurtma
+  // xomashyoni allaqachon olgan bo'lsa, ikkinchi marta ayirilmaydi.
   const reqs = await computeRecipeRequirements(tx, orderId);
-  const lowStockHits: LowStockHit[] = [];
-
-  for (const req of reqs) {
-    let remaining = req.requiredQty;
-    const lots = await tx.inventoryLot.findMany({
-      where: { catalogProductId: req.materialProductId, qty: { gt: 0 } },
-      orderBy: [{ purchaseDate: "asc" }, { createdAt: "asc" }],
-    });
-
-    for (const lot of lots) {
-      if (remaining <= 0) break;
-      const deduct = Math.min(lot.qty, remaining);
-      const newQty = Math.max(0, lot.qty - deduct);
-      await tx.inventoryLot.update({
-        where: { id: lot.id },
-        data: { qty: newQty },
-      });
-      if (lot.lowStockThreshold > 0 && newQty <= lot.lowStockThreshold) {
-        lowStockHits.push({
-          materialName: req.materialName,
-          remainingQty: newQty,
-          unit: req.unit,
-        });
-      }
-      await tx.stockMovement.create({
-        data: {
-          catalogProductId: req.materialProductId,
-          inventoryLotId: lot.id,
-          warehouseId: lot.warehouseId,
-          type: "OUT",
-          qty: deduct,
-          reason: "Retsept (BOM) iste'moli",
-          orderId,
-          createdById: userId,
-        },
-      });
-      remaining -= deduct;
-    }
-    // remaining > 0 bo'lsa - lotlar tugagan, jimgina qoldiriladi (clamp-at-zero,
-    // Acham naqshi). Ogohlantirish PROCESSING bosqichida allaqachon berilgan.
-  }
-
-  return lowStockHits;
+  const units = new Map(reqs.map((r) => [r.materialProductId, r.unit]));
+  const { lowStock } = await consumeForOrder(
+    tx,
+    orderId,
+    "BOM",
+    reqs.map((r) => ({ catalogProductId: r.materialProductId, qty: r.requiredQty, name: r.materialName })),
+    userId
+  );
+  // Yetishmovchilik BLOKLAMAYDI - ogohlantirish PROCESSING bosqichida berilgan.
+  return lowStock.map((a) => ({
+    materialName: a.name,
+    remainingQty: a.remaining,
+    unit: units.get(a.catalogProductId) ?? "",
+  }));
 }
 
 /**
- * Iste'mol qilingan xomashyoni teskari qaytaradi - READY'dan chiqib
- * ketilganda (orqaga yoki CANCELLED).  Shu buyurtma uchun yozilgan barcha
- * "Retsept (BOM) iste'moli" OUT harakatlarini topib, ularni aynan o'sha
- * lotlarga qaytaradi.  Acham buni umuman qilmagan - bu bizning tuzatishimiz.
+ * Iste'mol qilingan xomashyoni aynan o'sha lotlarga qaytaradi - faqat shu
+ * buyurtma uchun HALI QAYTARILMAGAN miqdorni (OUT - IN). Avval har safar
+ * barcha OUT harakatlari qaytarilardi va oldinga-orqaga o'tishda qoldiq
+ * ikki baravar ko'payib ketardi.
  */
 export async function restoreMaterialsForOrder(
   tx: Prisma.TransactionClient,
   orderId: string,
   userId?: string
 ): Promise<void> {
-  const consumed = await tx.stockMovement.findMany({
-    where: { orderId, type: "OUT", reason: "Retsept (BOM) iste'moli" },
-  });
-
-  for (const mv of consumed) {
-    if (!mv.inventoryLotId) continue;
-    const lot = await tx.inventoryLot.findUnique({
-      where: { id: mv.inventoryLotId },
-    });
-    if (!lot) continue;
-    await tx.inventoryLot.update({
-      where: { id: lot.id },
-      data: { qty: lot.qty + mv.qty },
-    });
-    await tx.stockMovement.create({
-      data: {
-        catalogProductId: mv.catalogProductId,
-        inventoryLotId: lot.id,
-        warehouseId: lot.warehouseId,
-        type: "IN",
-        qty: mv.qty,
-        reason: "Retsept iste'moli qaytarildi (holat orqaga)",
-        orderId,
-        createdById: userId,
-      },
-    });
-  }
+  await restoreForOrder(tx, orderId, "BOM", userId);
 }

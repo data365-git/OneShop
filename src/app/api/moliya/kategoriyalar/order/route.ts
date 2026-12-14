@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { handleError, jsonOk, requireApiPermission } from "@/lib/api";
+import { handleError, jsonErr, jsonOk, requireApiPermission } from "@/lib/api";
 
 // Sudrab tartiblash: ids - yangi tartibda. parentId berilsa - subkategoriyalar
 const Body = z.object({
@@ -12,6 +12,12 @@ export async function POST(req: Request) {
   try {
     await requireApiPermission("finance.write");
     const body = Body.parse(await req.json());
+    const found = body.parentId
+      ? await prisma.transactionSubcategory.count({ where: { id: { in: body.ids }, categoryId: body.parentId } })
+      : await prisma.transactionCategory.count({ where: { id: { in: body.ids } } });
+    if (found !== new Set(body.ids).size) {
+      return jsonErr("Ba'zi kategoriyalar topilmadi (o'chirilgan bo'lishi mumkin) - sahifani yangilang", 404, "NOT_FOUND");
+    }
     await prisma.$transaction(
       body.ids.map((id, i) =>
         body.parentId

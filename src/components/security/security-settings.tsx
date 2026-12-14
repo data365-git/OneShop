@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { ShieldCheck } from "lucide-react";
 import { inputClass } from "@/components/finance/ui";
+import { toast } from "@/components/toast";
+import { useDialog } from "@/components/use-dialog";
 import { PILL, secApi } from "./labels";
 
 type Mode = "off" | "pilot" | "all";
@@ -66,12 +68,29 @@ export default function SecuritySettings({ initial }: { initial: SecurityView })
   const [countries, setCountries] = useState(initial.settings.homeCountries.join(", "));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
+  const { confirm, Dialog } = useDialog();
 
   async function save() {
+    if (saving) return;
+    // Bo'sh yoki chegaradan tashqari raqam jim "0" bo'lib ketmasin
+    for (const n of NUMBERS) {
+      const v = form[n.key];
+      if (!Number.isFinite(v) || v < n.min || v > n.max) {
+        setError(`${n.label}: ${n.min} dan ${n.max} gacha son kiriting`);
+        return;
+      }
+    }
+    if (form.mode !== view.settings.mode && (form.mode === "off" || form.mode === "all")) {
+      const ok = await confirm(
+        form.mode === "off"
+          ? "Ikki bosqichli kirish o'chirilsinmi? Hamma faqat login va parol bilan kiradi."
+          : "Rahbar va Bosh administratordan boshqa barcha xodimlar Telegram kodi bilan kiradigan bo'ladi. Telegrami ulanmaganlar kirishda botni ulaydi.",
+        { danger: form.mode === "off", title: "Kirish rejimini o'zgartirish", confirmLabel: "O'zgartirish" },
+      );
+      if (!ok) return;
+    }
     setSaving(true);
     setError(null);
-    setSaved(false);
     const r = await secApi<SecurityView>("/api/security/settings", {
       method: "PUT",
       body: JSON.stringify({ ...form, homeCountries: countries.split(/[\s,]+/).filter(Boolean) }),
@@ -84,7 +103,7 @@ export default function SecuritySettings({ initial }: { initial: SecurityView })
     setView(r.data);
     setForm(r.data.settings);
     setCountries(r.data.settings.homeCountries.join(", "));
-    setSaved(true);
+    toast.success("Xavfsizlik sozlamalari saqlandi");
   }
 
   const togglePilot = (id: string) =>
@@ -97,7 +116,7 @@ export default function SecuritySettings({ initial }: { initial: SecurityView })
     <section className="panel p-5" data-section="security-settings">
       <header className="flex items-start gap-3 mb-4">
         <span className="w-8 h-8 shrink-0 rounded-xl bg-blue-50 text-blue-600 grid place-items-center">
-          <ShieldCheck size={16} />
+          <ShieldCheck size={16} aria-hidden />
         </span>
         <div>
           <h2 className="text-[15px] font-bold">Ikki bosqichli kirish (Telegram)</h2>
@@ -115,7 +134,7 @@ export default function SecuritySettings({ initial }: { initial: SecurityView })
           <span className={view.group.configured ? PILL.ok : PILL.neutral}>{view.group.configured ? "Ulangan" : "Yo'q"}</span>
         </Stat>
         <Stat label="Joylashuv bazasi">
-          <span className={view.geo.ready ? PILL.ok : PILL.neutral}>{view.geo.ready ? "Tayyor" : "Yuklanmoqda (sahifani yangilang)"}</span>
+          <span className={view.geo.ready ? PILL.ok : PILL.neutral}>{view.geo.ready ? "Tayyor" : "Tayyorlanmoqda"}</span>
         </Stat>
         <Stat label="Telegrami ulanmagan xodimlar">
           <span className="text-[15px] font-bold tabular-nums">{view.unlinkedStaff}</span>
@@ -168,10 +187,11 @@ export default function SecuritySettings({ initial }: { initial: SecurityView })
             <span className="block text-[11px] font-bold text-ink-soft mb-1">{n.label}</span>
             <input
               type="number"
+              inputMode="numeric"
               min={n.min}
               max={n.max}
-              value={String(form[n.key])}
-              onChange={(e) => setForm((f) => ({ ...f, [n.key]: Number(e.target.value) }))}
+              value={Number.isFinite(form[n.key]) ? String(form[n.key]) : ""}
+              onChange={(e) => setForm((f) => ({ ...f, [n.key]: e.target.value === "" ? Number.NaN : Number(e.target.value) }))}
               className={inputClass}
             />
             <span className="block text-[11px] text-ink-soft mt-1">
@@ -212,12 +232,12 @@ export default function SecuritySettings({ initial }: { initial: SecurityView })
           {error}
         </p>
       )}
-      {saved && !error && <p className="mt-3 text-sm text-success">Sozlamalar saqlandi</p>}
       <div className="mt-4 flex justify-end">
-        <button type="button" className="btn-primary" disabled={saving} onClick={save}>
-          {saving ? "Saqlanmoqda..." : "Saqlash"}
+        <button type="button" className="btn-primary" disabled={saving} aria-busy={saving} onClick={save}>
+          Saqlash
         </button>
       </div>
+      {Dialog}
     </section>
   );
 }

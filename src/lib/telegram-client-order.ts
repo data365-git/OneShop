@@ -528,6 +528,7 @@ async function submitOrder(
             catalogProductId: l.pid,
             productNameSnapshot: l.name,
             quantity: l.qty,
+            unitType: l.unit,
             unitPrice: l.price,
             currency: "UZS",
           })),

@@ -18,6 +18,7 @@ export interface TableOrder {
   // (mijoz tomonida qayta formatlash server/brauzer ICU farqidan
   // hydration xatosiga olib kelishi mumkin edi).
   createdAtLabel: string;
+  clientId: string | null;
   clientName: string;
   type: OrderType;
   status: OrderStatus;
@@ -30,9 +31,12 @@ export interface TableOrder {
 export default function OrdersTable({
   orders,
   footer,
+  filtered = false,
 }: {
   orders: TableOrder[];
   footer?: React.ReactNode;
+  /** Qidiruv/filtr yoqilgan - bo'sh natija "topilmadi" deb ko'rsatiladi */
+  filtered?: boolean;
 }) {
   const { visible } = usePageColumns("buyurtmalar", ORDER_COLUMNS);
   const labelOf = Object.fromEntries(ORDER_COLUMNS.map((c) => [c.key, c.label])) as Record<OrderColumnKey, string>;
@@ -42,11 +46,29 @@ export default function OrdersTable({
   return (
     <div className="panel overflow-hidden">
       {orders.length === 0 ? (
-        <EmptyState
-          title="Buyurtma yo'q"
-          message="Birinchi buyurtmani yaratish uchun 'Yangi' tugmasini bosing"
-          icon={<ShoppingCart size={22} />}
-        />
+        filtered ? (
+          <EmptyState
+            title="Filtr bo'yicha hech narsa topilmadi"
+            message="Qidiruv yoki filtrlarni o'zgartirib ko'ring"
+            icon={<ShoppingCart size={22} aria-hidden />}
+            action={
+              <Link href="/buyurtmalar" className="btn-soft">
+                Filtrni tozalash
+              </Link>
+            }
+          />
+        ) : (
+          <EmptyState
+            title="Buyurtma yo'q"
+            message="Birinchi buyurtmani yaratish uchun 'Yangi buyurtma' tugmasini bosing"
+            icon={<ShoppingCart size={22} aria-hidden />}
+            action={
+              <Link href="/buyurtmalar/yangi" className="btn-primary">
+                Yangi buyurtma
+              </Link>
+            }
+          />
+        )
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-[13px]" data-page-table="buyurtmalar">
@@ -55,7 +77,7 @@ export default function OrdersTable({
                 {visibleCols.map((c) => (
                   <th
                     key={c.key}
-                    className={`px-5 py-3 ${right(c.key) ? "text-right" : "text-left"}`}
+                    className={`px-4 py-3 ${right(c.key) ? "text-right" : "text-left"}`}
                   >
                     {c.label}
                   </th>
@@ -72,7 +94,7 @@ export default function OrdersTable({
                       return (
                         <Link
                           href={`/buyurtmalar/${o.id}`}
-                          className="font-semibold text-primary"
+                          className="inline-block py-1.5 font-semibold text-primary"
                         >
                           {o.orderNumber}
                         </Link>
@@ -80,7 +102,13 @@ export default function OrdersTable({
                     case "createdAt":
                       return <span className="text-ink-soft">{o.createdAtLabel}</span>;
                     case "clientName":
-                      return o.clientName;
+                      return o.clientId ? (
+                        <Link href={`/mijozlar/${o.clientId}`} className="inline-block py-1.5 hover:text-primary">
+                          {o.clientName}
+                        </Link>
+                      ) : (
+                        o.clientName
+                      );
                     case "type":
                       return <span className="text-ink-soft">{orderTypeLabel[o.type]}</span>;
                     case "status":
@@ -124,7 +152,7 @@ export default function OrdersTable({
                     {visibleCols.map((c) => (
                       <td
                         key={c.key}
-                        className={`px-5 py-3 ${right(c.key) ? "text-right" : ""}`}
+                        className={`px-4 py-2 ${right(c.key) ? "text-right tabular-nums" : ""}`}
                       >
                         {cellFor(c.key)}
                       </td>

@@ -1,17 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Plus, Pencil, Trash2, CheckCircle2, Pause, Play } from "lucide-react";
-import { cn, formatMoney } from "@/lib/utils";
+import { Plus, Pencil, Trash2, CheckCircle2, Pause, Play, Search } from "lucide-react";
+import { cn, formatDate, formatMoney } from "@/lib/utils";
+import { toast } from "@/components/toast";
 import { useDialog } from "@/components/use-dialog";
 import MoneyInput from "@/components/money-input";
+import DatePicker from "@/components/date-picker";
 import { RECURRENCE_INTERVALS, recurrenceLabel, daysUntil, type RecurrenceInterval } from "@/lib/finance-core";
 import type { FinanceOptions } from "@/lib/finance-options";
 import { Overlay } from "./modals";
 import PaymentModal, { type PaymentPreset } from "./payment-modal";
 import { Field, inputClass, postJson, categoryOptions } from "./ui";
-import { NativeSelect } from "@/components/select";
+import Select, { NativeSelect } from "@/components/select";
 
 export interface ManagedRecurring {
   id: string;
@@ -62,11 +65,32 @@ export default function RecurringManager({
   canWrite: boolean;
 }) {
   const router = useRouter();
-  const { confirm, alert, Dialog } = useDialog();
+  const { confirm, Dialog } = useDialog();
+  const saveRef = useRef(false);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [err, setErr] = useState("");
   const [saving, setSaving] = useState(false);
   const [preset, setPreset] = useState<PaymentPreset | null>(null);
+  const [q, setQ] = useState("");
+  const [statusF, setStatusF] = useState("");
+  const [sort, setSort] = useState("due");
+
+  const ql = q.trim().toLowerCase();
+  const shown = items
+    .filter((i) => (statusF === "active" ? i.isActive : statusF === "paused" ? !i.isActive : true))
+    .filter((i) => !ql || `${i.name} ${i.categoryName ?? ""} ${i.counterpartyName ?? ""} ${i.accountName ?? ""} ${i.department ?? ""}`.toLowerCase().includes(ql))
+    .sort((a, b) =>
+      sort === "name_asc"
+        ? a.name.localeCompare(b.name)
+        : sort === "name_desc"
+          ? b.name.localeCompare(a.name)
+          : sort === "amount_desc"
+            ? b.amount - a.amount
+            : sort === "due_desc"
+              ? b.nextDueOn.localeCompare(a.nextDueOn)
+              : Number(b.isActive) - Number(a.isActive) || a.nextDueOn.localeCompare(b.nextDueOn)
+    );
+  const filtersOn = !!(ql || statusF);
 
   const monthKey = today.slice(0, 7);
   const active = items.filter((i) => i.isActive);
@@ -74,12 +98,13 @@ export default function RecurringManager({
   const expected = new Map<string, number>();
   for (const i of thisMonth) expected.set(i.currency, (expected.get(i.currency) ?? 0) + i.amount);
 
-  async function act(fn: () => Promise<unknown>) {
+  async function act(fn: () => Promise<unknown>, done?: string) {
     try {
       await fn();
+      if (done) toast.success(done);
       router.refresh();
     } catch (e) {
-      alert(e instanceof Error ? e.message : "Xatolik");
+      toast.error(e instanceof Error ? e.message : "Xatolik");
     }
   }
 
@@ -116,11 +141,12 @@ export default function RecurringManager({
   }
 
   async function save() {
-    if (!draft) return;
+    if (!draft || saveRef.current) return;
     const amount = Number(draft.amount);
     if (!draft.name.trim()) return setErr("Nomini kiriting");
     if (!(amount > 0)) return setErr("Summa musbat bo'lishi kerak");
     if (!draft.nextDueOn) return setErr("Keyingi to'lov sanasini kiriting");
+    saveRef.current = true;
     setSaving(true);
     setErr("");
     try {
@@ -138,11 +164,13 @@ export default function RecurringManager({
       };
       if (draft.id) await postJson(`/api/moliya/takroriy/${draft.id}`, body, "PATCH");
       else await postJson("/api/moliya/takroriy", body);
+      toast.success(draft.id ? `"${body.name}" saqlandi` : `"${body.name}" takroriy to'lovi qo'shildi`);
       setDraft(null);
       router.refresh();
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Xatolik");
     } finally {
+      saveRef.current = false;
       setSaving(false);
     }
   }
@@ -169,8 +197,8 @@ export default function RecurringManager({
       {Dialog}
       <div className="grid sm:grid-cols-3 gap-4 mb-4">
         <Kpi label="Faol to'lovlar">{active.length}</Kpi>
-        <Kpi label="Shu oy kutilayotgan">{thisMonth.length || <span className="text-ink-soft">-</span>}</Kpi>
-        <Kpi label="Shu oy summasi">
+        <Kpi label="Shu oy va muddati o'tgan">{thisMonth.length || <span className="text-ink-soft">-</span>}</Kpi>
+        <Kpi label="Kutilayotgan summa">
           {expected.size === 0 ? (
             <span className="text-ink-soft">-</span>
           ) : (
@@ -187,19 +215,59 @@ export default function RecurringManager({
         <div className="flex items-center justify-between mb-3">
           <h3 className="font-bold text-[15px]">Ro&apos;yxat</h3>
           {canWrite && (
-            <button
-              onClick={() => openDraft()}
-              className="btn-primary h-8 px-3 text-xs"
-            >
-              <Plus size={14} /> Takroriy to&apos;lov
+            <button type="button" onClick={() => openDraft()} className="btn-primary h-8 px-3 text-xs">
+              <Plus size={14} aria-hidden /> Yangi takroriy to&apos;lov
             </button>
           )}
         </div>
+        {items.length > 1 && (
+          <div className="flex flex-wrap items-center gap-2 mb-3">
+            <label className="relative flex-1 min-w-[160px]">
+              <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-soft" />
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nomi, kategoriya, hisob..." aria-label="Qidirish" className={cn(inputClass, "pl-8 py-1.5")} />
+            </label>
+            <div className="w-36">
+              <Select
+                value={statusF}
+                onChange={setStatusF}
+                options={[
+                  { value: "", label: "Hammasi" },
+                  { value: "active", label: "Faol" },
+                  { value: "paused", label: "To'xtatilgan" },
+                ]}
+              />
+            </div>
+            <div className="w-48">
+              <Select
+                value={sort}
+                onChange={setSort}
+                options={[
+                  { value: "due", label: "Muddati yaqin avval" },
+                  { value: "due_desc", label: "Muddati uzoq avval" },
+                  { value: "amount_desc", label: "Summa: kattadan kichikka" },
+                  { value: "name_asc", label: "Nom: A-Z" },
+                  { value: "name_desc", label: "Nom: Z-A" },
+                ]}
+              />
+            </div>
+          </div>
+        )}
         {items.length === 0 && (
-          <p className="text-[13px] text-ink-soft py-4">Hali takroriy to&apos;lov yo&apos;q. Masalan: ijara, internet, kommunal, dasturiy obuna.</p>
+          <p className="text-[13px] text-ink-soft py-4">
+            Hali takroriy to&apos;lov yo&apos;q. Masalan: ijara, internet, kommunal, dasturiy obuna.
+            {canWrite && " Yuqoridagi tugma bilan qo'shing."}
+          </p>
+        )}
+        {items.length > 0 && shown.length === 0 && filtersOn && (
+          <p className="text-[13px] text-ink-soft py-4">
+            Filtr bo&apos;yicha hech narsa topilmadi.{" "}
+            <button type="button" className="text-primary font-semibold" onClick={() => { setQ(""); setStatusF(""); }}>
+              Filtrni tozalash
+            </button>
+          </p>
         )}
         <div className="space-y-1.5">
-          {items.map((i) => {
+          {shown.map((i) => {
             const days = daysUntil(i.nextDueOn, today);
             const badge = !i.isActive
               ? { text: "To'xtatilgan", cls: "bg-slate-100 text-slate-600" }
@@ -220,12 +288,19 @@ export default function RecurringManager({
                     {i.accountName ? ` · ${i.accountName}` : ""}
                     {i.department ? ` · ${i.department}` : ""}
                     {i.counterpartyName ? ` · ${i.counterpartyName}` : ""}
-                    {i.paymentsCount > 0 ? ` · ${i.paymentsCount} marta to'langan` : ""}
+                    {i.paymentsCount > 0 && (
+                      <>
+                        {" · "}
+                        <Link href={`/moliya/tranzaksiyalar?recurring=${i.id}`} className="hover:text-primary hover:underline" title="Shu takroriy to'lov bo'yicha barcha operatsiyalar">
+                          {i.paymentsCount} marta to&apos;langan
+                        </Link>
+                      </>
+                    )}
                   </p>
                 </div>
                 <div className="text-right sm:w-[130px]">
                   <p className="text-[13px] font-bold tabular-nums">{formatMoney(i.amount, i.currency)}</p>
-                  <p className="text-xs text-ink-soft">{i.nextDueOn.split("-").reverse().join(".")}</p>
+                  <p className="text-xs text-ink-soft">{formatDate(i.nextDueOn)}</p>
                 </div>
                 <span className="sm:w-[120px] flex sm:justify-center">
                   <span className={cn("chip", badge.cls)}>{badge.text}</span>
@@ -234,32 +309,47 @@ export default function RecurringManager({
                   <div className="flex items-center gap-1">
                     {i.isActive && (
                       <button
+                        type="button"
                         onClick={() => pay(i)}
                         title="To'lovni yozish - keyingi muddat avtomatik suriladi"
                         className="btn-soft h-8 px-3 text-xs"
                       >
-                        <CheckCircle2 size={14} /> To&apos;lash
+                        <CheckCircle2 size={14} aria-hidden /> To&apos;lash
                       </button>
                     )}
                     <button
-                      onClick={() => act(() => postJson(`/api/moliya/takroriy/${i.id}`, { isActive: !i.isActive }, "PATCH"))}
+                      type="button"
+                      onClick={async () => {
+                        if (
+                          i.isActive &&
+                          !(await confirm(`"${i.name}" to'xtatilsinmi? Eslatmalar kelmaydi va prognozga kirmaydi, keyin qayta yoqish mumkin.`, {
+                            title: "To'xtatish",
+                            confirmLabel: "To'xtatish",
+                          }))
+                        )
+                          return;
+                        await act(() => postJson(`/api/moliya/takroriy/${i.id}`, { isActive: !i.isActive }, "PATCH"), i.isActive ? `"${i.name}" to'xtatildi` : `"${i.name}" qayta yoqildi`);
+                      }}
+                      title={i.isActive ? "To'xtatish" : "Qayta yoqish"}
                       aria-label={i.isActive ? `To'xtatish: ${i.name}` : `Qayta yoqish: ${i.name}`}
-                      className="p-1.5 rounded-lg hover:bg-gray-100 text-ink-soft"
+                      className="w-8 h-8 grid place-items-center rounded-lg hover:bg-panel-2 text-ink-soft"
                     >
-                      {i.isActive ? <Pause size={14} /> : <Play size={14} />}
+                      {i.isActive ? <Pause size={14} aria-hidden /> : <Play size={14} aria-hidden />}
                     </button>
-                    <button onClick={() => openDraft(i)} aria-label={`Tahrirlash: ${i.name}`} className="p-1.5 rounded-lg hover:bg-gray-100 text-ink-soft">
-                      <Pencil size={14} />
+                    <button type="button" onClick={() => openDraft(i)} title="Tahrirlash" aria-label={`Tahrirlash: ${i.name}`} className="w-8 h-8 grid place-items-center rounded-lg hover:bg-panel-2 text-ink-soft">
+                      <Pencil size={14} aria-hidden />
                     </button>
                     <button
+                      type="button"
                       onClick={async () => {
-                        if (!(await confirm(`"${i.name}" o'chirilsinmi? Avval yozilgan to'lovlar saqlanib qoladi.`))) return;
-                        await act(() => postJson(`/api/moliya/takroriy/${i.id}`, undefined, "DELETE"));
+                        if (!(await confirm(`"${i.name}" o'chirilsinmi? Avval yozilgan to'lovlar saqlanib qoladi.`, { title: "Takroriy to'lovni o'chirish", confirmLabel: "O'chirish" }))) return;
+                        await act(() => postJson(`/api/moliya/takroriy/${i.id}`, undefined, "DELETE"), `"${i.name}" o'chirildi`);
                       }}
+                      title="O'chirish"
                       aria-label={`O'chirish: ${i.name}`}
-                      className="p-1.5 rounded-lg hover:bg-rose-50 text-ink-soft hover:text-danger"
+                      className="w-8 h-8 grid place-items-center rounded-lg hover:bg-danger/5 text-ink-soft hover:text-danger"
                     >
-                      <Trash2 size={14} />
+                      <Trash2 size={14} aria-hidden />
                     </button>
                   </div>
                 )}
@@ -274,30 +364,37 @@ export default function RecurringManager({
           title={draft.id ? "Takroriy to'lovni tahrirlash" : "Yangi takroriy to'lov"}
           onClose={() => setDraft(null)}
           size="max-w-lg"
+          busy={saving}
+          onSubmit={save}
+          error={err}
           footer={
             <div className="flex justify-end gap-2">
-              <button onClick={() => setDraft(null)} className="px-4 py-2 rounded-xl border border-border text-sm font-semibold">
+              <button type="button" onClick={() => setDraft(null)} disabled={saving} className="btn-soft">
                 Bekor qilish
               </button>
-              <button onClick={save} disabled={saving} className="btn-primary">
-                {saving ? "Saqlanmoqda..." : "Saqlash"}
+              <button type="submit" aria-busy={saving} disabled={saving} className="btn-primary">
+                Saqlash
               </button>
             </div>
           }
         >
           <div className="grid sm:grid-cols-2 gap-3">
             <div className="sm:col-span-2">
-              <Field label="Nomi">
+              <Field label="Nomi" required>
                 <input autoFocus value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} className={inputClass} placeholder="Masalan: Sex ijarasi" />
               </Field>
             </div>
-            <Field label="Summa">
-              <MoneyInput value={draft.amount} onChange={(v) => setDraft({ ...draft, amount: v })} className={inputClass} ariaLabel="Summa" />
+            <Field label="Summa" required>
+              <MoneyInput value={draft.amount} onChange={(v) => setDraft({ ...draft, amount: v })} currency={draft.currency} className={inputClass} ariaLabel="Summa" />
             </Field>
             <Field label="Valyuta">
               <NativeSelect
                 value={draft.currency}
-                onChange={(e) => setDraft({ ...draft, currency: e.target.value, accountId: "" })}
+                onChange={(e) => {
+                  // Hisob yangi valyutaga mos kelsa saqlanadi, aks holda tozalanadi
+                  const keep = options.accounts.find((a) => a.id === draft.accountId)?.currency === e.target.value;
+                  setDraft({ ...draft, currency: e.target.value, accountId: keep ? draft.accountId : "" });
+                }}
                 className={inputClass}
               >
                 {CURRENCIES.map((c) => (
@@ -315,7 +412,7 @@ export default function RecurringManager({
               </NativeSelect>
             </Field>
             <Field label="Keyingi to'lov sanasi">
-              <input type="date" value={draft.nextDueOn} onChange={(e) => setDraft({ ...draft, nextDueOn: e.target.value })} className={inputClass} />
+              <DatePicker value={draft.nextDueOn} onChange={(v) => setDraft({ ...draft, nextDueOn: v })} />
             </Field>
             <Field label="Hisob">
               <NativeSelect value={draft.accountId} onChange={(e) => setDraft({ ...draft, accountId: e.target.value })} className={inputClass}>
@@ -357,7 +454,6 @@ export default function RecurringManager({
                 <input value={draft.notes} onChange={(e) => setDraft({ ...draft, notes: e.target.value })} className={inputClass} />
               </Field>
             </div>
-            {err && <p className="sm:col-span-2 text-sm text-danger">{err}</p>}
           </div>
         </Overlay>
       )}

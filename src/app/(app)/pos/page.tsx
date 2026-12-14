@@ -1,11 +1,17 @@
 import { prisma } from "@/lib/prisma";
 import PageHeader from "@/components/page-header";
 import PosClient from "./client";
+import { getSession, hasPermission } from "@/lib/auth";
+import { stockByProduct as loadStock } from "@/lib/stock";
+import { latestUsdRate } from "@/lib/finance";
 
 export const dynamic = "force-dynamic";
 
 export default async function PosPage() {
-  const [products, stockByProduct, walkIn, clients, accounts, categories, recentOrders] = await Promise.all([
+  const session = await getSession();
+  const canWrite = !!session && hasPermission(session, "pos.write");
+  const usdRate = await latestUsdRate("UZS");
+  const [products, stockMap, walkIn, clients, accounts, categories, recentOrders] = await Promise.all([
     prisma.catalogProduct.findMany({
       // Faqat sotiladigan mahsulotlar — xomashyo kassada ko'rinmaydi
       where: { status: "active", isSellable: true },
@@ -21,10 +27,8 @@ export default async function PosPage() {
       },
       take: 5000,
     }),
-    prisma.inventoryLot.groupBy({
-      by: ["catalogProductId"],
-      _sum: { qty: true },
-    }),
+    // Faqat faol partiyalar (arxivlangan/tugagan partiya qoldiqqa kirmaydi)
+    loadStock(prisma).then((m) => Object.fromEntries(m)),
     prisma.counterparty.findFirst({
       where: { name: "Walk-in mijoz", type: "CLIENT" },
     }),
@@ -34,11 +38,11 @@ export default async function PosPage() {
       select: { id: true, name: true, phone: true },
       take: 200,
     }),
-    // Kassa (POS) narxlari faqat so'mda saqlanadi (hozircha), shuning uchun
-    // faqat so'mlik naqd hisoblar tanlanadi — aks holda USD hisobga so'mlik
-    // summa to'g'ridan-to'g'ri qo'shilib, balans buzilib qolardi.
+    // Kassa narxlari so'mda: faqat so'mlik hisoblar (naqd va bank/karta).
+    // Dollar mahsulot narxi kurs bilan so'mga o'giriladi.
     prisma.account.findMany({
-      where: { isActive: true, type: "CASH", currency: "UZS" },
+      where: { isActive: true, currency: "UZS" },
+      orderBy: [{ type: "asc" }, { name: "asc" }],
     }),
     prisma.productCategory.findMany({
       orderBy: { sortOrder: "asc" },
@@ -62,19 +66,17 @@ export default async function PosPage() {
     }),
   ]);
 
-  const stockMap = Object.fromEntries(
-    stockByProduct.map((s) => [s.catalogProductId, s._sum.qty ?? 0])
-  );
-
   return (
     <div>
       <PageHeader title="Kassa (POS)" subtitle="Do'kondan tez sotuv" />
       <PosClient
-        products={products.map((p) => ({ ...p, stockQty: stockMap[p.id] ?? 0 }))}
+        canWrite={canWrite}
+        usdRate={usdRate}
+        products={products.map((p) => ({ ...p, stockQty: (stockMap as Record<string, number>)[p.id] ?? 0 }))}
         categories={categories}
         walkInId={walkIn?.id ?? null}
         clients={clients}
-        accounts={accounts.map((a) => ({ id: a.id, name: a.name, currency: a.currency }))}
+        accounts={accounts.map((a) => ({ id: a.id, name: a.name, currency: a.currency, type: a.type }))}
         recentOrders={recentOrders.map((o) => ({
           id: o.id,
           orderNumber: o.orderNumber,

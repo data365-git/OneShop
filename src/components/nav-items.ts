@@ -18,6 +18,10 @@ import {
   TrendingUp,
   HandCoins,
   Trash2,
+  Kanban,
+  Boxes,
+  BookOpen,
+  GitBranch,
 } from "lucide-react";
 
 export interface NavItem {
@@ -43,13 +47,25 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: "Bosh sahifa", href: "/", icon: Home },
       { label: "Buyurtmalar", href: "/buyurtmalar", icon: ShoppingCart },
       { label: "Kassa (POS)", href: "/pos", icon: Receipt },
-      { label: "Mijozlar", href: "/mijozlar", icon: Users, matchHrefs: ["/kontragentlar", "/crm"] },
+      { label: "Mijozlar", href: "/mijozlar", icon: Users, matchHrefs: ["/kontragentlar"] },
+      { label: "CRM (lidlar)", href: "/crm", icon: Kanban },
     ],
   },
   {
     title: "Boshqaruv",
     items: [
-      { label: "Omborxona", href: "/omborxona", icon: Package, matchHrefs: ["/katalog"] },
+      {
+        label: "Omborxona",
+        href: "/omborxona",
+        icon: Package,
+        matchHrefs: ["/katalog", "/filiallar"],
+        children: [
+          { label: "Qoldiqlar", href: "/omborxona", icon: Boxes },
+          { label: "Prognoz", href: "/omborxona/prognoz", icon: TrendingUp },
+          { label: "Katalog", href: "/katalog", icon: BookOpen },
+          { label: "Filiallar (ko'chirish)", href: "/filiallar", icon: GitBranch },
+        ],
+      },
       {
         label: "Moliya",
         href: "/moliya/tranzaksiyalar",
@@ -75,7 +91,7 @@ export const NAV_GROUPS: NavGroup[] = [
     title: "Tizim",
     items: [
       { label: "Hisobotlar", href: "/hisobotlar", icon: BarChart3 },
-      { label: "Sozlamalar", href: "/sozlamalar", icon: Settings, matchHrefs: ["/filiallar"] },
+      { label: "Sozlamalar", href: "/sozlamalar", icon: Settings },
     ],
   },
 ];
@@ -103,6 +119,7 @@ const PAGE_LABELS: Record<string, string> = {
   "/moliya/kategoriyalar": "Kategoriyalar",
   "/moliya/korzina": "Korzina",
   "/moliya/prognoz": "Prognoz",
+  "/omborxona/prognoz": "Prognoz",
   "/moliya/qarzdorliklar": "Qarzdorliklar",
   "/moliya/takroriy": "Takroriy to'lovlar",
   "/moliya/tranzaksiyalar": "Tranzaksiyalar",
@@ -111,9 +128,29 @@ const PAGE_LABELS: Record<string, string> = {
   "/sozlamalar/xavfsizlik/qurilmalar": "Qurilmalar",
   "/sozlamalar/xavfsizlik/jurnal": "Jurnal",
   "/xabarnomalar": "Bildirishnomalar",
-  "/xodimlar/davomad": "Davomat",
+  "/xodimlar/davomat": "Davomat",
   "/xodimlar/oylik": "Oylik",
 };
+
+/** Kartochka (ichki sahifa) belgisi - sahifa o'z nomini bersa almashtiriladi (BreadcrumbLabel) */
+export const DETAIL_CRUMB = "Kartochka";
+const SUB_PAGE_LABELS: Record<string, string> = {
+  recipe: "Retsept",
+};
+
+/**
+ * Yuqori darajadagi sahifa (menyu bandi yoki bo'lim tabi) - bunday
+ * sahifalarda «Orqaga» tugmasi ko'rsatilmaydi (PageHeader).
+ */
+export function isTopLevelPath(pathname: string): boolean {
+  if (TOP_LEVEL_EXTRA.has(pathname)) return true;
+  return NAV_GROUPS.some((g) =>
+    g.items.some(
+      (i) => i.href === pathname || i.matchHrefs?.includes(pathname) || i.children?.some((c) => c.href === pathname)
+    )
+  );
+}
+const TOP_LEVEL_EXTRA = new Set(["/moliya", "/xabarnomalar", "/xodimlar/davomat", "/xodimlar/oylik"]);
 
 export function breadcrumbFor(pathname: string): string[] {
   if (pathname === "/") return ["Bosh sahifa"];
@@ -130,6 +167,9 @@ export function breadcrumbFor(pathname: string): string[] {
   }
   const crumbs = [item?.label, page].filter((x): x is string => !!x);
   const out = crumbs.filter((c, i) => crumbs.indexOf(c) === i);
-  if (detail) out.push("Kartochka");
+  if (detail) out.push(DETAIL_CRUMB);
+  // Ichki sahifaning ichki bo'limi (mahsulot -> retsept)
+  const sub = SUB_PAGE_LABELS[pathname.split("/").pop() ?? ""];
+  if (detail && sub) out.push(sub);
   return out.length ? out : ["OneShop"];
 }

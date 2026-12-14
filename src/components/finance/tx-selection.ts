@@ -9,13 +9,19 @@ export const useTxSelection = create<{ ids: string[]; setIds: (ids: string[]) =>
   setIds: (ids) => set({ ids }),
 }));
 
-/** Tanlangan tranzaksiyalarni CSV faylga yuklab olish */
-export async function downloadTransactionsCsv(ids: string[]) {
-  const res = await fetch("/api/moliya/tranzaksiyalar/export", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ids }),
-  });
+/**
+ * Tranzaksiyalarni CSV faylga yuklab olish: `ids` bo'lsa - faqat tanlanganlar,
+ * bo'sh bo'lsa - joriy filtr (`query`) bo'yicha hamma qatorlar.
+ */
+export async function downloadTransactionsCsv(ids: string[], query = "") {
+  const res =
+    ids.length > 0
+      ? await fetch("/api/moliya/tranzaksiyalar/export", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ids }),
+        })
+      : await fetch(`/api/moliya/tranzaksiyalar/export${query ? `?${query}` : ""}`);
   if (!res.ok) {
     const data = await res.json().catch(() => null);
     throw new Error(data?.error?.message ?? "CSV yuklab bo'lmadi");

@@ -8,7 +8,7 @@ describe("breadcrumbFor", () => {
     expect(breadcrumbFor("/")).toEqual(["Bosh sahifa"]);
     expect(breadcrumbFor("/moliya/tranzaksiyalar")).toEqual(["Moliya", "Tranzaksiyalar"]);
     expect(breadcrumbFor("/xodimlar")).toEqual(["Xodimlar"]);
-    expect(breadcrumbFor("/xodimlar/davomad")).toEqual(["Xodimlar", "Davomat"]);
+    expect(breadcrumbFor("/xodimlar/davomat")).toEqual(["Xodimlar", "Davomat"]);
     expect(breadcrumbFor("/katalog")).toEqual(["Omborxona", "Katalog"]);
   });
   it("ichki sahifa - Kartochka", () => {

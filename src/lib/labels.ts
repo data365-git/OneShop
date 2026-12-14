@@ -168,7 +168,7 @@ export const movementTypeLabel: Record<MovementType, string> = {
   IN: "Kirim",
   OUT: "Chiqim",
   ADJUST: "Sozlash",
-  WASTE: "Chiqindi",
+  WASTE: "Hisobdan chiqarildi",
 };
 
 export const counterpartyTypeLabel: Record<CounterpartyType, string> = {

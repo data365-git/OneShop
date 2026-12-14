@@ -1,6 +1,6 @@
 import { handleError, jsonOk, requireApiPermission } from "@/lib/api";
 import { notifyClientAboutPayment } from "@/lib/finance-notify";
-import { createPaymentBody, createPayments, logFinance } from "@/lib/finance";
+import { createPaymentBody, createPaymentsDetailed, logFinance } from "@/lib/finance";
 import { IN_TYPES, transactionNumber } from "@/lib/finance-core";
 
 // "Yangi to'lov": kirim, chiqim yoki hisoblar orasida ko'chirish. Bo'lish
@@ -11,7 +11,7 @@ export async function POST(req: Request) {
   try {
     const session = await requireApiPermission("finance.write");
     const body = createPaymentBody.parse(await req.json());
-    const created = await createPayments(session.id, body);
+    const { payments: created, warnings } = await createPaymentsDetailed(session.id, body);
 
     const main = created[0];
     // Komissiya (bo'lsa) oxirgi yozuv - umumiy summaga qo'shilmaydi
@@ -28,7 +28,7 @@ export async function POST(req: Request) {
       notifyClientAboutPayment(body.counterpartyId, total, main.currency, main.orderId ?? undefined).catch(() => {});
     }
 
-    return jsonOk({ payment: main, payments: created });
+    return jsonOk({ payment: main, payments: created, warnings });
   } catch (e) {
     return handleError(e);
   }

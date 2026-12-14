@@ -22,7 +22,7 @@ export default async function LoginPage() {
     else if (ch.purpose === "login" && !ch.verifiedAt) initial = { stage: "code", name: ch.user.name };
   }
   return (
-    <Suspense fallback={<div className="min-h-screen grid place-items-center">Yuklanmoqda...</div>}>
+    <Suspense fallback={<div className="min-h-dvh grid place-items-center p-6 bg-bg"><div className="w-full max-w-md panel p-8 h-[420px] animate-pulse" role="status" aria-label="Yuklanmoqda" /></div>}>
       <LoginClient initial={initial} />
     </Suspense>
   );

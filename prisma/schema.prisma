@@ -47,23 +47,24 @@ model User {
   permissionOverrides UserPermissionOverride[] @relation("UserPermissionOverrides")
   logs                Log[]
   notifications       Notification[]
+  notificationStates  NotificationState[]
   dashboardSettings   UserDashboardSetting?
-  paymentsCreated     Payment[]             @relation("PaymentCreatedBy")
-  paymentsVoided      Payment[]             @relation("PaymentVoidedBy")
-  paymentsResponsible Payment[]             @relation("PaymentResponsible")
-  paymentsDeleted     Payment[]             @relation("PaymentDeletedBy")
-  budgetsCreated      Budget[]              @relation("BudgetAuthor")
-  budgetsApproved     Budget[]              @relation("BudgetApprover")
-  plannedPayments     PlannedPayment[]      @relation("PlannedPaymentAuthor")
-  tasksAssigned       Task[]                @relation("TaskAssignee")
-  tasksCreated        Task[]                @relation("TaskCreator")
-  taskEvents          TaskEvent[]           @relation("TaskEventAuthor")
+  paymentsCreated     Payment[]                @relation("PaymentCreatedBy")
+  paymentsVoided      Payment[]                @relation("PaymentVoidedBy")
+  paymentsResponsible Payment[]                @relation("PaymentResponsible")
+  paymentsDeleted     Payment[]                @relation("PaymentDeletedBy")
+  budgetsCreated      Budget[]                 @relation("BudgetAuthor")
+  budgetsApproved     Budget[]                 @relation("BudgetApprover")
+  plannedPayments     PlannedPayment[]         @relation("PlannedPaymentAuthor")
+  tasksAssigned       Task[]                   @relation("TaskAssignee")
+  tasksCreated        Task[]                   @relation("TaskCreator")
+  taskEvents          TaskEvent[]              @relation("TaskEventAuthor")
   stockMovements      StockMovement[]
   stockTransfers      StockTransfer[]
   loginChallenges     LoginChallenge[]
   securityEvents      SecurityEvent[]
-  devices             UserDevice[]          @relation("UserDeviceOwner")
-  devicesReviewed     UserDevice[]          @relation("UserDeviceReviewer")
+  devices             UserDevice[]             @relation("UserDeviceOwner")
+  devicesReviewed     UserDevice[]             @relation("UserDeviceReviewer")
 
   @@index([customRoleId])
 }
@@ -632,6 +633,8 @@ enum MovementType {
 model Order {
   id              String           @id @default(cuid())
   orderNumber     String           @unique
+  /// POS/buyurtma formasidan takroriy yuborishdan himoya kaliti (mijoz yaratadi)
+  idempotencyKey  String?          @unique
   proposalNumber  String?          @unique
   contractNumber  String?
   type            OrderType        @default(RETAIL)
@@ -958,6 +961,7 @@ model RecurringPayment {
 
 model Payment {
   id                       String             @id @default(cuid())
+  plannedPayments          PlannedPayment[]   @relation("PlannedPaymentPayment")
   // Odam o'qiydigan ketma-ket raqam: ekranda TR-1001
   seq                      Int                @unique @default(autoincrement())
   date                     DateTime           @default(now())
@@ -1168,6 +1172,9 @@ model PlannedPayment {
   status     PlannedPaymentStatus @default(PLANNED)
   note       String?
   paidAt     DateTime?
+  /// Rejani yopgan haqiqiy to'lov (to'lov korzinaga tushsa reja qayta ochiladi)
+  paymentId  String?
+  payment    Payment?             @relation("PlannedPaymentPayment", fields: [paymentId], references: [id], onDelete: SetNull)
 
   createdById String?
   createdBy   User?   @relation("PlannedPaymentAuthor", fields: [createdById], references: [id])
@@ -1296,18 +1303,32 @@ model CallLog {
 // ─────────────────────────────────────────────────────────────
 
 model Notification {
-  id        String           @id @default(cuid())
+  id        String              @id @default(cuid())
   userId    String?
-  user      User?            @relation(fields: [userId], references: [id])
-  type      NotificationType @default(INFO)
+  user      User?               @relation(fields: [userId], references: [id])
+  type      NotificationType    @default(INFO)
   title     String
   body      String?
   link      String?
   readAt    DateTime?
-  createdAt DateTime         @default(now())
+  createdAt DateTime            @default(now())
+  /// Umumiy (userId = null) xabarnoma uchun har bir foydalanuvchining o'qigan / yashirgan holati
+  states    NotificationState[]
 
   @@index([userId, readAt])
   @@index([createdAt])
+}
+
+model NotificationState {
+  notificationId String
+  notification   Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  readAt         DateTime?
+  hiddenAt       DateTime?
+
+  @@id([notificationId, userId])
+  @@index([userId])
 }
 
 enum NotificationType {

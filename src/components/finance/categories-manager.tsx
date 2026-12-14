@@ -1,15 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import ArchiveButton from "@/components/finance/archive-button";
-import { Plus, Pencil, Trash2, GripVertical, ChevronRight, Lock, CornerDownRight } from "lucide-react";
+import { Plus, Pencil, Trash2, GripVertical, ChevronRight, Lock, CornerDownRight, Search, ArrowUp, ArrowDown, Check, FolderDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import Select from "@/components/select";
 import { useDialog } from "@/components/use-dialog";
+import { toast } from "@/components/toast";
 import { Overlay } from "./modals";
 import PageHeader from "@/components/page-header";
-import { Field, inputClass, postJson, COLOR_NAMES, COLOR_DOT, ColorDot } from "./ui";
+import { Field, inputClass, postJson, COLOR_NAMES, COLOR_DOT, COLOR_LABEL, ColorDot } from "./ui";
 
 export interface ManagedCategory {
   id: string;
@@ -32,9 +34,9 @@ type Draft =
 // Kirim va chiqim kategoriyalari: ikki daraja, rang, emoji, sudrab
 // tartiblash, arxiv. Ishlatilgan kategoriya - arxivlanadi yoki yozuvlari
 // boshqa kategoriyaga ko'chirib o'chiriladi.
-export default function CategoriesManager({ categories }: { categories: ManagedCategory[] }) {
+export default function CategoriesManager({ categories, canWrite }: { categories: ManagedCategory[]; canWrite: boolean }) {
   const router = useRouter();
-  const { confirm, alert, Dialog } = useDialog();
+  const { confirm, Dialog } = useDialog();
   const [tab, setTab] = useState<"income" | "expense">("expense");
   const [draft, setDraft] = useState<Draft | null>(null);
   const [err, setErr] = useState("");
@@ -44,23 +46,41 @@ export default function CategoriesManager({ categories }: { categories: ManagedC
   const [showArchived, setShowArchived] = useState(false);
   const [deleting, setDeleting] = useState<ManagedCategory | null>(null);
   const [reassignTo, setReassignTo] = useState("");
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const saveRef = useRef(false);
 
-  const list = categories.filter((c) => c.type === tab && (showArchived || !c.archived));
+  const [q, setQ] = useState("");
+  const [sort, setSort] = useState<"order" | "az" | "za" | "usage">("order");
+  const ql = q.trim().toLowerCase();
 
-  async function act(fn: () => Promise<unknown>) {
+  const list = categories
+    .filter(
+      (c) =>
+        c.type === tab &&
+        (showArchived || !c.archived) &&
+        (!ql || c.name.toLowerCase().includes(ql) || c.subcategories.some((s) => s.name.toLowerCase().includes(ql)))
+    )
+    .sort((a, b) =>
+      sort === "az" ? a.name.localeCompare(b.name) : sort === "za" ? b.name.localeCompare(a.name) : sort === "usage" ? b.usage - a.usage : 0
+    );
+  const canDrag = canWrite && sort === "order" && !ql;
+
+  async function act(fn: () => Promise<unknown>, done?: string) {
     try {
       await fn();
+      if (done) toast.success(done);
       router.refresh();
       return true;
     } catch (e) {
-      alert(e instanceof Error ? e.message : "Xatolik");
+      toast.error(e instanceof Error ? e.message : "Xatolik");
       return false;
     }
   }
 
   async function save() {
-    if (!draft) return;
+    if (!draft || saveRef.current) return;
     if (!draft.name.trim()) return setErr("Nomini kiriting");
+    saveRef.current = true;
     setSaving(true);
     setErr("");
     try {
@@ -74,11 +94,13 @@ export default function CategoriesManager({ categories }: { categories: ManagedC
         await postJson("/api/moliya/kategoriyalar", { name: draft.name.trim(), parentId: draft.parentId });
         setExpanded((s) => new Set(s).add(draft.parentId));
       }
+      toast.success(draft.id ? `"${draft.name.trim()}" saqlandi` : `"${draft.name.trim()}" qo'shildi`);
       setDraft(null);
       router.refresh();
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Xatolik");
     } finally {
+      saveRef.current = false;
       setSaving(false);
     }
   }
@@ -90,17 +112,26 @@ export default function CategoriesManager({ categories }: { categories: ManagedC
     await act(() => postJson("/api/moliya/kategoriyalar/order", { ids }));
   }
 
+  async function moveCat(c: ManagedCategory, dir: -1 | 1) {
+    const ids = categories.filter((x) => x.type === tab).map((x) => x.id);
+    const i = ids.indexOf(c.id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= ids.length) return;
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+    await act(() => postJson("/api/moliya/kategoriyalar/order", { ids }));
+  }
+
   async function removeCategory(c: ManagedCategory) {
     if (c.usage === 0) {
-      if (!(await confirm(`"${c.name}" kategoriyasi o'chirilsinmi?`))) return;
-      await act(() => postJson(`/api/moliya/kategoriyalar/${c.id}`, undefined, "DELETE"));
+      if (!(await confirm(`"${c.name}" kategoriyasi o'chirilsinmi? Operatsiyasi yo'q, lekin byudjet yoki rejada ishlatilgan bo'lsa o'chmaydi.`, { title: "Kategoriyani o'chirish", confirmLabel: "O'chirish" }))) return;
+      await act(() => postJson(`/api/moliya/kategoriyalar/${c.id}`, undefined, "DELETE"), `"${c.name}" o'chirildi`);
       return;
     }
     setReassignTo("");
     setDeleting(c);
   }
 
-  const slot = "w-[30px] h-[30px] grid place-items-center rounded-lg";
+  const slot = "w-8 h-8 grid place-items-center rounded-lg";
 
   return (
     <div>
@@ -109,15 +140,20 @@ export default function CategoriesManager({ categories }: { categories: ManagedC
         title="Kategoriyalar"
         subtitle="Kirim va chiqim moddalari: asosiy va subkategoriyalar"
         actions={
-          <button
-            onClick={() => {
-              setErr("");
-              setDraft({ mode: "category", name: "", type: tab, color: "", icon: "" });
-            }}
-            className="btn-primary"
-          >
-            <Plus size={15} /> Kategoriya
-          </button>
+          canWrite ? (
+            <button
+              type="button"
+              onClick={() => {
+                setErr("");
+                setDraft({ mode: "category", name: "", type: tab, color: "", icon: "" });
+              }}
+              className="btn-primary"
+            >
+              <Plus size={15} aria-hidden /> Yangi kategoriya
+            </button>
+          ) : (
+            <span className="chip bg-slate-100 text-slate-700">Faqat ko&apos;rish</span>
+          )
         }
       />
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
@@ -125,31 +161,51 @@ export default function CategoriesManager({ categories }: { categories: ManagedC
           {(["expense", "income"] as const).map((t) => (
             <button
               key={t}
+              type="button"
+              aria-pressed={tab === t}
               onClick={() => setTab(t)}
               className={cn(
                 "px-3 py-1.5 rounded-lg text-[13px] font-semibold transition-colors",
-                tab === t ? "bg-[#0f172a] text-white dark:bg-slate-800 dark:text-[#0f172a]" : "text-slate-600 hover:text-ink hover:bg-slate-100"
+                tab === t ? "bg-ink text-panel" : "text-ink-soft hover:text-ink hover:bg-panel-2"
               )}
             >
               {t === "income" ? "Kirim" : "Chiqim"} ({categories.filter((c) => c.type === t && !c.archived).length})
             </button>
           ))}
         </div>
-        <label className="flex items-center gap-1.5 text-[13px] text-ink-soft cursor-pointer">
-          <input type="checkbox" className="accent-primary" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> Arxivdagilarni
-          ko&apos;rsatish
-        </label>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="relative">
+            <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-soft" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Kategoriya qidirish..." aria-label="Kategoriya qidirish" className={cn(inputClass, "pl-8 py-1.5 w-52")} />
+          </label>
+          <div className="w-44">
+            <Select
+              value={sort}
+              onChange={(v) => setSort(v as typeof sort)}
+              options={[
+                { value: "order", label: "Qo'lda tartib" },
+                { value: "az", label: "Nom: A-Z" },
+                { value: "za", label: "Nom: Z-A" },
+                { value: "usage", label: "Ko'p ishlatilgan" },
+              ]}
+            />
+          </div>
+          <label className="flex items-center gap-1.5 text-[13px] text-ink-soft cursor-pointer">
+            <input type="checkbox" className="accent-primary" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> Arxivdagilarni
+            ko&apos;rsatish
+          </label>
+        </div>
       </div>
 
       <section className="panel p-3">
-      <p className="text-xs text-ink-soft mb-2 px-1">Tartibni o&apos;zgartirish uchun qatorni chapdagi belgidan ushlab sudrang.</p>
+      {canDrag && <p className="text-xs text-ink-soft mb-2 px-1">Tartibni o&apos;zgartirish uchun qatorni chapdagi belgidan ushlab sudrang.</p>}
       <div className="space-y-1.5">
         {list.map((c) => {
           const open = expanded.has(c.id);
           return (
             <div
               key={c.id}
-              draggable={!c.isSystem}
+              draggable={canDrag && !c.isSystem}
               onDragStart={() => setDragged(c.id)}
               onDragEnd={() => setDragged(null)}
               onDragOver={(e) => e.preventDefault()}
@@ -157,16 +213,18 @@ export default function CategoriesManager({ categories }: { categories: ManagedC
               className={cn("rounded-xl border border-border bg-panel", dragged === c.id && "opacity-50", c.archived && "opacity-60")}
             >
               <div className="flex items-center gap-2 px-3 py-2">
-                <GripVertical size={15} className="text-ink-soft cursor-grab shrink-0" aria-hidden />
+                {canDrag && <GripVertical size={15} className="text-ink-soft cursor-grab shrink-0" aria-hidden />}
                 <button
+                  type="button"
+                  aria-expanded={open}
                   onClick={() => setExpanded((s) => {
                     const n = new Set(s);
                     if (n.has(c.id)) n.delete(c.id);
                     else n.add(c.id);
                     return n;
                   })}
-                  aria-label={open ? "Yopish" : "Subkategoriyalarni ko'rsatish"}
-                  className="p-0.5 rounded hover:bg-gray-100"
+                  aria-label={open ? "Subkategoriyalarni yopish" : "Subkategoriyalarni ko'rsatish"}
+                  className="w-8 h-8 grid place-items-center rounded hover:bg-panel-2"
                 >
                   <ChevronRight size={15} className={cn("transition-transform", open && "rotate-90")} />
                 </button>
@@ -183,32 +241,47 @@ export default function CategoriesManager({ categories }: { categories: ManagedC
                 </span>
                 <span className="text-xs text-ink-soft whitespace-nowrap">
                   {c.subcategories.length > 0 && `${c.subcategories.length} sub · `}
-                  {c.usage} ta yozuv
+                  <Link href={`/moliya/tranzaksiyalar?category=${c.id}`} className="hover:text-primary hover:underline" title="Shu kategoriyadagi operatsiyalar">
+                    {c.usage} ta yozuv
+                  </Link>
                 </span>
+                {canWrite && (
                 <div className="flex items-center gap-0.5 shrink-0">
+                  {canDrag && (
+                    <>
+                      <button type="button" onClick={() => moveCat(c, -1)} title="Yuqoriga" aria-label={`Yuqoriga: ${c.name}`} className={cn(slot, "hover:bg-panel-2 text-ink-soft hover:text-ink hidden sm:grid")}>
+                        <ArrowUp size={14} aria-hidden />
+                      </button>
+                      <button type="button" onClick={() => moveCat(c, 1)} title="Pastga" aria-label={`Pastga: ${c.name}`} className={cn(slot, "hover:bg-panel-2 text-ink-soft hover:text-ink hidden sm:grid")}>
+                        <ArrowDown size={14} aria-hidden />
+                      </button>
+                    </>
+                  )}
                   {c.isSystem ? (
                     <span className={slot} />
                   ) : (
                     <button
+                      type="button"
                       onClick={() => {
                         setErr("");
                         setDraft({ mode: "sub", parentId: c.id, name: "" });
                       }}
                       title="Subkategoriya qo'shish"
                       aria-label={`Subkategoriya qo'shish: ${c.name}`}
-                      className={cn(slot, "hover:bg-slate-100 text-ink-soft hover:text-ink")}
+                      className={cn(slot, "hover:bg-panel-2 text-ink-soft hover:text-ink")}
                     >
                       <Plus size={14} />
                     </button>
                   )}
                   <button
+                    type="button"
                     onClick={() => {
                       setErr("");
                       setDraft({ mode: "category", id: c.id, name: c.name, type: c.type, color: c.color ?? "", icon: c.icon ?? "" });
                     }}
                     title="Tahrirlash"
                     aria-label={`Tahrirlash: ${c.name}`}
-                    className={cn(slot, "hover:bg-slate-100 text-ink-soft hover:text-ink")}
+                    className={cn(slot, "hover:bg-panel-2 text-ink-soft hover:text-ink")}
                   >
                     <Pencil size={14} />
                   </button>
@@ -222,9 +295,10 @@ export default function CategoriesManager({ categories }: { categories: ManagedC
                       <ArchiveButton
                         archived={c.archived}
                         name={c.name}
-                        onClick={() => act(() => postJson(`/api/moliya/kategoriyalar/${c.id}`, { archived: !c.archived }, "PATCH"))}
+                        onClick={() => act(() => postJson(`/api/moliya/kategoriyalar/${c.id}`, { archived: !c.archived }, "PATCH"), c.archived ? `"${c.name}" arxivdan qaytarildi` : `"${c.name}" arxivlandi`)}
                       />
                       <button
+                        type="button"
                         onClick={() => removeCategory(c)}
                         title="O'chirish"
                         aria-label={`O'chirish: ${c.name}`}
@@ -235,6 +309,7 @@ export default function CategoriesManager({ categories }: { categories: ManagedC
                     </>
                   )}
                 </div>
+                )}
               </div>
               {open && (
                 <div className="border-t border-border/60 px-3 py-1.5">
@@ -245,18 +320,23 @@ export default function CategoriesManager({ categories }: { categories: ManagedC
                     .filter((s) => showArchived || !s.archived)
                     .map((s) => (
                       <div key={s.id} className={cn("flex items-center gap-2 py-1.5 pl-8", s.archived && "opacity-60")}>
-                        <CornerDownRight size={13} className="text-ink-soft" />
+                        <CornerDownRight size={13} className="text-ink-soft" aria-hidden />
                         <span className="flex-1 text-[13px]">{s.name}</span>
-                        <span className="text-xs text-ink-soft">{s.usage} ta</span>
+                        <Link href={`/moliya/tranzaksiyalar?category=sub:${s.id}`} className="text-xs text-ink-soft hover:text-primary hover:underline">
+                          {s.usage} ta
+                        </Link>
+                        {canWrite && (<>
                         <button
+                          type="button"
                           onClick={() => {
                             setErr("");
                             setDraft({ mode: "sub", id: s.id, parentId: c.id, name: s.name });
                           }}
+                          title="Tahrirlash"
                           aria-label={`Tahrirlash: ${s.name}`}
-                          className="p-1 rounded hover:bg-gray-100 text-ink-soft"
+                          className="w-8 h-8 grid place-items-center rounded hover:bg-panel-2 text-ink-soft"
                         >
-                          <Pencil size={13} />
+                          <Pencil size={13} aria-hidden />
                         </button>
                         <ArchiveButton
                           compact
@@ -265,15 +345,18 @@ export default function CategoriesManager({ categories }: { categories: ManagedC
                           onClick={() => act(() => postJson(`/api/moliya/kategoriyalar/sub/${s.id}`, { archived: !s.archived }, "PATCH"))}
                         />
                         <button
+                          type="button"
                           onClick={async () => {
-                            if (!(await confirm(`"${s.name}" o'chirilsinmi? Uning ${s.usage} ta yozuvi "${c.name}" da qoladi.`))) return;
-                            await act(() => postJson(`/api/moliya/kategoriyalar/sub/${s.id}`, undefined, "DELETE"));
+                            if (!(await confirm(`"${s.name}" o'chirilsinmi? Uning ${s.usage} ta yozuvi "${c.name}" da qoladi.`, { title: "Subkategoriyani o'chirish", confirmLabel: "O'chirish" }))) return;
+                            await act(() => postJson(`/api/moliya/kategoriyalar/sub/${s.id}`, undefined, "DELETE"), `"${s.name}" o'chirildi`);
                           }}
+                          title="O'chirish"
                           aria-label={`O'chirish: ${s.name}`}
-                          className="p-1 rounded hover:bg-danger/5 text-danger"
+                          className="w-8 h-8 grid place-items-center rounded hover:bg-danger/5 text-ink-soft hover:text-danger"
                         >
-                          <Trash2 size={13} />
+                          <Trash2 size={13} aria-hidden />
                         </button>
+                        </>)}
                       </div>
                     ))}
                 </div>
@@ -281,7 +364,9 @@ export default function CategoriesManager({ categories }: { categories: ManagedC
             </div>
           );
         })}
-        {list.length === 0 && <p className="text-[13px] text-ink-soft py-6 text-center">Kategoriya yo&apos;q</p>}
+        {list.length === 0 && (
+          <p className="text-[13px] text-ink-soft py-6 text-center">{ql ? "Filtr bo'yicha hech narsa topilmadi" : "Kategoriya yo'q"}</p>
+        )}
       </div>
       </section>
 
@@ -290,19 +375,22 @@ export default function CategoriesManager({ categories }: { categories: ManagedC
           title={draft.mode === "sub" ? (draft.id ? "Subkategoriyani tahrirlash" : "Yangi subkategoriya") : draft.id ? "Kategoriyani tahrirlash" : "Yangi kategoriya"}
           onClose={() => setDraft(null)}
           size="max-w-md"
+          busy={saving}
+          onSubmit={save}
+          error={err}
           footer={
             <div className="flex justify-end gap-2">
-              <button onClick={() => setDraft(null)} className="px-4 py-2 rounded-xl border border-border text-sm font-semibold">
+              <button type="button" onClick={() => setDraft(null)} disabled={saving} className="btn-soft">
                 Bekor qilish
               </button>
-              <button onClick={save} disabled={saving} className="btn-primary">
-                {saving ? "Saqlanmoqda..." : "Saqlash"}
+              <button type="submit" aria-busy={saving} disabled={saving} className="btn-primary">
+                Saqlash
               </button>
             </div>
           }
         >
           <div className="space-y-3">
-            <Field label="Nomi">
+            <Field label="Nomi" required>
               <input autoFocus value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} className={inputClass} />
             </Field>
             {draft.mode === "category" && (
@@ -325,10 +413,14 @@ export default function CategoriesManager({ categories }: { categories: ManagedC
                       <button
                         key={c}
                         type="button"
-                        aria-label={c}
+                        aria-label={COLOR_LABEL[c] ?? c}
+                        title={COLOR_LABEL[c] ?? c}
+                        aria-pressed={draft.color === c}
                         onClick={() => setDraft({ ...draft, color: draft.color === c ? "" : c })}
-                        className={cn("w-7 h-7 rounded-lg", COLOR_DOT[c], draft.color === c && "ring-2 ring-offset-2 ring-primary")}
-                      />
+                        className={cn("w-8 h-8 rounded-lg grid place-items-center text-white", COLOR_DOT[c], draft.color === c && "ring-2 ring-offset-2 ring-primary")}
+                      >
+                        {draft.color === c && <Check size={14} aria-hidden />}
+                      </button>
                     ))}
                   </div>
                 </Field>
@@ -336,6 +428,7 @@ export default function CategoriesManager({ categories }: { categories: ManagedC
                   <div className="flex flex-wrap gap-1">
                     <button
                       type="button"
+                      aria-pressed={!draft.icon}
                       onClick={() => setDraft({ ...draft, icon: "" })}
                       className={cn("px-2 h-8 rounded-lg border text-xs", !draft.icon ? "border-primary text-primary" : "border-border text-ink-soft")}
                     >
@@ -345,6 +438,7 @@ export default function CategoriesManager({ categories }: { categories: ManagedC
                       <button
                         key={i}
                         type="button"
+                        aria-pressed={draft.icon === i}
                         onClick={() => setDraft({ ...draft, icon: i })}
                         className={cn("w-8 h-8 rounded-lg border text-base", draft.icon === i ? "border-primary bg-primary/10" : "border-border")}
                       >
@@ -355,7 +449,6 @@ export default function CategoriesManager({ categories }: { categories: ManagedC
                 </Field>
               </>
             )}
-            {err && <p className="text-sm text-danger">{err}</p>}
           </div>
         </Overlay>
       )}
@@ -365,24 +458,45 @@ export default function CategoriesManager({ categories }: { categories: ManagedC
           title={`"${deleting.name}" ni o'chirish`}
           onClose={() => setDeleting(null)}
           size="max-w-md"
+          busy={deleteBusy}
           footer={
             <div className="flex flex-wrap justify-end gap-2">
-              <button
-                onClick={async () => {
-                  if (await act(() => postJson(`/api/moliya/kategoriyalar/${deleting.id}`, { archived: true }, "PATCH"))) setDeleting(null);
-                }}
-                className="px-4 py-2 rounded-xl border border-border text-sm font-semibold"
-              >
-                Faqat arxivlash
+              <button type="button" onClick={() => setDeleting(null)} disabled={deleteBusy} className="btn-soft">
+                Bekor qilish
               </button>
               <button
-                disabled={!reassignTo}
+                type="button"
+                disabled={!reassignTo || deleteBusy}
+                aria-busy={deleteBusy}
                 onClick={async () => {
-                  if (await act(() => postJson(`/api/moliya/kategoriyalar/${deleting.id}?reassignTo=${reassignTo}`, undefined, "DELETE"))) setDeleting(null);
+                  const to = categories.find((x) => x.id === reassignTo);
+                  if (!to) return;
+                  const subs = deleting.subcategories.length;
+                  const ok = await confirm(
+                    `${deleting.usage} ta yozuv${subs ? ` va ${subs} ta subkategoriya` : ""}, shuningdek takroriy, rejalangan to'lovlar va byudjet satrlari "${to.name}" kategoriyasiga ko'chiriladi, "${deleting.name}" o'chiriladi. Bu amalni qaytarib bo'lmaydi.`,
+                    { title: "Ko'chirib o'chirish", confirmLabel: "Ko'chirib o'chirish" }
+                  );
+                  if (!ok) return;
+                  setDeleteBusy(true);
+                  try {
+                    if (await act(() => postJson(`/api/moliya/kategoriyalar/${deleting.id}?reassignTo=${reassignTo}`, undefined, "DELETE"), `${deleting.usage} ta yozuv "${to.name}" kategoriyasiga ko'chirildi, "${deleting.name}" o'chirildi`)) setDeleting(null);
+                  } finally {
+                    setDeleteBusy(false);
+                  }
                 }}
-                className="px-4 py-2 rounded-xl bg-danger text-white text-sm font-semibold disabled:opacity-40"
+                className="btn-soft text-danger"
               >
-                Ko&apos;chirib o&apos;chirish
+                <Trash2 size={14} aria-hidden /> Ko&apos;chirib o&apos;chirish
+              </button>
+              <button
+                type="button"
+                disabled={deleteBusy}
+                onClick={async () => {
+                  if (await act(() => postJson(`/api/moliya/kategoriyalar/${deleting.id}`, { archived: true }, "PATCH"), `"${deleting.name}" arxivlandi`)) setDeleting(null);
+                }}
+                className="btn-primary"
+              >
+                <FolderDown size={14} aria-hidden /> Faqat arxivlash
               </button>
             </div>
           }
@@ -390,7 +504,8 @@ export default function CategoriesManager({ categories }: { categories: ManagedC
           <div className="space-y-3 text-sm">
             <p>
               Bu kategoriyada <b>{deleting.usage}</b> ta yozuv bor. Arxivlang (tarixda qoladi) yoki yozuvlarini shu turdagi boshqa
-              kategoriyaga ko&apos;chirib o&apos;chiring.
+              kategoriyaga ko&apos;chirib o&apos;chiring. Ko&apos;chirishda takroriy to&apos;lovlar, rejalangan to&apos;lovlar va
+              byudjet satrlari ham yangi kategoriyaga o&apos;tadi - reja va haqiqat mos kelaversin.
             </p>
             <Field label="Qaysi kategoriyaga">
               <Select

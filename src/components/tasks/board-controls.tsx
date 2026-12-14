@@ -75,11 +75,12 @@ export function StatusColumnMenu({
   return (
     <div ref={ref} className="relative">
       <button
+        type="button"
         onClick={() => {
           setName(status.name);
           setOpen(!open);
         }}
-        className="p-1 rounded-lg text-ink-soft hover:text-ink hover:bg-panel"
+        className="size-8 grid place-items-center rounded-lg text-ink-soft hover:text-ink hover:bg-panel"
         aria-label="Ustun sozlamalari"
       >
         <MoreHorizontal size={15} />
@@ -108,6 +109,7 @@ export function StatusColumnMenu({
               <ArrowRight size={14} />
             </button>
             <button
+              type="button"
               onClick={() => {
                 setOpen(false);
                 actions.remove(status, count);

@@ -25,6 +25,7 @@ export default async function ForecastPage({
         key={`${data.year}-${data.budget?.id ?? "none"}-${data.currency}`}
         data={data}
         categories={options.categories}
+        options={options}
         canWrite={!!session && hasPermission(session, "finance.write")}
       />
     </div>

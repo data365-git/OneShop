@@ -1,28 +1,19 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { EFFECTIVE_PAYMENT_WHERE, tashkentToday } from "@/lib/finance-core";
 import PageHeader from "@/components/page-header";
 import LinkedTasks from "@/components/tasks/linked-tasks";
-import { formatMoney, formatDate, formatDateTime, formatPhone } from "@/lib/utils";
-import {
-  counterpartyTypeLabel,
-  orderStatusLabel,
-  orderStatusColor,
-  paymentTxLabel,
-} from "@/lib/labels";
+import { formatMoney, formatDate } from "@/lib/utils";
+import { counterpartyTypeLabel } from "@/lib/labels";
 import { getSession, hasPermission } from "@/lib/auth";
-import {
-  Phone,
-  MessageCircle,
-  MapPin,
-  Building2,
-  Mail,
-  ShoppingCart,
-  CreditCard,
-  ExternalLink,
-} from "lucide-react";
-import { EditPartyButton, DeletePartyButton } from "./party-actions";
+import { fmtDateTime } from "@/lib/date-format";
+import { ExternalLink } from "lucide-react";
+import { loadFinanceOptions } from "@/lib/finance-options";
+import PayDebtButton from "./pay-debt-button";
+import { EditPartyButton, DeletePartyButton, RestorePartyButton } from "./party-actions";
+import PartyNotes from "./party-notes";
+import { ContactPanel, PartyOrdersPanel, PartyPaymentsPanel } from "./party-sections";
 
 export const dynamic = "force-dynamic";
 
@@ -37,36 +28,44 @@ export default async function CounterpartyDetailPage({
     where: { id },
     include: {
       employee: true,
-      counterpartyNotes: { orderBy: { createdAt: "desc" }, take: 20 },
+      counterpartyNotes: { orderBy: { createdAt: "desc" }, take: 50 },
     },
   });
-  if (!party || party.deletedAt) notFound();
+  if (!party) notFound();
+  // Bitta yozuv - bitta sahifa: mijoz va xodimning o'z kartochkasi bor
+  if (party.type === "CLIENT") redirect(`/mijozlar/${encodeURIComponent(party.id)}`);
+  if (party.type === "EMPLOYEE" && party.employee) redirect(`/xodimlar/${encodeURIComponent(party.id)}`);
 
   const session = await getSession();
   const canWrite = hasPermission(session, "counterparties.write");
+  const archived = !!party.deletedAt;
 
-  const [orders, payments, ordersAgg] = await Promise.all([
+  const [orders, orderTotal, payments, paymentTotal] = await Promise.all([
     prisma.order.findMany({
       where: { clientId: id },
       orderBy: { createdAt: "desc" },
       take: 20,
+      select: { id: true, orderNumber: true, createdAt: true, status: true, agreedAmount: true, paidAmount: true, orderCurrency: true },
     }),
+    prisma.order.count({ where: { clientId: id } }),
     prisma.payment.findMany({
       where: { counterpartyId: id, ...EFFECTIVE_PAYMENT_WHERE },
       orderBy: { date: "desc" },
       take: 20,
+      select: {
+        id: true, seq: true, type: true, date: true, amount: true, currency: true, description: true,
+        account: { select: { name: true } },
+        order: { select: { id: true, orderNumber: true } },
+      },
     }),
-    prisma.order.aggregate({
-      where: { clientId: id, status: { not: "CANCELLED" } },
-      _sum: { agreedAmount: true, paidAmount: true },
-      _count: true,
-    }),
+    prisma.payment.count({ where: { counterpartyId: id, ...EFFECTIVE_PAYMENT_WHERE } }),
   ]);
 
-  const totalOrdered = ordersAgg._sum.agreedAmount ?? 0;
-  const totalPaid = ordersAgg._sum.paidAmount ?? 0;
-  const debt = totalOrdered - totalPaid;
-  const isClient = party.type === "CLIENT";
+  const owedByUs = ["SUPPLIER", "LENDER", "OTHER"].includes(party.type);
+  const hasHistory = orderTotal > 0 || paymentTotal > 0 || Math.abs(party.balanceValue) > 0.01;
+  const canPay = hasPermission(session, "finance.write") && !archived && owedByUs && party.balanceValue > 0.009;
+  const financeOptions = canPay ? await loadFinanceOptions() : null;
+  const lockReason = hasHistory ? "Buyurtma yoki to'lov tarixi bor - turini o'zgartirib bo'lmaydi" : null;
 
   return (
     <div>
@@ -75,20 +74,27 @@ export default async function CounterpartyDetailPage({
         title={party.name}
         subtitle={
           counterpartyTypeLabel[party.type] +
-          (party.employee?.position ? ` · ${party.employee.position}` : "") +
-          (party.status !== "active" ? " · nofaol" : "")
+          (archived ? " - arxivda" : party.status !== "active" ? " - nofaol" : "")
         }
         actions={
           <div className="flex items-center gap-2 flex-wrap">
-            {isClient && (
-              <Link
-                href={`/mijozlar/${encodeURIComponent(party.id)}`}
-                className="btn-soft"
-              >
-                <ExternalLink size={15} /> Mijoz kartochkasi
+            {party.employee && (
+              <Link href={`/xodimlar/${encodeURIComponent(party.id)}`} className="btn-soft">
+                <ExternalLink size={15} /> Xodim kartochkasi
               </Link>
             )}
-            {canWrite && (
+            {canPay && financeOptions && (
+              <PayDebtButton
+                options={financeOptions}
+                partyId={party.id}
+                partyName={party.name}
+                partyType={party.type}
+                debt={party.balanceValue}
+                currency={party.balanceCurrency}
+              />
+            )}
+            {canWrite && archived && <RestorePartyButton id={party.id} name={party.name} />}
+            {canWrite && !archived && (
               <>
                 <EditPartyButton
                   party={{
@@ -102,95 +108,51 @@ export default async function CounterpartyDetailPage({
                     address: party.address,
                     inn: party.inn,
                     status: party.status,
+                    balanceValue: party.balanceValue,
+                    balanceCurrency: party.balanceCurrency,
                   }}
+                  typeLockedReason={lockReason}
                 />
-                <DeletePartyButton id={party.id} name={party.name} />
+                <DeletePartyButton id={party.id} name={party.name} hasHistory={hasHistory} />
               </>
             )}
           </div>
         }
       />
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      {archived && (
+        <div className="alert-strip is-info mb-4 text-[13px]">
+          Bu kontragent arxivda - ro&apos;yxatlarda ko&apos;rinmaydi, lekin buyurtma va to&apos;lovlar tarixi saqlangan.
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
         <div className="space-y-4">
-          <div className="panel p-5">
-            <h3 className="font-bold mb-3">Kontakt</h3>
-            <dl className="space-y-2 text-sm">
-              {party.phone && (
-                <div className="flex items-center gap-2">
-                  <Phone size={14} className="text-ink-soft" />
-                  <a href={`tel:${party.phone}`} className="font-semibold text-primary">
-                    {formatPhone(party.phone)}
-                  </a>
-                </div>
-              )}
-              {party.phone2 && (
-                <div className="flex items-center gap-2">
-                  <Phone size={14} className="text-ink-soft" />
-                  <span>{formatPhone(party.phone2)}</span>
-                </div>
-              )}
-              {party.telegram && (
-                <div className="flex items-center gap-2">
-                  <MessageCircle size={14} className="text-ink-soft" />
-                  <span>{party.telegram}</span>
-                </div>
-              )}
-              {party.email && (
-                <div className="flex items-center gap-2">
-                  <Mail size={14} className="text-ink-soft" />
-                  <span>{party.email}</span>
-                </div>
-              )}
-              {party.address && (
-                <div className="flex items-start gap-2">
-                  <MapPin size={14} className="text-ink-soft mt-0.5" />
-                  <span>{party.address}</span>
-                </div>
-              )}
-              {party.inn && (
-                <div className="flex items-center gap-2">
-                  <Building2 size={14} className="text-ink-soft" />
-                  <span>INN: {party.inn}</span>
-                </div>
-              )}
-              {!party.phone && !party.phone2 && !party.telegram && !party.email && !party.address && !party.inn && (
-                <p className="text-ink-soft">Kontakt ma'lumotlari kiritilmagan</p>
-              )}
-            </dl>
-          </div>
+          <ContactPanel c={party} />
 
           <div className="panel p-5">
-            <h3 className="font-bold mb-3">Hisob-kitob</h3>
-            <dl className="space-y-2 text-sm">
-              <div className="flex justify-between">
-                <dt className="text-ink-soft">Balans</dt>
-                <dd className="font-bold">{formatMoney(party.balanceValue, party.balanceCurrency)}</dd>
-              </div>
-              {ordersAgg._count > 0 && (
-                <>
-                  <div className="flex justify-between">
-                    <dt className="text-ink-soft">Buyurtmalar</dt>
-                    <dd className="font-semibold">{ordersAgg._count} ta</dd>
-                  </div>
-                  <div className="flex justify-between">
-                    <dt className="text-ink-soft">Umumiy summa</dt>
-                    <dd className="font-semibold">{formatMoney(totalOrdered, party.balanceCurrency)}</dd>
-                  </div>
-                  <div className="flex justify-between">
-                    <dt className="text-ink-soft">To'landi</dt>
-                    <dd className="font-semibold text-success">{formatMoney(totalPaid, party.balanceCurrency)}</dd>
-                  </div>
-                  <div className="pt-2 border-t border-border flex justify-between">
-                    <dt className="font-bold">Qarz</dt>
-                    <dd className={`font-bold ${debt > 0 ? "text-danger" : "text-success"}`}>
-                      {formatMoney(debt, party.balanceCurrency)}
-                    </dd>
-                  </div>
-                </>
+            <h3 className="font-bold text-[15px] mb-3">Hisob-kitob</h3>
+            <dl className="space-y-2 text-[13px]">
+              {owedByUs ? (
+                <div className="flex justify-between">
+                  <dt className="text-ink-soft">Bizning qarzimiz</dt>
+                  <dd className={`font-bold tabular-nums ${party.balanceValue > 0.009 ? "text-warning" : ""}`}>
+                    {formatMoney(party.balanceValue, party.balanceCurrency)}
+                  </dd>
+                </div>
+              ) : (
+                <p className="text-ink-soft">Bu turdagi kontragentda qarz hisobi yuritilmaydi</p>
               )}
               <div className="flex justify-between">
-                <dt className="text-ink-soft">Qo'shildi</dt>
+                <dt className="text-ink-soft">Buyurtmalar</dt>
+                <dd className="font-semibold">{orderTotal} ta</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-ink-soft">To&apos;lovlar</dt>
+                <dd className="font-semibold">{paymentTotal} ta</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-ink-soft">Qo&apos;shildi</dt>
                 <dd>{formatDate(party.createdAt)}</dd>
               </div>
             </dl>
@@ -198,101 +160,29 @@ export default async function CounterpartyDetailPage({
         </div>
 
         <div className="lg:col-span-2 space-y-4">
-          {orders.length > 0 && (
-            <div className="panel overflow-hidden">
-              <div className="p-4 border-b border-border flex items-center gap-2">
-                <ShoppingCart size={16} className="text-primary" />
-                <h3 className="font-bold">Buyurtmalar ({orders.length})</h3>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-[13px]">
-                  <thead>
-                    <tr className="text-[11px] tracking-wider font-bold text-ink-soft uppercase border-b border-border bg-panel-2">
-                      <th className="text-left px-5 py-2">Raqami</th>
-                      <th className="text-left px-5 py-2">Sana</th>
-                      <th className="text-left px-5 py-2">Holat</th>
-                      <th className="text-right px-5 py-2">Summa</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {orders.map((o) => (
-                      <tr key={o.id} className="border-b border-border/50">
-                        <td className="px-5 py-2">
-                          <Link href={`/buyurtmalar/${o.id}`} className="font-semibold text-primary">
-                            {o.orderNumber}
-                          </Link>
-                        </td>
-                        <td className="px-5 py-2 text-ink-soft">{formatDate(o.createdAt)}</td>
-                        <td className="px-5 py-2">
-                          <span className={`chip ${orderStatusColor[o.status]}`}>
-                            {orderStatusLabel[o.status]}
-                          </span>
-                        </td>
-                        <td className="px-5 py-2 text-right font-semibold">
-                          {formatMoney(o.agreedAmount ?? 0, o.orderCurrency)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-
-          <div className="panel overflow-hidden">
-            <div className="p-4 border-b border-border flex items-center gap-2">
-              <CreditCard size={16} className="text-primary" />
-              <h3 className="font-bold">To'lovlar tarixi ({payments.length})</h3>
-            </div>
-            {payments.length === 0 ? (
-              <p className="p-6 text-center text-ink-soft text-sm">To'lovlar yo'q</p>
-            ) : (
-              <div className="space-y-1 p-3">
-                {payments.map((p) => {
-                  const isIn = ["CASH_IN", "BANK_IN"].includes(p.type);
-                  return (
-                    <div
-                      key={p.id}
-                      className="flex justify-between items-center p-2 rounded-lg hover:bg-gray-50"
-                    >
-                      <div>
-                        <p className="text-sm font-semibold">{paymentTxLabel[p.type]}</p>
-                        <p className="text-xs text-ink-soft">{formatDateTime(p.date)}</p>
-                      </div>
-                      <span className={`font-bold ${isIn ? "text-success" : "text-danger"}`}>
-                        {isIn ? "+" : "-"}
-                        {formatMoney(p.amount, p.currency)}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+          {orderTotal > 0 && <PartyOrdersPanel orders={orders} total={orderTotal} partyName={party.name} showDebt={false} />}
+          <PartyPaymentsPanel payments={payments} total={paymentTotal} partyName={party.name} />
 
           {session && hasPermission(session, "tasks.read") && (
             <LinkedTasks
               counterparty={{ id: party.id, name: party.name }}
-              department={party.type === "SUPPLIER" ? "warehouse" : party.type === "CLIENT" ? "sales" : "general"}
+              department={party.type === "SUPPLIER" ? "warehouse" : "general"}
               today={tashkentToday()}
               canWrite={hasPermission(session, "tasks.write")}
               me={session.id}
             />
           )}
 
-          {party.counterpartyNotes.length > 0 && (
-            <div className="panel p-5">
-              <h3 className="font-bold mb-3">Izohlar</h3>
-              <ul className="space-y-2">
-                {party.counterpartyNotes.map((n) => (
-                  <li key={n.id} className="text-sm p-2 rounded-lg bg-gray-50">
-                    <p>{n.text}</p>
-                    <p className="text-xs text-ink-soft mt-1">{formatDateTime(n.createdAt)}</p>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
+          <PartyNotes
+            partyId={party.id}
+            canWrite={canWrite && !archived}
+            notes={party.counterpartyNotes.map((n) => ({
+              id: n.id,
+              text: n.text,
+              createdAt: fmtDateTime(n.createdAt.toISOString()),
+              createdBy: n.createdBy,
+            }))}
+          />
         </div>
       </div>
     </div>

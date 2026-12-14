@@ -4,6 +4,8 @@
 // /api/cron/debt-reminder (qo'lda yoki tashqi tekshirish uchun, ixtiyoriy).
 import { prisma } from "@/lib/prisma";
 import { sendMessage, sendGroupMessage, escape } from "@/lib/telegram";
+import { clientDebts, formatDebt, type DebtByCurrency } from "@/lib/debts";
+import type { Currency } from "@prisma/client";
 
 interface ClientMeta {
   telegram_id?: number;
@@ -12,36 +14,27 @@ interface ClientMeta {
 export interface DebtReminderResult {
   notified: number;
   totalDebtors: number;
+  /** So'mdagi qismi (boshqa valyutalar totalDebtText'da) */
   totalDebt: number;
+  totalDebtText: string;
 }
 
 export async function runDebtReminderJob(): Promise<DebtReminderResult> {
-  const debts = await prisma.order.groupBy({
-    by: ["clientId"],
-    where: { status: { not: "CANCELLED" }, clientId: { not: null } },
-    _sum: { agreedAmount: true, paidAmount: true },
-  });
-
-  const debtorIds = debts
-    .map((d) => ({
-      clientId: d.clientId as string,
-      debt: (d._sum.agreedAmount ?? 0) - (d._sum.paidAmount ?? 0),
-    }))
-    .filter((d) => d.debt > 0);
-
-  if (debtorIds.length === 0) {
-    return { notified: 0, totalDebtors: 0, totalDebt: 0 };
+  // Mijoz qarzi - yagona hisob (lib/debts.ts): har valyuta alohida
+  const debts = await clientDebts(prisma);
+  if (debts.size === 0) {
+    return { notified: 0, totalDebtors: 0, totalDebt: 0, totalDebtText: "-" };
   }
 
   const clients = await prisma.counterparty.findMany({
-    where: { id: { in: debtorIds.map((d) => d.clientId) }, deletedAt: null },
+    where: { id: { in: [...debts.keys()] }, deletedAt: null },
   });
   const clientMap = new Map(clients.map((c) => [c.id, c]));
 
   let notified = 0;
-  let totalDebt = 0;
-  for (const { clientId, debt } of debtorIds) {
-    totalDebt += debt;
+  const total: DebtByCurrency = {};
+  for (const [clientId, d] of debts) {
+    for (const [c, v] of Object.entries(d.byCurrency) as [Currency, number][]) total[c] = (total[c] ?? 0) + v;
     const client = clientMap.get(clientId);
     const telegramId = (client?.metadata as ClientMeta | null)?.telegram_id;
     if (!client || !telegramId) continue;
@@ -49,16 +42,16 @@ export async function runDebtReminderJob(): Promise<DebtReminderResult> {
       telegramId,
       `🔔 <b>Qarz eslatmasi</b>\n\n` +
         `Hurmatli ${escape(client.name)}, joriy qarzingiz:\n` +
-        `<b>${debt.toLocaleString("ru-RU")} ${client.balanceCurrency}</b>`
+        `<b>${formatDebt(d.byCurrency)}</b>`
     ).catch(() => {});
     notified += 1;
   }
 
   await sendGroupMessage(
     `🔔 <b>Haftalik qarz eslatmasi yuborildi</b>\n` +
-      `${notified} ta mijozga xabar ketdi (jami qarzdorlar: ${debtorIds.length} ta)\n` +
-      `Jami qarz: ${totalDebt.toLocaleString("ru-RU")} so'm`
+      `${notified} ta mijozga xabar ketdi (jami qarzdorlar: ${debts.size} ta)\n` +
+      `Jami qarz: ${formatDebt(total)}`
   ).catch(() => {});
 
-  return { notified, totalDebtors: debtorIds.length, totalDebt };
+  return { notified, totalDebtors: debts.size, totalDebt: total.UZS ?? 0, totalDebtText: formatDebt(total) };
 }

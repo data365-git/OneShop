@@ -1,7 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
+import { startNavProgress } from "@/components/nav-progress";
 import type { DragEvent } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
@@ -19,12 +21,14 @@ import {
   XCircle,
   ChevronLeft,
   ChevronRight,
+  RotateCcw,
 } from "lucide-react";
 import type { OrderStatus, OrderType, Currency } from "@prisma/client";
-import { orderStatusLabel } from "@/lib/labels";
-import { canTransition } from "@/lib/state-machine";
+import { orderStatusLabel, orderTypeLabel } from "@/lib/labels";
+import { allowedTransitions, canTransition } from "@/lib/state-machine";
 import { formatMoney } from "@/lib/utils";
-import { useDialog } from "@/components/use-dialog";
+import { useOrderTransition } from "./transition-ui";
+import CardMenu from "./card-menu";
 
 // Referens dizayn (isell)dagi kabi - har bir bosqich to'liq rangli sarlavha
 // panelida, o'ziga xos ikonka bilan.
@@ -48,8 +52,10 @@ export interface KanbanOrder {
   orderNumber: string;
   type: OrderType;
   status: OrderStatus;
+  clientId: string | null;
   clientName: string;
   total: number;
+  paidAmount: number;
   currency: Currency;
   // Serverda tayyor formatlangan matn — mijoz tomonida qayta
   // formatlash Intl/ICU farqidan hydration xatosiga olib kelishi mumkin
@@ -78,11 +84,17 @@ export default function OrdersKanban({
   const [items, setItems] = useState(orders);
   // Qidiruv/filtr o'zgarib, server yangi `orders` prop yuborsa — mahalliy
   // holatni shu bilan sinxronlaymiz (aks holda eski ro'yxat qolib ketardi).
-  useEffect(() => setItems(orders), [orders]);
+  const [prevOrders, setPrevOrders] = useState(orders);
+  if (prevOrders !== orders) {
+    setPrevOrders(orders);
+    setItems(orders);
+  }
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragOverStatus, setDragOverStatus] = useState<OrderStatus | null>(null);
   const [, startTransition] = useTransition();
-  const { alert, confirm, Dialog } = useDialog();
+  const { ask, send, alert, Dialogs } = useOrderTransition();
+  // So'rov ketayotgan kartalar: kartani xira qilamiz va ikkinchi marta ko'chirishga yo'l qo'ymaymiz
+  const [pending, setPending] = useState<Set<string>>(() => new Set());
 
   // Kartani chetga olib borganda ustunlar qatori o'zi surilib turishi —
   // Bitrix24'dagi kabi, ko'rinmayotgan ustunga (masalan "Bekor qilindi")
@@ -161,7 +173,7 @@ export default function OrdersKanban({
       el.removeEventListener("scroll", updateScrollEdges);
       window.removeEventListener("resize", updateScrollEdges);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [stages.length, items.length]);
 
   function hoverScroll(dir: -1 | 1) {
@@ -171,19 +183,12 @@ export default function OrdersKanban({
 
   const columns = stages.map((status) => ({
     status,
-    // Eng oxirgi o'zgargan (masalan hozir shu bosqichga ko'chirilgan)
-    // buyurtma birinchi bo'lib chiqadi.
-    orders: items
-      .filter((o) => o.status === status)
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+    // Tartib serverdan (Sozlamalar -> Saralash); hozir ko'chirilgan buyurtma
+    // `items` boshiga qo'yiladi va ustun tepasida chiqadi.
+    orders: items.filter((o) => o.status === status),
   }));
 
-  async function handleDrop(targetStatus: OrderStatus) {
-    stopAutoScroll();
-    setDragOverStatus(null);
-    const id = draggingId;
-    setDraggingId(null);
-    if (!id) return;
+  async function move(id: string, targetStatus: OrderStatus) {
     const order = items.find((o) => o.id === id);
     if (!order || order.status === targetStatus) return;
 
@@ -194,42 +199,72 @@ export default function OrdersKanban({
       return;
     }
 
-    const ok = await confirm(
-      `"${order.orderNumber}" buyurtmasini "${orderStatusLabel[targetStatus]}" bosqichiga o'tkazmoqchimisiz?`,
-      { danger: targetStatus === "CANCELLED" }
+    if (pending.has(id)) return;
+    const answer = await ask(
+      {
+        id,
+        orderNumber: order.orderNumber,
+        status: order.status,
+        type: order.type,
+        paidAmount: order.paidAmount,
+        currency: order.currency,
+      },
+      targetStatus
     );
-    if (!ok) return;
+    if (!answer) return;
 
-    const prevStatus = order.status;
-    const prevUpdatedAt = order.updatedAt;
+    const prev = items;
     const now = new Date().toISOString();
-    setItems((prev) =>
-      prev.map((o) => (o.id === id ? { ...o, status: targetStatus, updatedAt: now } : o))
-    );
+    setItems((cur) => [
+      { ...order, status: targetStatus, updatedAt: now },
+      ...cur.filter((o) => o.id !== id),
+    ]);
 
+    setPending((p) => new Set(p).add(id));
     try {
-      const res = await fetch(`/api/orders/${id}/transition`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ to: targetStatus }),
+      if (
+        await send(id, targetStatus, answer.reason, {
+          from: order.status,
+          type: order.type,
+          onUndone: () => {
+            setItems((cur) => cur.map((o) => (o.id === id ? { ...o, status: order.status } : o)));
+            startTransition(() => router.refresh());
+          },
+        })
+      ) {
+        startTransition(() => router.refresh());
+      } else {
+        // Rad etilsa - orqaga qaytaramiz
+        setItems(prev);
+      }
+    } finally {
+      setPending((p) => {
+        const n = new Set(p);
+        n.delete(id);
+        return n;
       });
-      const data = await res.json();
-      if (!data.ok) throw new Error(data.error?.message ?? "Xatolik");
-      startTransition(() => router.refresh());
-    } catch (e) {
-      // Rad etilsa — orqaga qaytaramiz
-      setItems((prev) =>
-        prev.map((o) =>
-          o.id === id ? { ...o, status: prevStatus, updatedAt: prevUpdatedAt } : o
-        )
-      );
-      alert(e instanceof Error ? e.message : "Holatni o'zgartirib bo'lmadi");
     }
+  }
+
+  function handleDrop(targetStatus: OrderStatus) {
+    stopAutoScroll();
+    setDragOverStatus(null);
+    const id = draggingId;
+    setDraggingId(null);
+    if (id) void move(id, targetStatus);
+  }
+
+  /** Ustun sarlavhasidagi summa: valyuta bo'yicha alohida (so'm va $ qo'shilmaydi) */
+  function columnTotals(list: KanbanOrder[]): string {
+    const by: Partial<Record<Currency, number>> = {};
+    for (const o of list) by[o.currency] = (by[o.currency] ?? 0) + o.total;
+    const parts = Object.entries(by).map(([c, v]) => formatMoney(v!, c));
+    return parts.length ? parts.join(" + ") : formatMoney(0, "UZS");
   }
 
   return (
     <div className="relative">
-      {Dialog}
+      {Dialogs}
       {canScrollLeft && (
         <button
           type="button"
@@ -262,7 +297,6 @@ export default function OrdersKanban({
       {/* Ustunlar ekranga sig'sa - teng bo'lib to'ladi, sig'masa - yonga suriladi */}
       <div className="flex gap-3">
         {columns.map((col) => {
-          const columnTotal = col.orders.reduce((s, o) => s + o.total, 0);
           const style = STAGE_STYLE[col.status];
           const StageIcon = style.icon;
           return (
@@ -294,37 +328,87 @@ export default function OrdersKanban({
                   </span>
                 </div>
                 <p className="text-xs font-semibold mt-1 text-ink-soft tabular-nums">
-                  {formatMoney(columnTotal, "UZS")}
+                  {columnTotals(col.orders)}
                 </p>
               </div>
               <div className="flex-1 space-y-2.5 p-3 bg-panel-2 max-h-[65vh] overflow-y-auto">
-                {col.orders.map((o) => (
-                  <div
-                    key={o.id}
-                    draggable
-                    onDragStart={() => setDraggingId(o.id)}
-                    onDragEnd={() => setDraggingId(null)}
-                    onClick={() => router.push(`/buyurtmalar/${o.id}`)}
-                    className={`p-3 rounded-xl bg-panel border border-border hover:border-blue-300 cursor-grab active:cursor-grabbing transition ${
-                      draggingId === o.id ? "opacity-40" : ""
-                    }`}
-                  >
-                    <span className="text-[12px] font-bold text-primary">
-                      {o.orderNumber}
-                    </span>
-                    <p className="text-sm font-semibold mt-0.5 truncate">
-                      {o.clientName}
-                    </p>
-                    <div className="flex items-center justify-between mt-1.5">
-                      <span className="text-xs text-ink-soft">
-                        {o.createdAtLabel}
-                      </span>
-                      <span className="text-sm font-bold whitespace-nowrap tabular-nums">
-                        {formatMoney(o.total, o.currency)}
-                      </span>
+                {col.orders.map((o) => {
+                  const debt = o.total - o.paidAmount;
+                  const moves = allowedTransitions(o.type, o.status);
+                  const busy = pending.has(o.id);
+                  return (
+                    <div
+                      key={o.id}
+                      draggable={!busy}
+                      aria-busy={busy || undefined}
+                      onDragStart={() => setDraggingId(o.id)}
+                      onDragEnd={() => setDraggingId(null)}
+                      className={`relative p-3 rounded-xl bg-panel border border-border hover:border-blue-300 focus-within:border-primary cursor-grab active:cursor-grabbing transition ${
+                        draggingId === o.id || busy ? "opacity-40" : ""
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        {/* Haqiqiy havola: Ctrl/o'rta tugma yangi tabda ochadi; kartaning butun yuzasiga yoyilgan */}
+                        <Link
+                          href={`/buyurtmalar/${o.id}`}
+                          draggable={false}
+                          onClick={() => startNavProgress()}
+                          className="text-[12px] font-bold text-primary hover:underline after:absolute after:inset-0 after:content-['']"
+                        >
+                          {o.orderNumber}
+                        </Link>
+                        {moves.length > 0 && (
+                          <CardMenu
+                            label="Bosqichni o'zgartirish"
+                            className="relative z-10 -mt-2 -mr-2"
+                            items={moves.map((to) => ({
+                              key: to,
+                              label:
+                                o.status === "CANCELLED"
+                                  ? `Qayta tiklash: ${orderStatusLabel[to]}`
+                                  : to === "CANCELLED"
+                                    ? "Buyurtmani bekor qilish"
+                                    : orderStatusLabel[to],
+                              icon: o.status === "CANCELLED" ? <RotateCcw size={13} aria-hidden /> : undefined,
+                              danger: to === "CANCELLED",
+                              separatorBefore: to === "CANCELLED",
+                              onSelect: () => void move(o.id, to),
+                            }))}
+                          />
+                        )}
+                      </div>
+                      {o.clientId ? (
+                        <Link
+                          href={`/mijozlar/${o.clientId}`}
+                          onClick={(e) => e.stopPropagation()}
+                          draggable={false}
+                          className="relative z-10 block text-sm font-semibold mt-0.5 truncate hover:text-primary"
+                        >
+                          {o.clientName}
+                        </Link>
+                      ) : (
+                        <p className="text-sm font-semibold mt-0.5 truncate">{o.clientName}</p>
+                      )}
+                      <div className="flex items-center justify-between mt-1.5">
+                        <span className="text-xs text-ink-soft">{o.createdAtLabel}</span>
+                        <span className="text-sm font-bold whitespace-nowrap tabular-nums">
+                          {formatMoney(o.total, o.currency)}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5 mt-2 flex-wrap">
+                        <span className="chip bg-slate-100 text-slate-700">{orderTypeLabel[o.type]}</span>
+                        {o.status !== "CANCELLED" && debt > 0.009 && (
+                          <span className="chip bg-rose-50 text-rose-700 tabular-nums">
+                            Qarz: {formatMoney(debt, o.currency)}
+                          </span>
+                        )}
+                        {o.status !== "CANCELLED" && debt <= 0.009 && o.total > 0 && (
+                          <span className="chip bg-emerald-50 text-emerald-700">To&apos;langan</span>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
                 {col.orders.length === 0 && (
                   <p className="text-xs text-ink-soft text-center py-3">Bo&apos;sh</p>
                 )}

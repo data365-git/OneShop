@@ -2,17 +2,19 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { handleError, jsonErr, jsonOk, requireApiPermission } from "@/lib/api";
 
+const money = z.number().min(0, "Manfiy bo'lishi mumkin emas");
+
 const Patch = z.object({
-  sku: z.string().min(1).optional(),
-  name: z.string().min(1).optional(),
+  sku: z.string().trim().min(1, "SKU kerak").optional(),
+  name: z.string().trim().min(1, "Nomi kerak").optional(),
   categoryId: z.string().nullable().optional(),
   unitType: z.enum(["DONA", "METR", "M2", "MM", "KG", "LITR"]).optional(),
-  baseCost: z.number().nullable().optional(),
-  basePrice: z.number().nullable().optional(),
+  baseCost: money.nullable().optional(),
+  basePrice: money.nullable().optional(),
   baseCurrency: z.enum(["UZS", "USD", "EUR", "RUB"]).optional(),
   color: z.string().nullable().optional(),
-  lowStockThreshold: z.number().optional(),
-  status: z.string().optional(),
+  lowStockThreshold: z.number().min(0, "Chegara manfiy bo'lishi mumkin emas").optional(),
+  status: z.enum(["active", "inactive"]).optional(),
   isSellable: z.boolean().optional(),
 });
 
@@ -24,6 +26,14 @@ export async function PATCH(
     const session = await requireApiPermission("warehouse.write");
     const { id } = await params;
     const body = Patch.parse(await req.json());
+    const old = await prisma.catalogProduct.findUnique({ where: { id } });
+    if (!old) return jsonErr("Mahsulot topilmadi", 404, "NOT_FOUND");
+
+    if (body.sku && body.sku !== old.sku) {
+      const dup = await prisma.catalogProduct.findUnique({ where: { sku: body.sku } });
+      if (dup) return jsonErr(`"${body.sku}" SKU band - boshqa SKU kiriting`, 409, "SKU_TAKEN");
+    }
+
     const patch: Record<string, unknown> = {};
     if (body.sku) patch.sku = body.sku;
     if (body.name) patch.name = body.name;
@@ -35,22 +45,53 @@ export async function PATCH(
       patch.baseCostCurrency = body.baseCurrency;
       patch.basePriceCurrency = body.baseCurrency;
     }
-    if (body.color !== undefined) patch.color = body.color;
-    if (body.lowStockThreshold !== undefined)
-      patch.lowStockThreshold = body.lowStockThreshold;
+    if (body.color !== undefined) patch.color = body.color || null;
+    if (body.lowStockThreshold !== undefined) patch.lowStockThreshold = body.lowStockThreshold;
     if (body.status) patch.status = body.status;
     if (body.isSellable !== undefined) patch.isSellable = body.isSellable;
 
-    const product = await prisma.catalogProduct.update({
-      where: { id },
-      data: patch,
+    const product = await prisma.$transaction(async (tx) => {
+      const p = await tx.catalogProduct.update({ where: { id }, data: patch });
+      // Narx tarixi: har o'zgargan maydon uchun bitta qator
+      const rows: {
+        catalogProductId: string;
+        field: string;
+        oldValue: number | null;
+        newValue: number;
+        currency: typeof p.basePriceCurrency;
+        changedBy: string;
+      }[] = [];
+      if (body.basePrice !== undefined && body.basePrice !== null && body.basePrice !== old.basePrice) {
+        rows.push({
+          catalogProductId: id,
+          field: "basePrice",
+          oldValue: old.basePrice,
+          newValue: body.basePrice,
+          currency: p.basePriceCurrency,
+          changedBy: session.id,
+        });
+      }
+      if (body.baseCost !== undefined && body.baseCost !== null && body.baseCost !== old.baseCost) {
+        rows.push({
+          catalogProductId: id,
+          field: "baseCost",
+          oldValue: old.baseCost,
+          newValue: body.baseCost,
+          currency: p.baseCostCurrency,
+          changedBy: session.id,
+        });
+      }
+      if (rows.length) await tx.productPriceHistory.createMany({ data: rows });
+      return p;
     });
+
+    const what = body.status === "inactive" ? "arxivlandi" : body.status === "active" ? "tiklandi" : "yangilandi";
     await prisma.log.create({
       data: {
         userId: session.id,
         screen: "/katalog",
         action: "UPDATE",
-        description: `Mahsulot: ${product.name}`,
+        description: `Mahsulot ${what}: ${product.name}`,
       },
     });
     return jsonOk({ product });
@@ -66,23 +107,47 @@ export async function DELETE(
   try {
     const session = await requireApiPermission("warehouse.write");
     const { id } = await params;
-    const used = await prisma.orderItem.count({
-      where: { catalogProductId: id },
-    });
-    if (used > 0) {
+    const product = await prisma.catalogProduct.findUnique({ where: { id }, select: { name: true } });
+    if (!product) return jsonErr("Mahsulot topilmadi", 404, "NOT_FOUND");
+
+    const [orders, lots, stockAgg, movements, rolls, remnants, asMaterial, transfers] = await Promise.all([
+      prisma.orderItem.count({ where: { catalogProductId: id } }),
+      prisma.inventoryLot.count({ where: { catalogProductId: id } }),
+      prisma.inventoryLot.aggregate({ where: { catalogProductId: id, status: "active" }, _sum: { qty: true } }),
+      prisma.stockMovement.count({ where: { catalogProductId: id } }),
+      prisma.inventoryRoll.count({ where: { catalogProductId: id } }),
+      prisma.remnant.count({ where: { catalogProductId: id } }),
+      prisma.recipeIngredient.count({ where: { materialProductId: id } }),
+      prisma.stockTransferItem.count({ where: { catalogProductId: id } }),
+    ]);
+
+    const parts: string[] = [];
+    if (orders) parts.push(`${orders} ta buyurtma qatori`);
+    if (lots) {
+      const left = stockAgg._sum.qty ?? 0;
+      parts.push(`${lots} ta partiya${left > 0 ? ` (omborda ${+left.toFixed(2)} qoldiq)` : ""}`);
+    }
+    if (movements) parts.push(`${movements} ta ombor harakati`);
+    if (rolls) parts.push(`${rolls} ta rulon`);
+    if (remnants) parts.push(`${remnants} ta qoldiq bo'lagi`);
+    if (asMaterial) parts.push(`${asMaterial} ta retseptda xomashyo`);
+    if (transfers) parts.push(`${transfers} ta o'tkazma qatori`);
+    if (parts.length) {
       return jsonErr(
-        `Bu mahsulot ${used} ta buyurtmada ishlatilgan. Faqat "Faol emas" qilib qo'yishingiz mumkin.`,
+        `"${product.name}" o'chirilmaydi: ${parts.join(", ")} bog'langan. Tarix saqlanishi uchun uni arxivlang.`,
         409,
-        "IN_USE"
+        "IN_USE",
+        { archive: true }
       );
     }
+
     await prisma.catalogProduct.delete({ where: { id } });
     await prisma.log.create({
       data: {
         userId: session.id,
         screen: "/katalog",
         action: "DELETE",
-        description: `Mahsulot o'chirildi: ${id}`,
+        description: `Mahsulot o'chirildi: ${product.name}`,
       },
     });
     return jsonOk({ ok: true });

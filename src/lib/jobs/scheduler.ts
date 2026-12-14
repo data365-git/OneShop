@@ -10,6 +10,8 @@
 import { runDebtReminderJob } from "./debt-reminder";
 import { runRecurringReminderJob } from "./recurring-reminder";
 import { runTaskReminderJob } from "./task-reminder";
+import { runLowStockJob } from "./low-stock";
+import { runOverdueDebtJob } from "./overdue-debt";
 
 const CHECK_INTERVAL_MS = 5 * 60 * 1000; // har 5 daqiqada tekshiradi
 let lastRunDateKey: string | null = null;
@@ -52,6 +54,19 @@ async function tick() {
       if (r.reminded > 0) console.log("[scheduler] task-reminder:", r);
     } catch (e) {
       console.error("[scheduler] task-reminder xato:", e);
+    }
+    // Kam qoldiq va muddati o'tgan qarz bildirishnomalari (kuniga bir marta)
+    try {
+      const r = await runLowStockJob();
+      if (r.notified > 0) console.log("[scheduler] low-stock:", r);
+    } catch (e) {
+      console.error("[scheduler] low-stock xato:", e);
+    }
+    try {
+      const r = await runOverdueDebtJob();
+      if (r.notified > 0) console.log("[scheduler] overdue-debt:", r);
+    } catch (e) {
+      console.error("[scheduler] overdue-debt xato:", e);
     }
   }
   const isFriday10AM = now.weekday === "Fri" && now.hour === 10;

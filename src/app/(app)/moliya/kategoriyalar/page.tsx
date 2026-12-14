@@ -1,9 +1,11 @@
 import { prisma } from "@/lib/prisma";
 import CategoriesManager from "@/components/finance/categories-manager";
+import { getSession, hasPermission } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
 export default async function CategoriesPage() {
+  const session = await getSession();
   const [categories, usage, subUsage] = await Promise.all([
     prisma.transactionCategory.findMany({
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
@@ -16,6 +18,7 @@ export default async function CategoriesPage() {
   const subCount = new Map(subUsage.map((u) => [u.subcategoryId, u._count]));
   return (
     <CategoriesManager
+          canWrite={hasPermission(session, "finance.write")}
           categories={categories.map((c) => ({
             id: c.id,
             name: c.name,

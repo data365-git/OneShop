@@ -12,6 +12,7 @@
 //  - Prognoz: kassa qoldig'i + buyurtmalardan kutilayotgan qarz + sotuv rejasi
 //    + rejalangan to'lovlar - byudjet xarajatlari - ta'minotchilarga qarz.
 import { z } from "zod";
+import { transactionNumber } from "@/lib/finance-core";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { ApiError } from "./api";
@@ -517,12 +518,19 @@ export interface PlannedView {
   note: string | null;
   paidAt: string | null;
   createdByName: string | null;
+  /** Rejani yopgan to'lov raqami (TR-1234), korzinada bo'lsa ham */
+  paymentNumber: string | null;
+  paymentTrashed: boolean;
 }
 
 export async function plannedList(year: number): Promise<PlannedView[]> {
   const rows = await prisma.plannedPayment.findMany({
     where: { deletedAt: null, dueDate: { gte: new Date(`${year}-01-01`), lte: new Date(`${year}-12-31`) } },
-    include: { category: { select: { name: true } }, createdBy: { select: { name: true } } },
+    include: {
+      category: { select: { name: true } },
+      createdBy: { select: { name: true } },
+      payment: { select: { seq: true, deletedAt: true, purgedAt: true } },
+    },
     orderBy: { dueDate: "asc" },
   });
   return rows.map((r) => ({
@@ -538,6 +546,8 @@ export async function plannedList(year: number): Promise<PlannedView[]> {
     note: r.note,
     paidAt: r.paidAt?.toISOString() ?? null,
     createdByName: r.createdBy?.name ?? null,
+    paymentNumber: r.payment && !r.payment.purgedAt ? transactionNumber(r.payment.seq) : null,
+    paymentTrashed: !!r.payment?.deletedAt,
   }));
 }
 

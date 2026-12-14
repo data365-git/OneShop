@@ -1,3 +1,4 @@
+import { parsePageSize } from "@/lib/page-size";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import AnimatedNumber from "@/components/animated-number";
@@ -30,12 +31,12 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
   const session = await getSession();
   const canWrite = hasPermission(session, "finance.write");
   const pageNum = Math.max(1, Number(sp.page) || 1);
-  const PAGE_SIZE = SIZES.includes(Number(sp.size)) ? Number(sp.size) : 50;
+  const PAGE_SIZE = parsePageSize(sp.size, SIZES, 50);
   const where = buildPaymentWhere(sp);
   const effective: Prisma.PaymentWhereInput = { AND: [where, EFFECTIVE_PAYMENT_WHERE] };
 
   const soon = tashkentDayEnd(shiftDay(tashkentToday(), 3));
-  const [rows, totalCount, options, accounts, kirim, chiqim, pendingCount, noRateCount, noRateFirst, dueRecurring, activity] =
+  const [rows, totalCount, options, accounts, kirim, chiqim, pendingCount, noRateCount, noRateFirst, dueRecurring, activity, overduePlanned] =
     await Promise.all([
       prisma.payment.findMany({
         where,
@@ -61,8 +62,11 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
       prisma.payment.findFirst({ where: buildPaymentWhere({ norate: "1" }), select: { id: true } }),
       prisma.recurringPayment.findMany({ where: { isActive: true, nextDueOn: { lte: soon } }, select: { id: true } }),
       accountActivity(),
+      // Muddati o'tgan, hali to'lanmagan rejalangan to'lovlar
+      prisma.plannedPayment.count({ where: { status: "PLANNED", deletedAt: null, dueDate: { lt: new Date(`${tashkentToday()}T00:00:00Z`) } } }),
     ]);
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
+  const hasFilters = Object.entries(sp).some(([k, v]) => typeof v === "string" && v && !["page", "open", "sort", "size", "view"].includes(k));
 
   const totals = totalsByCurrency(accounts);
   const primary = totals[0]?.[0] ?? "UZS";
@@ -104,6 +108,17 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
       detail: "Ular dollar hisobiga kirmaydi - qatorni bosib, kursini yozing",
       href: noRateCount === 1 && noRateFirst ? `/moliya/tranzaksiyalar?norate=1&open=${noRateFirst.id}` : "/moliya/tranzaksiyalar?norate=1",
       action: noRateCount === 1 ? "Operatsiyani ochish" : "Shu operatsiyalarni ko'rsatish",
+    });
+  }
+  if (overduePlanned > 0) {
+    alerts.push({
+      key: "planned",
+      tone: "danger",
+      icon: <CircleAlert size={16} />,
+      title: `${overduePlanned} ta rejalangan to'lov muddati o'tgan`,
+      detail: "To'langan bo'lsa, \"To'landi\" deb belgilang",
+      href: "/moliya/prognoz#rejalangan",
+      action: "Rejalangan to'lovlar",
     });
   }
   if (dueRecurring.length > 0) {
@@ -161,6 +176,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
       <div className="panel p-5 mb-4 flex flex-col lg:flex-row lg:items-center gap-5 lg:gap-8">
         <div className="lg:pr-8 lg:border-r lg:border-border shrink-0">
           <p className="text-[11px] font-bold text-ink-soft uppercase tracking-wider">Jami balans</p>
+          <p className="sr-only">Faol hisoblardagi hozirgi qoldiq, filtrga bog&apos;liq emas</p>
           <p className="text-[26px] font-extrabold text-ink tabular-nums mt-1 leading-none">
             <AnimatedNumber value={primaryTotal} kind="money" currency={primary} />
           </p>
@@ -184,6 +200,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
             <p className="text-lg font-bold text-success tabular-nums mt-1.5 leading-none">
               <AnimatedNumber value={sumFor(kirim, primary)} kind="money" currency={primary} />
             </p>
+            <p className="text-[11px] text-ink-soft mt-1">{hasFilters ? "Filtr bo'yicha" : "Barcha vaqt"}</p>
           </div>
           <div>
             <div className="flex items-center gap-1.5">
@@ -195,12 +212,20 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
             <p className="text-lg font-bold text-danger tabular-nums mt-1.5 leading-none">
               <AnimatedNumber value={sumFor(chiqim, primary)} kind="money" currency={primary} />
             </p>
+            <p className="text-[11px] text-ink-soft mt-1">{hasFilters ? "Filtr bo'yicha" : "Barcha vaqt"}</p>
           </div>
           <div>
             <span className="text-[11px] font-bold text-ink-soft uppercase tracking-wider">Farq</span>
-            <p className="text-lg font-bold tabular-nums mt-1.5 leading-none">
-              {formatMoney(sumFor(kirim, primary) - sumFor(chiqim, primary), primary)}
-            </p>
+            {(() => {
+              const diff = sumFor(kirim, primary) - sumFor(chiqim, primary);
+              return (
+                <p className={`text-lg font-bold tabular-nums mt-1.5 leading-none ${diff > 0 ? "text-success" : diff < 0 ? "text-danger" : "text-ink"}`}>
+                  {diff > 0 ? "+" : diff < 0 ? "-" : ""}
+                  {formatMoney(Math.abs(diff), primary)}
+                </p>
+              );
+            })()}
+            <p className="text-[11px] text-ink-soft mt-1">{hasFilters ? "Filtr bo'yicha" : "Barcha vaqt"}</p>
           </div>
           {otherFlows.length > 0 && (
             <div className="text-xs text-ink-soft tabular-nums space-y-0.5">
@@ -242,7 +267,19 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
 
       <div className="panel overflow-hidden">
         {rows.length === 0 ? (
-          <EmptyState title="Tranzaksiyalar yo'q" icon={<CreditCard size={22} />} />
+          hasFilters ? (
+            <EmptyState
+              title="Filtr bo'yicha hech narsa topilmadi"
+              icon={<CreditCard size={22} />}
+              action={
+                <Link href="/moliya/tranzaksiyalar" className="btn-soft">
+                  Filtrni tozalash
+                </Link>
+              }
+            />
+          ) : (
+            <EmptyState title="Tranzaksiyalar yo'q" message={canWrite ? "Yuqoridagi tugmalar bilan birinchi kirim yoki chiqimni qo'shing" : undefined} icon={<CreditCard size={22} />} />
+          )
         ) : (
           <TransactionsTable rows={rows.map(toPaymentRow)} options={options} canWrite={canWrite} openId={sp.open ?? null} />
         )}
