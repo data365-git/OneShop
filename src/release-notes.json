@@ -1,5 +1,61 @@
 [
   {
+    "id": "2026-12-15-bot-jonli-karta",
+    "date": "2026-12-15",
+    "area": "savdo",
+    "where": "Telegram bot - mijoz",
+    "text": "Mijoz buyurtmasi qayerdaligini Telegramda ko'rib turadi: buyurtma yo'lga chiqsa haydovchi ismi, mashinasi va telefoni bilan xabar boradi, yetkazilgach «Oldingizmi?» deb so'raladi. Yangi Telegram ilovalarida bu bitta jonli karta bo'lib, bosqich va qolgan to'lov o'zi yangilanadi."
+  },
+  {
+    "id": "2026-12-15-bot-haydovchi",
+    "date": "2026-12-15",
+    "area": "savdo",
+    "where": "Telegram bot - haydovchi",
+    "text": "Haydovchi lavozimidagi xodim botga o'z telefoni bilan kiradi. Yetkazish biriktirilsa yoki boshqaga o'tkazilsa unga darhol xabar keladi. «Yetkazdim» bosilganda bot avval tasdiq so'raydi, shunda adashib bosish buyurtmani yopib qo'ymaydi."
+  },
+  {
+    "id": "2026-12-15-bot-katalog",
+    "date": "2026-12-15",
+    "area": "savdo",
+    "where": "Telegram bot - Yangi buyurtma",
+    "text": "Mijoz mahsulot sonini «- 0 +» tugmalari bilan bitta oynada tanlaydi (eski ilovada oddiy ro'yxat chiqadi). Miqdorni yozish yoki ovozda aytish mumkin («o'n ikkita»), manzil o'rniga joylashuv yuborsa ham bo'ladi."
+  },
+  {
+    "id": "2026-12-15-bot-ovoz",
+    "date": "2026-12-15",
+    "area": "moliya",
+    "where": "Telegram bot - ovozli kirim-chiqim",
+    "text": "Ovozli xabar bitta xabarning o'zida qoralamaga aylanadi. Summa, sana, hisob, kategoriya, kontragent va izohni tasdiqlashdan oldin tugma bilan to'g'rilash mumkin. Sana, telefon raqami va «sotib oldim» kabi gaplar endi to'g'ri tushuniladi."
+  },
+  {
+    "id": "2026-12-15-bot-xodim-menyu",
+    "date": "2026-12-15",
+    "area": "moliya",
+    "where": "Telegram bot - xodim",
+    "text": "Xodim menyusida «Hisoblar» (joriy qoldiqlar) va «Bugungi yozuvlar» tugmalari paydo bo'ldi (moliyani ko'rish ruxsati borlarga)."
+  },
+  {
+    "id": "2026-12-15-bot-taminotchi",
+    "date": "2026-12-15",
+    "area": "kontragentlar",
+    "where": "Telegram bot - ta'minotchi",
+    "text": "Ta'minotchiga to'lov qilinsa yoki undan mahsulot qabul qilinsa, unga Telegramda xabar boradi: to'lov summasi va qolgan hisob, qabulda esa mahsulotlar va hisob-faktura raqami."
+  },
+  {
+    "id": "2026-12-15-bot-kirish",
+    "date": "2026-12-15",
+    "area": "xavfsizlik",
+    "where": "Telegram bot - tanishuv",
+    "text": "Botga faqat o'z telefon raqami bilan kiriladi va qabulni faqat buyurtma egasi yoki qabul qiluvchi tasdiqlay oladi. Bot guruhdagi oddiy suhbatga aralashmaydi. Ro'yxatda yo'q odam yozsa, menejerga bildirishnoma keladi."
+  },
+  {
+    "id": "2026-12-15-bot-telefon",
+    "date": "2026-12-15",
+    "area": "sozlamalar",
+    "where": "Sozlamalar - Telegram",
+    "text": "Bosh ofis telefoni endi shu yerda kiritiladi: u botda «Menejer bilan bog'lanish» tugmasida va chekda ko'rinadi."
+  },
+  {
     "id": "2026-12-14-sales-bosqich-qaytarish",
     "date": "2026-12-14",
     "area": "savdo",

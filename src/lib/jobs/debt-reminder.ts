@@ -3,13 +3,10 @@
 // rejalashtiruvchi (src/lib/jobs/scheduler.ts, har juma 10:00'da o'zi) va
 // /api/cron/debt-reminder (qo'lda yoki tashqi tekshirish uchun, ixtiyoriy).
 import { prisma } from "@/lib/prisma";
-import { sendMessage, sendGroupMessage, escape } from "@/lib/telegram";
+import { sendMessage, notifyGroup, escape } from "@/lib/telegram";
 import { clientDebts, formatDebt, type DebtByCurrency } from "@/lib/debts";
 import type { Currency } from "@prisma/client";
-
-interface ClientMeta {
-  telegram_id?: number;
-}
+import { chatOf } from "@/lib/bot/identity";
 
 export interface DebtReminderResult {
   notified: number;
@@ -36,22 +33,27 @@ export async function runDebtReminderJob(): Promise<DebtReminderResult> {
   for (const [clientId, d] of debts) {
     for (const [c, v] of Object.entries(d.byCurrency) as [Currency, number][]) total[c] = (total[c] ?? 0) + v;
     const client = clientMap.get(clientId);
-    const telegramId = (client?.metadata as ClientMeta | null)?.telegram_id;
+    const telegramId = chatOf(client);
     if (!client || !telegramId) continue;
-    await sendMessage(
+    const sent = await sendMessage(
       telegramId,
       `🔔 <b>Qarz eslatmasi</b>\n\n` +
         `Hurmatli ${escape(client.name)}, joriy qarzingiz:\n` +
-        `<b>${formatDebt(d.byCurrency)}</b>`
-    ).catch(() => {});
-    notified += 1;
+        `<b>${formatDebt(d.byCurrency)}</b>\n\n` +
+        `To'lagan bo'lsangiz yoki savolingiz bo'lsa, shu yerga yozing.`
+    ).catch((e) => {
+      console.warn("[debt-reminder] yuborilmadi:", e instanceof Error ? e.message : e);
+      return null;
+    });
+    // Botni bloklagan mijoz "xabar ketdi" deb sanalmaydi
+    if (sent) notified += 1;
   }
 
-  await sendGroupMessage(
+  notifyGroup(
     `🔔 <b>Haftalik qarz eslatmasi yuborildi</b>\n` +
       `${notified} ta mijozga xabar ketdi (jami qarzdorlar: ${debts.size} ta)\n` +
       `Jami qarz: ${formatDebt(total)}`
-  ).catch(() => {});
+  );
 
   return { notified, totalDebtors: debts.size, totalDebt: total.UZS ?? 0, totalDebtText: formatDebt(total) };
 }

@@ -2,6 +2,7 @@ import type { UnitType } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { ApiError, handleError, jsonErr, jsonOk, requireApiPermission } from "@/lib/api";
+import { driverChanged, orderTouched } from "@/lib/bot/notify";
 import { EFFECTIVE_PAYMENT_WHERE, directionOf } from "@/lib/finance-core";
 import { hasOpenConsumption } from "@/lib/stock";
 import { computeTotals } from "../calc";
@@ -90,6 +91,12 @@ export async function GET(
   }
 }
 
+/** Haydovchi almashsa - yangisiga topshiriq, eskisiga "sizda emas"; mijoz kartasi yangilanadi (fonda) */
+function notifyOrderEdited(before: { driverPhone: string | null }, after: { id: string; driverPhone: string | null }) {
+  driverChanged(after.id, before.driverPhone, after.driverPhone);
+  orderTouched(after.id);
+}
+
 export async function PATCH(
   req: Request,
   { params }: { params: Promise<{ id: string }> }
@@ -145,6 +152,7 @@ export async function PATCH(
           description: `Buyurtma ${order.orderNumber} yangilandi`,
         },
       });
+      notifyOrderEdited(current, order);
       return jsonOk({ order });
     }
 
@@ -293,6 +301,7 @@ export async function PATCH(
       });
       return updated;
     });
+    notifyOrderEdited(current, order);
     return jsonOk({ order });
   } catch (e) {
     return handleError(e);

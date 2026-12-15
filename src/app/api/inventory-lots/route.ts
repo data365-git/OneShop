@@ -2,6 +2,8 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { handleError, jsonErr, jsonOk, requireApiPermission } from "@/lib/api";
 import { receiveLot } from "@/lib/stock";
+import { goodsReceived } from "@/lib/bot/notify";
+import { UNIT_LABEL } from "@/lib/telegram-client-order";
 
 const Currency = z.enum(["UZS", "USD", "EUR", "RUB"]);
 
@@ -75,6 +77,8 @@ export async function POST(req: Request) {
         description: `Kirim: ${product.name} +${body.qty} (${warehouse.name})${body.invoiceNo ? `, hisob-faktura ${body.invoiceNo}` : ""}`,
       },
     });
+    // Ta'minotchiga "qabul qilindi" (bir nechta qator bitta xabarga yig'iladi)
+    goodsReceived(supplier?.id, `${product.name} - ${body.qty.toLocaleString("ru-RU")} ${UNIT_LABEL[product.unitType]}`, body.invoiceNo);
     return jsonOk({ lot });
   } catch (e) {
     return handleError(e);

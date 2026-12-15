@@ -13,7 +13,8 @@ import {
   restoreMaterialsForOrder,
   type LowStockHit,
 } from "@/lib/production";
-import { sendGroupMessage, escape } from "@/lib/telegram";
+import { notifyGroup, escape } from "@/lib/telegram";
+import { orderStatusChanged } from "@/lib/bot/notify";
 
 function itemsSummary(items: { productNameSnapshot: string; quantity: number }[]): string {
   if (items.length === 0) return "-";
@@ -213,6 +214,9 @@ export async function POST(
       }
     });
 
+    // Mijoz (jonli karta, "yo'lda", "oldingizmi?") va haydovchiga xabar - fonda
+    orderStatusChanged(id, order.status, to);
+
     // Guruhga xabar - bazaga yozilgandan keyin, tashqi so'rov sifatida
     // (muvaffaqiyatsiz bo'lsa ham asosiy jarayonga ta'sir qilmasin).
     // "Buyurtma tayyor/jo'natishga tayyor" bosqichi - ishlab chiqarishda
@@ -221,18 +225,18 @@ export async function POST(
     const enteringYetkazilmoqda =
       !isManufacturing && to === "YETKAZILMOQDA" && order.status !== "YETKAZILMOQDA";
     if ((isManufacturing && enteringReady) || enteringYetkazilmoqda) {
-      await sendGroupMessage(
+      notifyGroup(
         `🎉 <b>Buyurtma tayyor!</b>\n` +
           `📦 ${escape(order.orderNumber)}\n` +
           `👤 ${escape(order.clientNameSnapshot ?? "-")} - ${escape(order.clientPhoneSnapshot ?? "-")}\n` +
           `🧾 ${escape(itemsSummary(order.items))}\n` +
           `💰 ${(order.agreedAmount ?? 0).toLocaleString("ru-RU")} ${order.orderCurrency}`
-      ).catch(() => {});
+      );
     }
     if (shortageWarning) {
-      await sendGroupMessage(
+      notifyGroup(
         `⚠️ <b>Xomashyo yetmaydi</b> - ${escape(order.orderNumber)}\n${escape(shortageWarning)}`
-      ).catch(() => {});
+      );
     }
     if (lowStockHits.length > 0) {
       const lines = lowStockHits
@@ -241,9 +245,9 @@ export async function POST(
             `${escape(h.materialName)} - qoldi ${h.remainingQty.toFixed(1)} ${h.unit.toLowerCase()}`
         )
         .join("\n");
-      await sendGroupMessage(
+      notifyGroup(
         `📉 <b>Kam qoldiq!</b>\n${lines}`
-      ).catch(() => {});
+      );
     }
 
     return jsonOk({ ok: true, shortageWarning });

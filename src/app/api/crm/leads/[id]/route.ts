@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { unlinkIfPhoneChanged } from "@/lib/bot/identity";
 import { ApiError, handleError, jsonErr, jsonOk, requireApiPermission } from "@/lib/api";
 import { duplicatePhoneResponse, findPhoneDuplicate } from "../../../counterparties/phone-check";
 import { ensureStages } from "../../stages";
@@ -83,6 +84,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
         },
       });
     });
+    if (body.phone !== undefined) await unlinkIfPhoneChanged(lead, { phone: body.phone, phone2: lead.phone2 });
     return jsonOk({ ok: true });
   } catch (e) {
     return handleError(e);

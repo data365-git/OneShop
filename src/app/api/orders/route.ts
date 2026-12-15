@@ -2,7 +2,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { ApiError, handleError, jsonErr, jsonOk, requireApiPermission } from "@/lib/api";
 import { generateOrderNumber } from "@/lib/utils";
-import { sendGroupMessage, escape } from "@/lib/telegram";
+import { notifyGroup, escape } from "@/lib/telegram";
 import { computeTotals } from "./calc";
 import {
   assertCreditLimit,
@@ -307,12 +307,12 @@ export async function POST(req: Request) {
     }
 
     if (order.priority === "VIP") {
-      await sendGroupMessage(
+      notifyGroup(
         `👑 <b>VIP buyurtma!</b>\n` +
           `📦 ${escape(order.orderNumber)}\n` +
           `👤 ${escape(order.clientNameSnapshot ?? "-")} - ${escape(order.clientPhoneSnapshot ?? "-")}\n` +
           `💰 ${(order.agreedAmount ?? 0).toLocaleString("ru-RU")} ${order.orderCurrency}`
-      ).catch(() => {});
+      );
     }
 
     return jsonOk({ order });

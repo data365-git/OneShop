@@ -4,7 +4,7 @@
 // kuni 09:00 da chaqiradi.
 import { prisma } from "@/lib/prisma";
 import { fmtDate } from "@/lib/date-format";
-import { sendGroupMessage, escape } from "@/lib/telegram";
+import { notifyGroup, escape } from "@/lib/telegram";
 import { daysUntil, shiftDay, tashkentToday } from "@/lib/finance-core";
 import { formatMoney } from "@/lib/utils";
 import { usersWithPermission } from "./notify";
@@ -43,6 +43,6 @@ export async function runRecurringReminderJob(): Promise<{ reminded: number }> {
     await prisma.recurringPayment.update({ where: { id: r.id }, data: { remindedForDue: r.nextDueOn } });
     lines.push(`• ${escape(r.name)} - ${formatMoney(r.amount, r.currency)} (${fmtDate(iso)}, ${when})`);
   }
-  await sendGroupMessage(`🔁 <b>Takroriy to'lovlar muddati yaqin</b>\n\n${lines.join("\n")}`).catch(() => {});
+  notifyGroup(`🔁 <b>Takroriy to'lovlar muddati yaqin</b>\n\n${lines.join("\n")}`);
   return { reminded: pending.length };
 }

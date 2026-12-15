@@ -7,6 +7,7 @@
 // kafolatlangan emas (server qayta ishga tushsa, shu daqiqadagi ishga
 // tushirish o'tkazib yuborilishi mumkin). Bizning holatimiz uchun — haftada
 // bir marta yuboriladigan eslatma — bu yetarli darajada ishonchli.
+import { prisma } from "@/lib/prisma";
 import { runDebtReminderJob } from "./debt-reminder";
 import { runRecurringReminderJob } from "./recurring-reminder";
 import { runTaskReminderJob } from "./task-reminder";
@@ -36,6 +37,15 @@ function tashkentNow() {
       timeZone: "Asia/Tashkent",
     }).format(new Date()), // YYYY-MM-DD
   };
+}
+
+/** Shu kun uchun ish birinchi marta olinayotgan bo'lsa true (belgi bazada, qayta ishga tushishdan omon qoladi) */
+export async function claimDay(key: string, dateKey: string): Promise<boolean> {
+  const n = await prisma.$executeRaw`
+    INSERT INTO "Setting" (key, value, "updatedAt") VALUES (${key}, to_jsonb(${dateKey}::text), now())
+    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, "updatedAt" = now()
+    WHERE "Setting".value <> EXCLUDED.value`;
+  return n === 1;
 }
 
 async function tick() {
@@ -75,6 +85,8 @@ async function tick() {
 
   lastRunDateKey = now.dateKey;
   try {
+    // Server 10:00-11:00 orasida qayta ishga tushsa (deploy), mijozlarga eslatma ikkinchi marta ketmasin
+    if (!(await claimDay("job:debt-reminder", now.dateKey))) return;
     const result = await runDebtReminderJob();
     console.log("[scheduler] debt-reminder ishga tushdi:", result);
   } catch (e) {

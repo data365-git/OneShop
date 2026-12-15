@@ -700,6 +700,7 @@ model Order {
   additionalItems OrderAdditionalItem[]
   payments        Payment[]
   statusHistory   OrderStatusHistory[]
+  telegramCard    TelegramOrderCard?
   remnantsCreated Remnant[]             @relation("SourceOrder")
   remnantsUsed    Remnant[]             @relation("UsedInOrder")
   stockMovements  StockMovement[]
@@ -1595,4 +1596,15 @@ model TelegramFinanceDraft {
 
   @@index([userId, status])
   @@map("telegram_finance_drafts")
+}
+
+/// Mijozga Telegramda yuborilgan jonli buyurtma kartasi: bosqich o'zgarsa shu xabar yangilanadi.
+model TelegramOrderCard {
+  orderId   String   @id
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  chatId    String
+  messageId Int
+  createdAt DateTime @default(now())
+
+  @@map("telegram_order_cards")
 }

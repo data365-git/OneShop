@@ -23,6 +23,9 @@ export default function TelegramSetup({ configured, canWrite = false }: Props) {
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [info, setInfo] = useState<WebhookInfo | null>(null);
+  const [phone, setPhone] = useState("");
+  const [savingPhone, setSavingPhone] = useState(false);
+  const [phoneErr, setPhoneErr] = useState<string | null>(null);
   // Webhook holati sahifa ochilganda serverdan olinadi (aks holda har safar "o'rnatilmagan" ko'rinardi)
   const [checking, setChecking] = useState(configured && canWrite);
 
@@ -33,7 +36,10 @@ export default function TelegramSetup({ configured, canWrite = false }: Props) {
       .then((r) => r.json())
       .then((d) => {
         if (!alive) return;
-        if (d?.ok) setInfo(d.data?.webhook ?? null);
+        if (d?.ok) {
+          setInfo(d.data?.webhook ?? null);
+          setPhone(d.data?.officePhone ?? "");
+        }
         else setErr(d?.error?.message ?? "Webhook holatini o'qib bo'lmadi");
       })
       .catch(() => alive && setErr("Webhook holatini o'qib bo'lmadi - tarmoq xatosi"))
@@ -58,6 +64,27 @@ export default function TelegramSetup({ configured, canWrite = false }: Props) {
       setErr("Tarmoq xatosi - aloqani tekshirib qaytadan urinib ko'ring");
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function savePhone(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingPhone(true);
+    setPhoneErr(null);
+    try {
+      const res = await fetch("/api/telegram/setup", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ officePhone: phone }),
+      });
+      const d = await res.json().catch(() => null);
+      if (!d?.ok) return setPhoneErr(d?.error?.message ?? "Saqlanmadi");
+      setPhone(d.data.officePhone ?? "");
+      toast.success("Bosh ofis telefoni saqlandi");
+    } catch {
+      setPhoneErr("Tarmoq xatosi - qaytadan urinib ko'ring");
+    } finally {
+      setSavingPhone(false);
     }
   }
 
@@ -113,6 +140,34 @@ export default function TelegramSetup({ configured, canWrite = false }: Props) {
       )}
       {msg && <span role="status" className="ml-3 text-sm text-success">{msg}</span>}
       {err && <p role="alert" className="mt-2 text-sm text-danger">{err}</p>}
+
+      {canWrite && !checking && (
+        <form onSubmit={savePhone} className="mt-5 pt-4 border-t border-border">
+          <label htmlFor="office-phone" className="block text-[13px] font-semibold mb-1">
+            Bosh ofis telefoni
+          </label>
+          <p className="text-xs text-ink-soft mb-2">
+            Botda «Menejer bilan bog&apos;lanish» bosilganda va chekda ko&apos;rinadi. Bo&apos;sh bo&apos;lsa, bot savolni shu yerga yozishni taklif qiladi.
+          </p>
+          <div className="flex gap-2 max-w-sm">
+            <input
+              id="office-phone"
+              type="tel"
+              inputMode="tel"
+              autoComplete="off"
+              className="w-full px-3 py-2 rounded-xl border border-border bg-panel text-[13px] outline-none focus:border-primary"
+              placeholder="+998 90 123 45 67"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              aria-invalid={!!phoneErr}
+            />
+            <button type="submit" disabled={savingPhone} aria-busy={savingPhone} className="btn-soft disabled:opacity-50">
+              {savingPhone ? "Saqlanmoqda…" : "Saqlash"}
+            </button>
+          </div>
+          {phoneErr && <p role="alert" className="mt-2 text-sm text-danger">{phoneErr}</p>}
+        </form>
+      )}
 
       <p className="text-xs text-ink-soft mt-4">
         <b>Sinov:</b> botga <code>/start</code> yozing va telefon raqamingizni yuboring. Agar siz bazada bor bo&apos;lsangiz (mijoz/ta&apos;minotchi/haydovchi

@@ -1,5 +1,5 @@
 import { handleError, jsonOk, requireApiPermission } from "@/lib/api";
-import { notifyClientAboutPayment } from "@/lib/finance-notify";
+import { notifyPayment } from "@/lib/finance-notify";
 import { createPaymentBody, createPaymentsDetailed, logFinance } from "@/lib/finance";
 import { IN_TYPES, transactionNumber } from "@/lib/finance-core";
 
@@ -24,8 +24,15 @@ export async function POST(req: Request) {
       `Operatsiya qo'shildi: ${kindLabel} ${total} ${main.currency} (${created.map((p) => transactionNumber(p.seq)).join(", ")})`
     );
 
-    if (body.kind === "IN" && body.counterpartyId && main.status === "CONFIRMED" && IN_TYPES.includes(main.type)) {
-      notifyClientAboutPayment(body.counterpartyId, total, main.currency, main.orderId ?? undefined).catch(() => {});
+    // Mijozga "qabul qilindi", ta'minotchiga "to'ladik" (fonda, Telegram sekin bo'lsa ham kutilmaydi)
+    if (body.kind !== "TRANSFER" && body.counterpartyId && main.status === "CONFIRMED") {
+      notifyPayment({
+        counterpartyId: body.counterpartyId,
+        kind: IN_TYPES.includes(main.type) ? "IN" : "OUT",
+        amount: total,
+        currency: main.currency,
+        orderId: main.orderId,
+      }).catch((e) => console.error("[bot] to'lov xabari:", e));
     }
 
     return jsonOk({ payment: main, payments: created, warnings });

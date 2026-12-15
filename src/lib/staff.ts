@@ -8,6 +8,7 @@ import { randomInt } from "node:crypto";
 import { z } from "zod";
 import type { Currency, Prisma, Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { unlinkIfPhoneChanged } from "@/lib/bot/identity";
 import { ApiError } from "@/lib/api";
 import { defaultPermissionsForRole, hashPassword, revokeUserSessions, type SessionUser } from "@/lib/auth";
 import { generateTemporaryPassword, isWorkDayValid, normalizeTelegram, sortWorkSchedule } from "@/lib/staff-core";
@@ -234,6 +235,14 @@ export async function updateEmployee(id: string, body: z.infer<typeof employeePa
       },
     }),
   ]);
+  // Telefon almashdi: eski raqam egasining botdagi kirishi yopiladi
+  if (body.phone !== undefined || body.phone2 !== undefined) {
+    const { phone, phone2 } = emp.counterparty;
+    await unlinkIfPhoneChanged(emp.counterparty, {
+      phone: body.phone === undefined ? phone : (body.phone ?? null),
+      phone2: body.phone2 === undefined ? phone2 : (body.phone2 ?? null),
+    });
+  }
   // Ism o'zgarsa - bog'langan akkauntdagi ism ham
   if (body.name && emp.userId) await prisma.user.update({ where: { id: emp.userId }, data: { name: body.name } });
   await log(actor.id, "UPDATE", `Xodim: ${body.name ?? emp.counterparty.name}`);

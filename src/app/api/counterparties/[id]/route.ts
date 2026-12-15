@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { unlinkIfPhoneChanged } from "@/lib/bot/identity";
 import { ApiError, handleError, jsonErr, jsonOk, requireApiSession } from "@/lib/api";
 import { clientDebt, formatDebt, hasDebt } from "@/lib/debts";
 import { employeePatchBody, setEmployeeActive, updateEmployee } from "@/lib/staff";
@@ -112,6 +113,8 @@ export async function PATCH(
     if (body.balanceValue !== undefined) patch.balanceValue = body.balanceValue;
 
     const party = await prisma.counterparty.update({ where: { id }, data: patch });
+    // Telefon almashdi: eski raqam egasining botdagi kirishi yopiladi
+    if (body.phone !== undefined || body.phone2 !== undefined) await unlinkIfPhoneChanged(before, party);
 
     // Tur o'zgarganda (tarixsiz yozuv) mos profil yaratiladi
     if (body.type && body.type !== before.type) {

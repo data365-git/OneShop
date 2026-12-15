@@ -2,6 +2,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { handleError, jsonErr, jsonOk, requireApiPermission } from "@/lib/api";
 import { STOCK_REASON } from "@/lib/stock";
+import { goodsReceived } from "@/lib/bot/notify";
 
 const Receive = z.object({
   catalogProductId: z.string().min(1, "Mahsulotni tanlang"),
@@ -72,6 +73,7 @@ export async function POST(req: Request) {
         description: `Rulon kirimi: ${product.name} ${body.totalWidthMm}x${body.totalLengthMm}mm (${warehouse.name})`,
       },
     });
+    goodsReceived(supplier?.id, `${product.name} - rulon ${body.totalWidthMm} mm × ${body.totalLengthMm / 1000} m`, body.batchNumber);
     return jsonOk({ roll });
   } catch (e) {
     return handleError(e);
