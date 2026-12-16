@@ -25,9 +25,23 @@ export const STOCK_REASON = {
   ADJUST: "Qoldiq tuzatildi",
   TRANSFER_OUT: "Ko'chirish (chiqim)",
   TRANSFER_IN: "Ko'chirish (kirim)",
+  /** Ishlab chiqarish: tayyor mahsulot omborga kirdi (READY) */
+  PROD_IN: "Ishlab chiqarildi (tayyor mahsulot)",
+  /** Ishlab chiqarish orqaga qaytarildi / bekor qilindi - tayyor mahsulot chiqarildi */
+  PROD_RETURN: "Ishlab chiqarish qaytarildi",
 } as const;
 
 export type StockKind = "BOM" | "SALE";
+
+/**
+ * FIFO tartibi: eng eski partiya birinchi. Sanasi yo'q (eski, qo'lda
+ * kiritilgan) partiyalar ENG ESKI hisoblanadi - Postgres "asc"da NULL'ni
+ * oxiriga qo'yadi, shuning uchun aniq "nulls: first".
+ */
+const FIFO_ORDER: Prisma.InventoryLotOrderByWithRelationInput[] = [
+  { purchaseDate: { sort: "asc", nulls: "first" } },
+  { createdAt: "asc" },
+];
 
 const KIND_REASONS: Record<StockKind, { out: string; back: string }> = {
   BOM: { out: STOCK_REASON.BOM_OUT, back: STOCK_REASON.BOM_RETURN },
@@ -129,7 +143,7 @@ async function consumeFifo(
       qty: { gt: 0 },
       ...(opts.warehouseId ? { warehouseId: opts.warehouseId } : {}),
     },
-    orderBy: [{ purchaseDate: "asc" }, { createdAt: "asc" }],
+    orderBy: FIFO_ORDER,
   });
   for (const lot of lots) {
     if (remaining <= 1e-9) break;
@@ -253,6 +267,8 @@ export async function receiveLot(
     supplierId?: string | null;
     invoiceNo?: string | null;
     purchaseDate?: Date | null;
+    /** Buyurtma bilan bog'liq kirim (ishlab chiqarish) */
+    orderId?: string | null;
   },
   userId?: string,
   reason: string = STOCK_REASON.RECEIPT
@@ -280,6 +296,7 @@ export async function receiveLot(
       cost: data.cost ?? null,
       currency: data.costCurrency,
       reason,
+      orderId: data.orderId ?? undefined,
       createdById: userId,
     },
   });
@@ -327,7 +344,7 @@ export async function transferStock(
   let remaining = line.qty;
   const lots = await db.inventoryLot.findMany({
     where: { catalogProductId: line.catalogProductId, warehouseId: fromWarehouseId, status: "active", qty: { gt: 0 } },
-    orderBy: [{ purchaseDate: "asc" }, { createdAt: "asc" }],
+    orderBy: FIFO_ORDER,
   });
   for (const lot of lots) {
     if (remaining <= 1e-9) break;
@@ -363,6 +380,108 @@ export async function transferStock(
     remaining -= take;
   }
   return Math.max(0, remaining);
+}
+
+/**
+ * Buyurtma bo'yicha ishlab chiqarilgan (va hali qaytarilmagan) tayyor
+ * mahsulot - lot bo'yicha: PROD_IN - PROD_RETURN.
+ */
+export async function netProducedByLot(db: Tx, orderId: string): Promise<Map<string, number>> {
+  const moves = await db.stockMovement.findMany({
+    where: {
+      orderId,
+      OR: [
+        { type: "IN", reason: STOCK_REASON.PROD_IN },
+        { type: "OUT", reason: STOCK_REASON.PROD_RETURN },
+      ],
+    },
+    select: { inventoryLotId: true, type: true, qty: true },
+  });
+  const net = new Map<string, number>();
+  for (const m of moves) {
+    if (!m.inventoryLotId) continue;
+    net.set(m.inventoryLotId, (net.get(m.inventoryLotId) ?? 0) + (m.type === "IN" ? m.qty : -m.qty));
+  }
+  for (const [k, v] of net) if (v <= 1e-9) net.delete(k);
+  return net;
+}
+
+export interface ProducedLine {
+  catalogProductId: string;
+  qty: number;
+  warehouseId: string;
+  unitType?: Prisma.InventoryLotCreateInput["unitType"];
+  /** Bir birlik tannarxi (UZS) - sarflangan xomashyo partiyalaridan */
+  unitCostUzs: number | null;
+}
+
+/**
+ * Tayyor mahsulotni omborga kiritadi (yangi partiya, PROD_IN). Idempotent:
+ * shu buyurtma uchun ishlab chiqarilgan (qaytarilmagan) partiya bo'lsa - hech
+ * narsa qilmaydi.
+ */
+export async function produceForOrder(
+  db: Tx,
+  orderId: string,
+  lines: ProducedLine[],
+  userId?: string
+): Promise<boolean> {
+  if ((await netProducedByLot(db, orderId)).size > 0) return false;
+  let any = false;
+  for (const l of lines) {
+    if (!(l.qty > 0)) continue;
+    await receiveLot(
+      db,
+      {
+        catalogProductId: l.catalogProductId,
+        warehouseId: l.warehouseId,
+        qty: l.qty,
+        unitType: l.unitType,
+        cost: l.unitCostUzs,
+        costCurrency: "UZS",
+        purchaseDate: new Date(),
+        orderId,
+      },
+      userId,
+      STOCK_REASON.PROD_IN
+    );
+    any = true;
+  }
+  return any;
+}
+
+/**
+ * Ishlab chiqarishni qaytaradi: shu buyurtma kiritgan tayyor mahsulotni
+ * aynan o'sha partiyalardan chiqaradi (nolgacha). Partiyani boshqa sotuv
+ * olib ketgan bo'lsa - yetmagan miqdor qaytariladi (ogohlantirish uchun).
+ */
+export async function unproduceForOrder(db: Tx, orderId: string, userId?: string): Promise<number> {
+  const net = await netProducedByLot(db, orderId);
+  let missing = 0;
+  for (const [lotId, qty] of net) {
+    const lot = await db.inventoryLot.findUnique({ where: { id: lotId } });
+    if (!lot) {
+      missing += qty;
+      continue;
+    }
+    const take = Math.min(lot.qty, qty);
+    missing += qty - take;
+    if (take <= 1e-9) continue;
+    await db.inventoryLot.update({ where: { id: lotId }, data: { qty: { decrement: take } } });
+    await db.stockMovement.create({
+      data: {
+        catalogProductId: lot.catalogProductId,
+        inventoryLotId: lotId,
+        warehouseId: lot.warehouseId,
+        type: "OUT",
+        qty: take,
+        reason: STOCK_REASON.PROD_RETURN,
+        orderId,
+        createdById: userId,
+      },
+    });
+  }
+  return missing;
 }
 
 /** Ogohlantirish matni (foydalanuvchiga) */

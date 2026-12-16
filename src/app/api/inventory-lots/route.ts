@@ -2,6 +2,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { handleError, jsonErr, jsonOk, requireApiPermission } from "@/lib/api";
 import { receiveLot } from "@/lib/stock";
+import { addSupplierLotDebt } from "@/lib/finance";
 import { goodsReceived } from "@/lib/bot/notify";
 import { UNIT_LABEL } from "@/lib/telegram-client-order";
 
@@ -47,6 +48,7 @@ export async function POST(req: Request) {
       if (Number.isNaN(purchaseDate.getTime())) return jsonErr("Sana noto'g'ri", 422, "VALIDATION");
     }
 
+    let debtWarning: string | null = null;
     const lot = await prisma.$transaction(async (tx) => {
       const l = await receiveLot(
         tx,
@@ -66,6 +68,17 @@ export async function POST(req: Request) {
       if (body.price != null) {
         await tx.inventoryLot.update({ where: { id: l.id }, data: { price: body.price } });
       }
+      // Ta'minotchidan kirim - unga qarzimiz oshadi (miqdor x tannarx)
+      if (supplier && body.cost && body.cost > 0) {
+        debtWarning = await addSupplierLotDebt(tx, {
+          supplierId: supplier.id,
+          lotId: l.id,
+          amount: body.qty * body.cost,
+          currency: body.costCurrency,
+          userId: session.id,
+          label: `${product.name} +${body.qty}${body.invoiceNo ? `, ${body.invoiceNo}` : ""}`,
+        });
+      }
       return l;
     });
 
@@ -79,7 +92,7 @@ export async function POST(req: Request) {
     });
     // Ta'minotchiga "qabul qilindi" (bir nechta qator bitta xabarga yig'iladi)
     goodsReceived(supplier?.id, `${product.name} - ${body.qty.toLocaleString("ru-RU")} ${UNIT_LABEL[product.unitType]}`, body.invoiceNo);
-    return jsonOk({ lot });
+    return jsonOk({ lot, warning: debtWarning });
   } catch (e) {
     return handleError(e);
   }

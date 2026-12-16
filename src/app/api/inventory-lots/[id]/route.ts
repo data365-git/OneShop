@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { reverseSupplierLotDebt } from "@/lib/finance";
 import { prisma } from "@/lib/prisma";
 import { handleError, jsonErr, jsonOk, requireApiPermission } from "@/lib/api";
 import { adjustLot, STOCK_REASON } from "@/lib/stock";
@@ -117,6 +118,7 @@ export async function DELETE(
     }
 
     await prisma.$transaction(async (tx) => {
+      await reverseSupplierLotDebt(tx, id, session.id);
       await tx.stockMovement.deleteMany({ where: { inventoryLotId: id } });
       await tx.inventoryLot.delete({ where: { id } });
     });

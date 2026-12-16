@@ -5,6 +5,7 @@ import { clientDebt, formatDebt, hasDebt, orderDebt } from "@/lib/debts";
 import { EFFECTIVE_PAYMENT_WHERE, directionOf } from "@/lib/finance-core";
 import { orderStatusLabel } from "@/lib/labels";
 import { canTransition, stagesFor } from "@/lib/state-machine";
+import { applyOrderStockEffects } from "@/lib/order-stock";
 import { formatDate, formatMoney, formatPhone } from "@/lib/utils";
 import { answerCallbackQuery, editOrSend, escape, notifyGroup, sendMessage, type InlineMarkup } from "@/lib/telegram";
 import { metaOf, officePhone, patchMeta, phoneKey, type Party, type Person } from "./identity";
@@ -244,7 +245,7 @@ async function sendFees(chatId: number, p: Person) {
 export async function handleDeliverTap(tap: Tap, p: Person | null, op: string, orderId: string) {
   const chat = tap.message?.chat.id ?? tap.from.id;
   if (p?.role !== "DRIVER") return answerCallbackQuery(tap.id, "Siz haydovchi sifatida topilmadingiz. /start bosing", true);
-  const o = await prisma.order.findUnique({ where: { id: orderId }, include: { client: true } });
+  const o = await prisma.order.findUnique({ where: { id: orderId }, include: { client: true, items: true } });
   if (!o || !phonesOf(p.party).has(phoneKey(o.driverPhone))) return answerCallbackQuery(tap.id, "Bu yetkazish sizga biriktirilmagan", true);
   if (!ACTIVE_DELIVERY.includes(o.status)) {
     await answerCallbackQuery(tap.id, "Bu buyurtma allaqachon yopilgan");
@@ -274,6 +275,8 @@ export async function handleDeliverTap(tap: Tap, p: Person | null, op: string, o
   const done = await prisma.$transaction(async (tx) => {
     const upd = await tx.order.updateMany({ where: { id: o.id, status: o.status }, data: { status: to, deliveredAt: new Date() } });
     if (upd.count !== 1) return false;
+    // Ombor: vebdagi holat o'zgarishi bilan bir xil (tayyor mahsulot/tovar chiqadi)
+    await applyOrderStockEffects(tx, o, o.status, to);
     await tx.orderStatusHistory.create({
       data: { orderId: o.id, fromStatus: o.status, toStatus: to, changedById: `telegram:${p.party.id}`, reason: "Haydovchi botda «Yetkazdim» tugmasini bosdi" },
     });

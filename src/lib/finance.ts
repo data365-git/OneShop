@@ -196,7 +196,7 @@ export const batchTrashBody = z.object({
 // ── Balans ──────────────────────────────────────────────────────
 
 /** Balans va kreditor qarziga ta'sir qiladigan maydonlar */
-export type PaymentEffectRow = Pick<Payment, keyof EffectInput | "counterpartyId" | "currency">;
+export type PaymentEffectRow = Pick<Payment, keyof EffectInput | "counterpartyId" | "currency"> & { usdAmount?: number | null };
 
 function effectInput(p: Pick<Payment, keyof EffectInput>): EffectInput {
   return {
@@ -256,7 +256,11 @@ export async function applyPaymentChange(
     const parties: Record<string, CreditorParty> = {};
     const names: Record<string, string> = {};
     for (const c of cps) {
-      parties[c.id] = { type: c.type, balanceCurrency: c.balanceCurrency };
+      parties[c.id] = {
+        type: c.type,
+        balanceCurrency: c.balanceCurrency,
+        usdRate: c.balanceCurrency === "USD" ? null : await latestUsdRate(c.balanceCurrency),
+      };
       names[c.id] = c.name;
     }
     const eff = diffCreditorEffects(before, after, parties, names);
@@ -1208,5 +1212,79 @@ export function toPaymentRow(p: PaymentWithRelations): PaymentRow {
 export async function logFinance(userId: string, action: "CREATE" | "UPDATE" | "DELETE", description: string) {
   await prisma.log.create({
     data: { userId, screen: "/moliya/tranzaksiyalar", action, description },
+  });
+}
+
+// ── Kirimda ta'minotchi qarzi ───────────────────────────────────
+
+const LOT_DEBT_KIND = "SUPPLIER_LOT_DEBT";
+
+/**
+ * Ta'minotchidan tovar kirim qilinganda unga qarzimiz oshadi (miqdor x
+ * tannarx). Qarz bitta valyutada yuritiladi: boshqa valyutadagi kirim joriy
+ * kurs bilan aylantiriladi; kurs bo'lmasa qarz yozilmaydi va ogohlantirish
+ * qaytadi. Partiya o'chirilsa `reverseSupplierLotDebt` aynan shu summani
+ * qaytaradi (yozuv Log.metadata'da saqlanadi).
+ */
+export async function addSupplierLotDebt(
+  tx: Tx,
+  data: { supplierId: string; lotId: string; amount: number; currency: string; userId?: string; label: string }
+): Promise<string | null> {
+  if (!(data.amount > 0)) return null;
+  const party = await tx.counterparty.findUnique({
+    where: { id: data.supplierId },
+    select: { id: true, name: true, balanceCurrency: true, balanceValue: true },
+  });
+  if (!party) return null;
+  let amount: number | null = round2(data.amount);
+  let currency = party.balanceCurrency;
+  if (Math.abs(party.balanceValue) <= 0.009) {
+    currency = data.currency as typeof currency;
+  } else if (party.balanceCurrency !== data.currency) {
+    const fromRate = data.currency === "USD" ? 1 : await latestUsdRate(data.currency);
+    const toRate = party.balanceCurrency === "USD" ? 1 : await latestUsdRate(party.balanceCurrency);
+    amount = fromRate && toRate ? round2((data.amount / fromRate) * toRate) : null;
+  }
+  if (amount == null) {
+    return `${party.name} qarzi ${party.balanceCurrency}da, kirim ${data.currency}da va kurs yo'q - qarz yozilmadi`;
+  }
+  await tx.counterparty.update({
+    where: { id: party.id },
+    data: {
+      balanceCurrency: currency,
+      balanceValue: currency === party.balanceCurrency ? { increment: amount } : amount,
+    },
+  });
+  await tx.log.create({
+    data: {
+      userId: data.userId,
+      screen: "/moliya/kreditorlar",
+      action: "UPDATE",
+      description: `Kirim qarzi: ${party.name} +${amount.toLocaleString("ru-RU")} ${currency} (${data.label})`,
+      metadata: { kind: LOT_DEBT_KIND, lotId: data.lotId, counterpartyId: party.id, amount, currency },
+    },
+  });
+  return null;
+}
+
+/** Partiya o'chirilganda kirimda yozilgan ta'minotchi qarzini qaytaradi */
+export async function reverseSupplierLotDebt(tx: Tx, lotId: string, userId?: string): Promise<void> {
+  const rec = await tx.log.findFirst({
+    where: { metadata: { path: ["lotId"], equals: lotId }, AND: [{ metadata: { path: ["kind"], equals: LOT_DEBT_KIND } }] },
+    orderBy: { createdAt: "desc" },
+  });
+  const m = rec?.metadata as { counterpartyId?: string; amount?: number; currency?: string } | null;
+  if (!m?.counterpartyId || !m.amount) return;
+  const party = await tx.counterparty.findUnique({ where: { id: m.counterpartyId }, select: { name: true, balanceCurrency: true } });
+  if (!party || party.balanceCurrency !== m.currency) return;
+  await tx.counterparty.update({ where: { id: m.counterpartyId }, data: { balanceValue: { decrement: m.amount } } });
+  await tx.log.create({
+    data: {
+      userId,
+      screen: "/moliya/kreditorlar",
+      action: "UPDATE",
+      description: `Kirim qarzi qaytarildi (partiya o'chirildi): ${party.name} -${m.amount.toLocaleString("ru-RU")} ${m.currency}`,
+      metadata: { kind: "SUPPLIER_LOT_DEBT_REVERSED", lotId, counterpartyId: m.counterpartyId, amount: m.amount, currency: m.currency },
+    },
   });
 }

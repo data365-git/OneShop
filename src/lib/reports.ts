@@ -16,7 +16,7 @@ import type { Currency, OrderStatus, UnitType } from "@prisma/client";
 import { prisma } from "./prisma";
 import { clientDebts, type DebtByCurrency } from "./debts";
 import { shiftDay, tashkentToday } from "./finance-core";
-import { stockByProduct } from "./stock";
+import { stockByProduct, STOCK_REASON } from "./stock";
 
 // ── Vaqt ────────────────────────────────────────────────────────
 
@@ -86,8 +86,16 @@ export { shiftDay };
  * buyurtmalar o'zida saqlangan kurs bo'yicha o'giriladi. Aks holda 5 000 $
  * "5 000 so'm" bo'lib qo'shilib ketardi.
  */
-export const AGREED_UZS = Prisma.sql`(CASE WHEN "orderCurrency" = 'UZS' THEN COALESCE("agreedAmount", 0) ELSE COALESCE("agreedAmount", 0) * COALESCE("exchangeRateSnapshot", 0) END)`;
-export const PAID_UZS = Prisma.sql`(CASE WHEN "orderCurrency" = 'UZS' THEN "paidAmount" ELSE "paidAmount" * COALESCE("exchangeRateSnapshot", 0) END)`;
+/**
+ * Kurs snapshoti yo'q valyutali buyurtmalar uchun joriy kurs (fallback) ishlatiladi;
+ * aks holda ular tushumga 0 bo'lib tushib qolardi. UZS buyurtma - kurs 1.
+ */
+const fxExpr = (fallback: number | null, col = '"exchangeRateSnapshot"') =>
+  Prisma.sql`COALESCE(NULLIF(${Prisma.raw(col)}, 0), ${fallback ?? 0}::float)`;
+export const agreedUzs = (fallback: number | null) =>
+  Prisma.sql`(CASE WHEN "orderCurrency" = 'UZS' THEN COALESCE("agreedAmount", 0) ELSE COALESCE("agreedAmount", 0) * ${fxExpr(fallback)} END)`;
+export const paidUzs = (fallback: number | null) =>
+  Prisma.sql`(CASE WHEN "orderCurrency" = 'UZS' THEN "paidAmount" ELSE "paidAmount" * ${fxExpr(fallback)} END)`;
 
 /** Eski ko'chirishlar (OUT+IN juft yozuv) - ular kirim/chiqim emas */
 const LEGACY_TRANSFER_EXCLUDE = Prisma.sql`NOT ("sourceType" = 'MANUAL' AND "counterpartyId" IS NULL
@@ -118,8 +126,9 @@ export interface Range {
 
 /** Bekor qilinmagan buyurtmalar summasi (so'mda) va soni */
 export async function salesTotals(range: Range, sellerUserId?: string | null) {
+  const fx = await currentUsdRate();
   const r = await prisma.$queryRaw<{ s: number; n: number }[]>`
-    SELECT COALESCE(SUM(${AGREED_UZS}), 0)::float AS s, COUNT(*)::int AS n
+    SELECT COALESCE(SUM(${agreedUzs(fx)}), 0)::float AS s, COUNT(*)::int AS n
     FROM "Order"
     WHERE status <> 'CANCELLED' AND ${rangeSql('"createdAt"', range)} ${sellerScopeSql(sellerUserId)}
   `;
@@ -128,9 +137,10 @@ export async function salesTotals(range: Range, sellerUserId?: string | null) {
 
 /** Kunlar bo'yicha (Toshkent): savdo summasi va yangi buyurtmalar */
 export async function dailySales(from: Date, sellerUserId?: string | null) {
+  const fx = await currentUsdRate();
   return prisma.$queryRaw<{ d: string; amount: number; n: number }[]>`
     SELECT to_char(("createdAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Tashkent', 'YYYY-MM-DD') AS d,
-           COALESCE(SUM(${AGREED_UZS}), 0)::float AS amount,
+           COALESCE(SUM(${agreedUzs(fx)}), 0)::float AS amount,
            COUNT(*)::int AS n
     FROM "Order"
     WHERE status <> 'CANCELLED' AND "createdAt" >= ${utc(from)} ${sellerScopeSql(sellerUserId)}
@@ -140,9 +150,10 @@ export async function dailySales(from: Date, sellerUserId?: string | null) {
 
 /** Buyurtma bo'yicha yig'ilgan/kelishilgan summa (so'mda) - to'lov ulushi uchun */
 export async function collectionTotals(sellerUserId?: string | null) {
+  const fx = await currentUsdRate();
   const r = await prisma.$queryRaw<{ agreed: number; paid: number; n: number }[]>`
-    SELECT COALESCE(SUM(${AGREED_UZS}), 0)::float AS agreed,
-           COALESCE(SUM(${PAID_UZS}), 0)::float AS paid,
+    SELECT COALESCE(SUM(${agreedUzs(fx)}), 0)::float AS agreed,
+           COALESCE(SUM(${paidUzs(fx)}), 0)::float AS paid,
            COUNT(*)::int AS n
     FROM "Order"
     WHERE status <> 'CANCELLED' ${sellerScopeSql(sellerUserId)}
@@ -151,20 +162,22 @@ export async function collectionTotals(sellerUserId?: string | null) {
 }
 
 export async function topClientsByAmount(limit: number, sellerUserId?: string | null) {
+  const fx = await currentUsdRate();
   return prisma.$queryRaw<{ clientId: string; s: number }[]>`
-    SELECT "clientId", COALESCE(SUM(${AGREED_UZS}), 0)::float AS s
+    SELECT "clientId", COALESCE(SUM(${agreedUzs(fx)}), 0)::float AS s
     FROM "Order"
     WHERE status <> 'CANCELLED' AND "clientId" IS NOT NULL ${sellerScopeSql(sellerUserId)}
     GROUP BY "clientId"
-    HAVING COALESCE(SUM(${AGREED_UZS}), 0) > 0
+    HAVING COALESCE(SUM(${agreedUzs(fx)}), 0) > 0
     ORDER BY s DESC
     LIMIT ${limit}
   `;
 }
 
 export async function salesByStatus(range: Range) {
+  const fx = await currentUsdRate();
   return prisma.$queryRaw<{ status: OrderStatus; n: number; s: number }[]>`
-    SELECT status::text AS status, COUNT(*)::int AS n, COALESCE(SUM(${AGREED_UZS}), 0)::float AS s
+    SELECT status::text AS status, COUNT(*)::int AS n, COALESCE(SUM(${agreedUzs(fx)}), 0)::float AS s
     FROM "Order"
     WHERE ${rangeSql('"createdAt"', range)}
     GROUP BY status
@@ -173,8 +186,9 @@ export async function salesByStatus(range: Range) {
 }
 
 export async function salesBySeller(range: Range, limit = 10) {
+  const fx = await currentUsdRate();
   return prisma.$queryRaw<{ sellerId: string; n: number; s: number }[]>`
-    SELECT "sellerEmployeeId" AS "sellerId", COUNT(*)::int AS n, COALESCE(SUM(${AGREED_UZS}), 0)::float AS s
+    SELECT "sellerEmployeeId" AS "sellerId", COUNT(*)::int AS n, COALESCE(SUM(${agreedUzs(fx)}), 0)::float AS s
     FROM "Order"
     WHERE status <> 'CANCELLED' AND "sellerEmployeeId" IS NOT NULL AND ${rangeSql('"createdAt"', range)}
     GROUP BY "sellerEmployeeId"
@@ -185,10 +199,11 @@ export async function salesBySeller(range: Range, limit = 10) {
 
 /** Eng ko'p sotilgan mahsulotlar (tushum bo'yicha), miqdor o'z birligida */
 export async function topProductsByRevenue(range: Range, limit = 10) {
+  const fx = await currentUsdRate();
   return prisma.$queryRaw<{ id: string; unit: UnitType; qty: number; revenue: number }[]>`
     SELECT i."catalogProductId" AS id, i."unitType"::text AS unit,
            SUM(i.quantity)::float AS qty,
-           COALESCE(SUM(i.quantity * i."unitPrice" * (CASE WHEN i.currency = 'UZS' THEN 1 ELSE COALESCE(o."exchangeRateSnapshot", 0) END)), 0)::float AS revenue
+           COALESCE(SUM(i.quantity * i."unitPrice" * (CASE WHEN i.currency = 'UZS' THEN 1 ELSE ${fxExpr(fx, 'o."exchangeRateSnapshot"')} END)), 0)::float AS revenue
     FROM "OrderItem" i JOIN "Order" o ON o.id = i."orderId"
     WHERE o.status <> 'CANCELLED' AND ${rangeSql('o."createdAt"', range)}
     GROUP BY i."catalogProductId", i."unitType"
@@ -384,9 +399,50 @@ export function itemCostUzs(item: CostedItem, usdRate: number | null): { cost: n
 }
 
 /** Buyurtma summasi so'mda (SQL bilan bir xil qoida: valyutali buyurtma kursi yo'q bo'lsa 0) */
-export function orderAmountUzs(o: { agreedAmount: number | null; orderCurrency: string; exchangeRateSnapshot: number | null }): number {
+export function orderAmountUzs(
+  o: { agreedAmount: number | null; orderCurrency: string; exchangeRateSnapshot: number | null },
+  fallbackRate: number | null = null
+): number {
   const a = o.agreedAmount ?? 0;
-  return o.orderCurrency === "UZS" ? a : a * (o.exchangeRateSnapshot ?? 0);
+  return o.orderCurrency === "UZS" ? a : a * (o.exchangeRateSnapshot && o.exchangeRateSnapshot > 0 ? o.exchangeRateSnapshot : (fallbackRate ?? 0));
+}
+
+export interface CostMovement {
+  type: string;
+  qty: number;
+  reason: string | null;
+  inventoryLot: { cost: number | null; costCurrency: string } | null;
+}
+
+/**
+ * Buyurtmaning haqiqiy tannarxi: ombor harakatlari (StockMovement) bo'yicha
+ * sof miqdor (OUT - IN) x partiya tannarxi. MANUFACTURING buyurtmada faqat xomashyo
+ * (BOM), qolgan turlarda sotuv (SALE) hisoblanadi - tayyor mahsulot ikki marta sanalmasin.
+ * Harakat yo'q bo'lsa null (eski ma'lumot - taxminiy hisobga o'tiladi).
+ */
+export function movementCostUzs(
+  orderType: string,
+  movements: CostMovement[],
+  usdRate: number | null
+): { cost: number; missing: boolean } | null {
+  const out = orderType === "MANUFACTURING" ? STOCK_REASON.BOM_OUT : STOCK_REASON.SALE_OUT;
+  const back = orderType === "MANUFACTURING" ? STOCK_REASON.BOM_RETURN : STOCK_REASON.SALE_RETURN;
+  let cost = 0;
+  let missing = false;
+  let any = false;
+  for (const m of movements) {
+    const sign = m.reason === out && m.type === "OUT" ? 1 : m.reason === back && m.type === "IN" ? -1 : 0;
+    if (sign === 0) continue;
+    any = true;
+    const c = m.inventoryLot?.cost ?? 0;
+    const u = c > 0 ? toUzs(c, m.inventoryLot?.costCurrency ?? "UZS", usdRate) : null;
+    if (u === null) {
+      missing = true;
+      continue;
+    }
+    cost += sign * m.qty * u;
+  }
+  return any ? { cost, missing } : null;
 }
 
 export function marginPercent(revenue: number, profit: number): number {
@@ -430,6 +486,11 @@ export async function clientMarginRows(range: { from: Date; to: Date }): Promise
       deliveryCost: true,
       deliveryCostCurrency: true,
       client: { select: { name: true } },
+      type: true,
+      stockMovements: {
+        where: { reason: { in: [STOCK_REASON.BOM_OUT, STOCK_REASON.BOM_RETURN, STOCK_REASON.SALE_OUT, STOCK_REASON.SALE_RETURN] } },
+        select: { type: true, qty: true, reason: true, inventoryLot: { select: { cost: true, costCurrency: true } } },
+      },
       items: {
         select: {
           quantity: true,
@@ -473,10 +534,12 @@ export async function clientMarginRows(range: { from: Date; to: Date }): Promise
   for (const o of orders) {
     const key = o.clientId ?? "__none__";
     const rate = o.exchangeRateSnapshot && o.exchangeRateSnapshot > 0 ? o.exchangeRateSnapshot : usdRate;
-    const revenue = orderAmountUzs(o);
+    const revenue = orderAmountUzs(o, usdRate);
     let cogs = 0;
     let missingCost = 0;
-    for (const it of o.items) {
+    // Haqiqiy sarf (ombor harakatlari) bo'lsa - shu; yo'q bo'lsa taxminiy hisob
+    const real = movementCostUzs(o.type, o.stockMovements, rate);
+    for (const it of real ? [] : o.items) {
       const p = it.catalogProduct;
       const res = itemCostUzs(
         {
@@ -503,6 +566,10 @@ export async function clientMarginRows(range: { from: Date; to: Date }): Promise
       );
       cogs += res.cost;
       if (res.missing) missingCost += 1;
+    }
+    if (real) {
+      cogs = real.cost;
+      if (real.missing) missingCost += 1;
     }
     const delivery =
       (o.deliveryCost ?? 0) > 0 ? (toUzs(o.deliveryCost as number, o.deliveryCostCurrency ?? "UZS", rate) ?? 0) : 0;

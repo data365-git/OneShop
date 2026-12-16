@@ -12,7 +12,7 @@
 //    qilmagan - bu bizning ustunligimiz).
 
 import type { Prisma } from "@prisma/client";
-import { consumeForOrder, restoreForOrder } from "./stock";
+import { consumeForOrder, restoreForOrder, netConsumedByLot, type ProducedLine, type StockShortage } from "./stock";
 
 export interface MaterialRequirement {
   materialProductId: string;
@@ -94,7 +94,8 @@ export async function computeRecipeRequirements(
     }),
     tx.inventoryLot.groupBy({
       by: ["catalogProductId"],
-      where: { catalogProductId: { in: materialIds } },
+      // Faqat faol partiyalar - iste'mol (consumeFifo) ham faqat shularni oladi
+      where: { catalogProductId: { in: materialIds }, status: "active" },
       _sum: { qty: true },
     }),
   ]);
@@ -137,24 +138,28 @@ export async function consumeMaterialsForOrder(
   tx: Prisma.TransactionClient,
   orderId: string,
   userId?: string
-): Promise<LowStockHit[]> {
+): Promise<{ lowStock: LowStockHit[]; shortages: StockShortage[] }> {
   // Idempotent va net hisobli umumiy yordamchi (lib/stock.ts): buyurtma
   // xomashyoni allaqachon olgan bo'lsa, ikkinchi marta ayirilmaydi.
   const reqs = await computeRecipeRequirements(tx, orderId);
   const units = new Map(reqs.map((r) => [r.materialProductId, r.unit]));
-  const { lowStock } = await consumeForOrder(
+  const { lowStock, shortages } = await consumeForOrder(
     tx,
     orderId,
     "BOM",
     reqs.map((r) => ({ catalogProductId: r.materialProductId, qty: r.requiredQty, name: r.materialName })),
     userId
   );
-  // Yetishmovchilik BLOKLAMAYDI - ogohlantirish PROCESSING bosqichida berilgan.
-  return lowStock.map((a) => ({
-    materialName: a.name,
-    remainingQty: a.remaining,
-    unit: units.get(a.catalogProductId) ?? "",
-  }));
+  // Yetishmovchilik BLOKLAMAYDI, lekin READY bosqichida ham qaytariladi -
+  // chaqiruvchi ogohlantiradi va bildirishnoma yozadi.
+  return {
+    lowStock: lowStock.map((a) => ({
+      materialName: a.name,
+      remainingQty: a.remaining,
+      unit: units.get(a.catalogProductId) ?? "",
+    })),
+    shortages,
+  };
 }
 
 /**
@@ -169,4 +174,91 @@ export async function restoreMaterialsForOrder(
   userId?: string
 ): Promise<void> {
   await restoreForOrder(tx, orderId, "BOM", userId);
+}
+
+/**
+ * Tayyor mahsulot kirimi rejasi: retsepti bor har bir buyurtma qatori
+ * omborga shu miqdorda kiradi. Tannarx (UZS, bir birlik) - shu buyurtma
+ * HAQIQATDA sarflagan xomashyo partiyalari narxidan, qatorlar orasida
+ * retsept bo'yicha taqsimlanadi. USD partiya `usdRate` bilan aylantiriladi;
+ * kurs yo'q bo'lsa yoki partiya narxi noma'lum bo'lsa - tannarx null.
+ */
+export async function planProduction(
+  tx: Prisma.TransactionClient,
+  orderId: string,
+  usdRate: number | null
+): Promise<ProducedLine[]> {
+  const items = await tx.orderItem.findMany({
+    where: { orderId },
+    select: {
+      catalogProductId: true,
+      quantity: true,
+      recipeId: true,
+      unitType: true,
+      catalogProduct: { select: { warehouseId: true, unitType: true } },
+    },
+  });
+
+  // Sarflangan xomashyo: material -> { qty, costUzs, known }
+  const consumed = await netConsumedByLot(tx, orderId, "BOM");
+  const lots = consumed.size
+    ? await tx.inventoryLot.findMany({
+        where: { id: { in: [...consumed.keys()] } },
+        select: { id: true, cost: true, costCurrency: true, warehouseId: true },
+      })
+    : [];
+  const lotMap = new Map(lots.map((l) => [l.id, l]));
+  const perMat = new Map<string, { qty: number; cost: number; known: boolean }>();
+  let fallbackWarehouse: string | null = null;
+  for (const [lotId, v] of consumed) {
+    const lot = lotMap.get(lotId);
+    fallbackWarehouse ??= lot?.warehouseId ?? v.warehouseId;
+    const cur = perMat.get(v.catalogProductId) ?? { qty: 0, cost: 0, known: true };
+    cur.qty += v.qty;
+    const rate = lot?.costCurrency === "USD" ? usdRate : 1;
+    if (lot?.cost == null || rate == null) cur.known = false;
+    else cur.cost += v.qty * lot.cost * rate;
+    perMat.set(v.catalogProductId, cur);
+  }
+  if (!fallbackWarehouse) {
+    const wh = await tx.warehouse.findFirst({ where: { isActive: true }, orderBy: { createdAt: "asc" }, select: { id: true } });
+    fallbackWarehouse = wh?.id ?? null;
+  }
+
+  const lines: ProducedLine[] = [];
+  for (const item of items) {
+    if (!item.catalogProductId || !(item.quantity > 0)) continue;
+    const recipe = item.recipeId
+      ? await tx.recipe.findUnique({ where: { id: item.recipeId }, include: { ingredients: true } })
+      : await tx.recipe.findFirst({
+          where: { catalogProductId: item.catalogProductId, isActive: true },
+          orderBy: { createdAt: "asc" },
+          include: { ingredients: true },
+        });
+    if (!recipe) continue; // retseptsiz qator ishlab chiqarilmaydi (savdo tovari)
+    const warehouseId = item.catalogProduct?.warehouseId ?? fallbackWarehouse;
+    if (!warehouseId) continue;
+
+    const converted = convertQty(item.quantity, item.unitType, recipe.outputUnit);
+    const scale = (converted ?? item.quantity) / (recipe.outputQty || 1);
+    let cost = 0;
+    let known = recipe.ingredients.length > 0;
+    for (const ing of recipe.ingredients) {
+      const need = ing.quantity * (1 + ing.wastePercent / 100) * scale;
+      const m = perMat.get(ing.materialProductId);
+      if (!m || !m.known || m.qty <= 0) {
+        known = false;
+        continue;
+      }
+      cost += need * (m.cost / m.qty);
+    }
+    lines.push({
+      catalogProductId: item.catalogProductId,
+      qty: item.quantity,
+      warehouseId,
+      unitType: item.unitType ?? item.catalogProduct?.unitType,
+      unitCostUzs: known ? Math.round((cost / item.quantity) * 100) / 100 : null,
+    });
+  }
+  return lines;
 }

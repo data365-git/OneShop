@@ -593,16 +593,45 @@ async function submitOrder(
     const profile = await prisma.clientProfile.findUnique({
       where: { counterpartyId: client.id },
     });
-    // Kredit limiti oshsa ham buyurtmani RAD ETMAYMIZ - menejerga ogohlantirish
-    // bilan tushadi, qaror menejerda.
-    let limitNote = "";
+    // Kredit limiti oshsa buyurtma RAD ETILADI (veb-marshrut assertCreditLimit bilan bir xil);
+    // savat (qoralama) saqlanadi - mijoz keyinroq qayta urinishi mumkin, menejerga xabar boriladi.
+    const limitNote = "";
     if (profile?.creditLimitEnabled && profile.creditLimit != null) {
       // ERPdagi bilan bir xil hisob (lib/debts): valyutali qarz kurs bilan so'mga o'giriladi
       const rate = await latestUsdRate("UZS");
       const debt = (await clientDebt(prisma, client.id)).byCurrency;
-      const limit = profile.creditLimitCurrency === "UZS" ? profile.creditLimit : rate ? profile.creditLimit * rate : null;
-      if (limit !== null && debtInUzs(debt, rate).uzs + total > limit + 0.01) {
-        limitNote = `⚠️ Kredit limiti oshadi: joriy qarz ${formatDebt(debt, "0")} + yangi ${money(total)} > limit ${money(limit)}`;
+      const cur = debtInUzs(debt, rate);
+      const limit =
+        profile.creditLimitCurrency === "UZS"
+          ? profile.creditLimit
+          : profile.creditLimitCurrency === "USD" && rate
+            ? profile.creditLimit * rate
+            : null;
+      if (limit !== null && cur.uzs + total > limit + 0.01) {
+        const note = `⚠️ Kredit limiti oshgani uchun buyurtma QABUL QILINMADI: joriy qarz ${formatDebt(debt, "0")} + yangi ${money(total)} > limit ${money(limit)}`;
+        notifyGroup(
+          `⛔ <b>Telegram buyurtma rad etildi</b>\n` +
+            `👤 ${escape(client.name)} - ${escape(formatPhone(client.phone))}\n` +
+            `💰 ${money(total)}\n${escape(note)}`
+        );
+        try {
+          await prisma.notification.create({
+            data: {
+              type: "WARNING",
+              title: `⛔ Kredit limiti oshdi - ${client.name}`,
+              body: `Telegram buyurtma (${money(total)}) rad etildi.\n${note}`,
+              link: `/mijozlar/${client.id}`,
+            },
+          });
+        } catch (e) {
+          console.error("[client order] limit bildirishnomasi:", e instanceof Error ? e.message : e);
+        }
+        await sendMessage(
+          chatId,
+          "⚠️ Kechirasiz, buyurtmangizni hozir qabul qila olmaymiz: qarz limitingiz oshib ketadi.\n" +
+            "Iltimos, qarzni to'lang yoki menejerimiz bilan bog'laning. Savatingiz saqlandi - keyinroq qayta urinib ko'rishingiz mumkin."
+        ).catch(() => {});
+        return "Qarz limiti oshgan - buyurtma qabul qilinmadi";
       }
     }
 

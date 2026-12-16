@@ -1,18 +1,13 @@
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { handleError, jsonErr, jsonOk, requireApiPermission } from "@/lib/api";
-import { canTransition, stockEffect } from "@/lib/state-machine";
+import { ApiError, handleError, jsonErr, jsonOk, requireApiPermission } from "@/lib/api";
+import { canTransition } from "@/lib/state-machine";
 import { orderStatusLabel } from "@/lib/labels";
 import { sellerScope } from "../../helpers";
 import { applyPaymentChange } from "@/lib/finance";
 import { txTypeFor, EFFECTIVE_PAYMENT_WHERE, directionOf } from "@/lib/finance-core";
-import { consumeForOrder, restoreForOrder, shortageText } from "@/lib/stock";
-import {
-  computeRecipeRequirements,
-  consumeMaterialsForOrder,
-  restoreMaterialsForOrder,
-  type LowStockHit,
-} from "@/lib/production";
+import { computeRecipeRequirements, type LowStockHit } from "@/lib/production";
+import { applyOrderStockEffects } from "@/lib/order-stock";
 import { notifyGroup, escape } from "@/lib/telegram";
 import { orderStatusChanged } from "@/lib/bot/notify";
 
@@ -58,6 +53,10 @@ export async function POST(
     });
     if (!order) return jsonErr("Buyurtma topilmadi", 404);
 
+    if (order.status === to) {
+      return jsonErr("Buyurtma allaqachon shu holatda", 409, "SAME_STATUS");
+    }
+
     if (!canTransition(order.type, order.status, to)) {
       return jsonErr(
         `"${orderStatusLabel[order.status]}" holatidan "${orderStatusLabel[to]}" holatiga o'tishga ruxsat yo'q`,
@@ -81,8 +80,10 @@ export async function POST(
     let lowStockHits: LowStockHit[] = [];
 
     await prisma.$transaction(async (tx) => {
-      await tx.order.update({
-        where: { id },
+      // Holat shu orada o'zgarmagan bo'lsagina yoziladi (ikki marta bosish,
+      // bir vaqtda ikki foydalanuvchi) - aks holda hech narsa o'zgarmaydi.
+      const upd = await tx.order.updateMany({
+        where: { id, status: order.status },
         data: {
           status: to,
           // Yetkazilgan sana: oxirgi bosqichga kirganda yoziladi, orqaga
@@ -94,6 +95,9 @@ export async function POST(
               : {}),
         },
       });
+      if (upd.count !== 1) {
+        throw new ApiError("Buyurtma holati boshqa joyda o'zgartirildi - sahifani yangilang", 409, "STATUS_CHANGED");
+      }
       await tx.orderStatusHistory.create({
         data: {
           orderId: id,
@@ -157,29 +161,10 @@ export async function POST(
         await tx.order.update({ where: { id }, data: { paidAmount: 0 } });
       }
 
-      // Ombor: qachon ayirish/qaytarish - lib/state-machine.ts stockEffect.
-      // Net hisob (lib/stock.ts) tufayli oldinga-orqaga o'tish qoldiqni
-      // ikki marta o'zgartirmaydi.
-      const effect = stockEffect(order.type, order.status, to);
-      if (effect?.kind === "SALE") {
-        if (effect.action === "consume") {
-          const res = await consumeForOrder(
-            tx,
-            id,
-            "SALE",
-            order.items.map((it) => ({
-              catalogProductId: it.catalogProductId,
-              qty: it.quantity,
-              name: it.productNameSnapshot,
-            })),
-            session.id
-          );
-          shortageWarning = shortageText(res.shortages);
-          lowStockHits = res.lowStock.map((a) => ({ materialName: a.name, remainingQty: a.remaining, unit: "" }));
-        } else {
-          await restoreForOrder(tx, id, "SALE", session.id);
-        }
-      }
+      // Ombor (xomashyo, tayyor mahsulot, sotuv) - lib/order-stock.ts
+      const stock = await applyOrderStockEffects(tx, order, order.status, to, session.id);
+      shortageWarning = stock.shortageWarning;
+      lowStockHits = stock.lowStockHits;
 
       if (!isManufacturing) return;
 
@@ -201,16 +186,6 @@ export async function POST(
             },
           });
         }
-      }
-
-      // READY/DELIVERED'ga kirganda - xomashyoni ayiradi. READY -> DELIVERED
-      // ayirilgan holda qoladi (avval bu o'tish xato bilan xomashyoni
-      // omborga qaytarib yuborardi). Oldingi bosqichga yoki bekorga - qaytadi.
-      if (effect?.kind === "BOM" && effect.action === "consume") {
-        lowStockHits = await consumeMaterialsForOrder(tx, id, session.id);
-      }
-      if (effect?.kind === "BOM" && effect.action === "restore") {
-        await restoreMaterialsForOrder(tx, id, session.id);
       }
     });
 

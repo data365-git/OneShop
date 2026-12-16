@@ -2,6 +2,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { handleError, jsonErr, jsonOk, requireApiPermission } from "@/lib/api";
 import { STOCK_REASON } from "@/lib/stock";
+import { addSupplierLotDebt } from "@/lib/finance";
 import { goodsReceived } from "@/lib/bot/notify";
 
 const Receive = z.object({
@@ -34,6 +35,7 @@ export async function POST(req: Request) {
     if (!warehouse || !warehouse.isActive) return jsonErr("Ombor topilmadi yoki yopilgan", 404, "NOT_FOUND");
     if (body.supplierId && !supplier) return jsonErr("Yetkazib beruvchi topilmadi", 404, "NOT_FOUND");
 
+    let debtWarning: string | null = null;
     const roll = await prisma.$transaction(async (tx) => {
       const r = await tx.inventoryRoll.create({
         data: {
@@ -63,6 +65,17 @@ export async function POST(req: Request) {
           createdById: session.id,
         },
       });
+      // Ta'minotchidan rulon - unga qarzimiz oshadi (tannarx butun rulon uchun)
+      if (supplier && body.cost && body.cost > 0) {
+        debtWarning = await addSupplierLotDebt(tx, {
+          supplierId: supplier.id,
+          lotId: r.id,
+          amount: body.cost,
+          currency: body.costCurrency,
+          userId: session.id,
+          label: `${product.name} rulon${body.batchNumber ? `, ${body.batchNumber}` : ""}`,
+        });
+      }
       return r;
     });
     await prisma.log.create({
@@ -74,7 +87,7 @@ export async function POST(req: Request) {
       },
     });
     goodsReceived(supplier?.id, `${product.name} - rulon ${body.totalWidthMm} mm × ${body.totalLengthMm / 1000} m`, body.batchNumber);
-    return jsonOk({ roll });
+    return jsonOk({ roll, warning: debtWarning });
   } catch (e) {
     return handleError(e);
   }

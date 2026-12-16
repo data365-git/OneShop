@@ -318,6 +318,8 @@ export interface CreditorPayment {
   status: PaymentStatus;
   currency: string;
   counterpartyId?: string | null;
+  /** To'lov paytidagi dollar ekvivalenti - boshqa valyutadagi qarzga aylantirish uchun */
+  usdAmount?: number | null;
   deletedAt?: Date | string | null;
   voidedAt?: Date | string | null;
 }
@@ -325,6 +327,18 @@ export interface CreditorPayment {
 export interface CreditorParty {
   type: string;
   balanceCurrency: string;
+  /** Qarz valyutasining kursi (1 USD = ?), qarz dollarda bo'lmasa */
+  usdRate?: number | null;
+}
+
+/** To'lov summasini kontragent qarzi valyutasiga o'tkazadi (imkoni bo'lmasa null) */
+export function amountInPartyCurrency(p: CreditorPayment, party: CreditorParty): number | null {
+  if (party.balanceCurrency === p.currency) return p.amount;
+  const usd = p.currency === "USD" ? p.amount : p.usdAmount;
+  if (usd == null || !(usd > 0)) return null;
+  if (party.balanceCurrency === "USD") return round2(usd);
+  if (!party.usdRate || party.usdRate <= 0) return null;
+  return round2(usd * party.usdRate);
 }
 
 export interface CreditorEffects {
@@ -346,18 +360,17 @@ export function creditorEffects(
   const party = parties[p.counterpartyId];
   if (!party || !(CREDITOR_TYPES as readonly string[]).includes(party.type)) return out;
   const dir = directionOf(p.type);
-  let delta = 0;
-  if (dir === "OUT") delta = -p.amount;
-  else if (dir === "IN" && party.type === "LENDER") delta = p.amount;
-  else return out;
-  if (party.balanceCurrency !== p.currency) {
+  if (dir !== "OUT" && !(dir === "IN" && party.type === "LENDER")) return out;
+  // Boshqa valyutadagi to'lov to'lov kursi bo'yicha qarz valyutasiga aylantiriladi
+  const amount = amountInPartyCurrency(p, party);
+  if (amount == null) {
     const name = partyNames[p.counterpartyId] ?? "Kontragent";
     out.warnings.push(
-      `${name} qarzi ${party.balanceCurrency}da yuritiladi, to'lov ${p.currency}da - qarz balansiga qo'shilmadi`
+      `${name} qarzi ${party.balanceCurrency}da yuritiladi, to'lov ${p.currency}da va kurs noma'lum - qarz balansiga qo'shilmadi`
     );
     return out;
   }
-  add(out.deltas, p.counterpartyId, delta);
+  add(out.deltas, p.counterpartyId, dir === "OUT" ? -amount : amount);
   return out;
 }
 
