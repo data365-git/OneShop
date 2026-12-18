@@ -1,3 +1,5 @@
+import { redirect } from "next/navigation";
+import { CRM_ENABLED } from "@/lib/features";
 import type { Prisma } from "@prisma/client";
 import PageHeader from "@/components/page-header";
 import ListToolbar from "@/components/list-toolbar";
@@ -22,6 +24,7 @@ export default async function CrmPage({
 }: {
   searchParams: Promise<{ q?: string; source?: string; sort?: string }>;
 }) {
+  if (!CRM_ENABLED) redirect("/");
   const sp = await searchParams;
   const session = await getSession();
   const canWrite = !!session && hasPermission(session, "clients.write");

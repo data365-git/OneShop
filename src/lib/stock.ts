@@ -492,3 +492,31 @@ export function shortageText(s: StockShortage[]): string | null {
     s.map((x) => `${x.name} (${+x.missing.toFixed(2)} yetmaydi)`).join("; ")
   );
 }
+
+/** Qoldiqdan ko'p so'ralgan qatorlar (sof funksiya - test qilinadi) */
+export function findOverStock(
+  lines: { catalogProductId: string; qty: number; name?: string }[],
+  stock: Map<string, number> | Record<string, number>
+): { catalogProductId: string; name: string; requested: number; available: number }[] {
+  const get = (id: string) => (stock instanceof Map ? stock.get(id) : stock[id]) ?? 0;
+  const merged = new Map<string, { qty: number; name: string }>();
+  for (const l of lines) {
+    if (!l.catalogProductId || !(l.qty > 0)) continue;
+    const cur = merged.get(l.catalogProductId);
+    if (cur) cur.qty += l.qty;
+    else merged.set(l.catalogProductId, { qty: l.qty, name: l.name ?? l.catalogProductId });
+  }
+  const out = [];
+  for (const [id, m] of merged) {
+    const available = Math.max(0, get(id));
+    if (m.qty > available + 1e-9) out.push({ catalogProductId: id, name: m.name, requested: m.qty, available });
+  }
+  return out;
+}
+
+export function overStockText(rows: ReturnType<typeof findOverStock>): string {
+  return (
+    "Omborda yetarli emas: " +
+    rows.map((r) => `${r.name} - omborda ${+r.available.toFixed(3)}, so'ralgan ${+r.requested.toFixed(3)}`).join("; ")
+  );
+}

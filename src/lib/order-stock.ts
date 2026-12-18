@@ -15,10 +15,12 @@
 // Hammasi net-hisobli va idempotent (lib/stock.ts) - oldinga-orqaga o'tish
 // qoldiqni ikki marta o'zgartirmaydi.
 //
-// Yetishmovchilik BLOKLAMAYDI (loyiha qarori: "yetmasa - ogohlantirish"),
-// lekin endi har doim ogohlantirish qaytariladi va bildirishnoma yoziladi.
+// Chakana/ulgurji/POS sotuvida yetishmovchilik BLOKLAYDI (2026-12-18 qarori:
+// omborda boridan ko'p sotib bo'lmaydi). Ishlab chiqarishda xomashyo
+// yetmasa - ogohlantirish va bildirishnoma.
 
 import type { OrderStatus, OrderType, Prisma } from "@prisma/client";
+import { ApiError } from "./api";
 import { stockEffect } from "./state-machine";
 import {
   consumeForOrder,
@@ -75,8 +77,10 @@ export async function applyOrderStockEffects(
     const effect = stockEffect(order.type, from, to);
     if (effect?.kind === "SALE" && effect.action === "consume") {
       const res = await consumeForOrder(tx, order.id, "SALE", saleLines, userId);
-      const w = shortageText(res.shortages);
-      if (w) warnings.push(w);
+      // Sotuv omborda bor miqdordan ko'p bo'lolmaydi - o'tish bekor, tranzaksiya qaytadi
+      if (res.shortages.length > 0) {
+        throw new ApiError(shortageText(res.shortages) ?? "Omborda yetarli emas", 409, "INSUFFICIENT_STOCK");
+      }
       lowStockHits = res.lowStock.map((a) => ({ materialName: a.name, remainingQty: a.remaining, unit: "" }));
     } else if (effect?.kind === "SALE" && effect.action === "restore") {
       await restoreForOrder(tx, order.id, "SALE", userId);

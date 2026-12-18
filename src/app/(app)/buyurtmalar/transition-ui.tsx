@@ -75,14 +75,16 @@ export function useOrderTransition() {
       id: string,
       to: OrderStatus,
       why?: string,
-      undo?: { from: OrderStatus; type: OrderType; onUndone?: () => void }
+      undo?: { from: OrderStatus; fromStageId?: string | null; type: OrderType; onUndone?: () => void },
+      /** Kanban ustuni (tizim ustuni bo'lsa null/berilmaydi) */
+      stageId?: string | null
     ): Promise<boolean> => {
-      const post = async (target: OrderStatus, reasonText?: string): Promise<boolean> => {
+      const post = async (target: OrderStatus, reasonText?: string, toStage?: string | null): Promise<boolean> => {
         try {
           const res = await fetch(`/api/orders/${id}/transition`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ to: target, reason: reasonText }),
+            body: JSON.stringify({ to: target, reason: reasonText, stageId: toStage ?? undefined }),
           });
           const data = await res.json().catch(() => null);
           if (!data?.ok) {
@@ -102,7 +104,7 @@ export function useOrderTransition() {
         }
       };
 
-      if (!(await post(to, why))) return false;
+      if (!(await post(to, why, stageId))) return false;
 
       const from = undo?.from;
       const canUndo =
@@ -118,7 +120,7 @@ export function useOrderTransition() {
           action: {
             label: "Qaytarish",
             onClick: () => {
-              void post(from).then((ok) => {
+              void post(from, undefined, undo.fromStageId).then((ok) => {
                 if (!ok) return;
                 toast.success(`Bosqich qaytarildi: ${orderStatusLabel[from]}`);
                 undo.onUndone?.();

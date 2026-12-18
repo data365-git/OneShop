@@ -46,6 +46,7 @@ export const transferStatusChip: Record<string, string> = {
 export const WAREHOUSE_TABS = [
   { label: "Ombor", href: "/omborxona" },
   { label: "Katalog", href: "/katalog" },
+  { label: "Zakazlar", href: "/omborxona/zakazlar" },
   { label: "Prognoz", href: "/omborxona/prognoz" },
   { label: "Filiallar", href: "/filiallar" },
 ];

@@ -1,3 +1,4 @@
+import { assertStockAvailable } from "@/lib/stock-guard";
 import type { UnitType } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
@@ -169,6 +170,12 @@ export async function PATCH(
             "Bu buyurtma uchun tovar/xomashyo ombordan allaqachon ayirilgan. Avval buyurtmani oldingi bosqichga qaytaring, so'ng mahsulotlarni tahrirlang.",
             409,
             "STOCK_CONSUMED"
+          );
+        }
+        if (current.type !== "MANUFACTURING") {
+          await assertStockAvailable(
+            tx,
+            body.items.map((it) => ({ catalogProductId: it.catalogProductId, qty: it.quantity, name: it.productName }))
           );
         }
         const ids = [...new Set(body.items.map((it) => it.catalogProductId))];

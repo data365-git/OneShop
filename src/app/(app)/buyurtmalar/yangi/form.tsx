@@ -250,7 +250,24 @@ export default function NewOrderForm({
   const paidNow = paymentType === "FULL" ? grand : paymentType === "PARTIAL" ? depositValue : 0;
   const remainingDebt = Math.max(0, grand - paidNow);
 
+  // Sotuvda (chakana, ulgurji) omborda bor miqdordan ko'p kiritib bo'lmaydi.
+  // Ishlab chiqarish buyurtmasi mahsulotni o'zi tayyorlaydi - cheklanmaydi.
+  const limitsStock = type !== "MANUFACTURING";
+  function capToStock(productId: string, name: string, qty: number): number {
+    if (!limitsStock) return qty;
+    const max = Math.max(0, stock[productId] ?? 0);
+    if (qty > max) {
+      toast.error(max > 0 ? `${name}: omborda faqat ${max} bor` : `${name}: omborda qolmagan`);
+      return max;
+    }
+    return qty;
+  }
+
   function updateLine(i: number, patch: Partial<Line>) {
+    if (patch.quantity != null && lines[i]) {
+      patch = { ...patch, quantity: capToStock(lines[i].catalogProductId, lines[i].productName, patch.quantity) };
+      if (!(patch.quantity! > 0)) return;
+    }
     setLines((prev) => prev.map((l, idx) => (idx === i ? { ...l, ...patch } : l)));
   }
 
@@ -313,6 +330,7 @@ export default function NewOrderForm({
   }
 
   function setProductQty(product: CatalogOpt, qty: number) {
+    qty = capToStock(product.id, product.name, qty);
     setLines((prev) => {
       const idx = prev.findIndex((l) => l.catalogProductId === product.id);
       if (qty <= 0) {
@@ -813,11 +831,20 @@ export default function NewOrderForm({
                           {p.name.slice(0, 1).toUpperCase()}
                         </span>
                         <span className="flex-1 min-w-0">
-                          <span className="block font-semibold text-sm truncate">{p.name}</span>
+                          <span className="flex items-center gap-2 min-w-0">
+                            <span
+                              className={`shrink-0 chip tabular-nums font-bold ${
+                                (stock[p.id] ?? 0) < 10 ? "bg-danger/10 text-danger" : "bg-emerald-50 text-emerald-700"
+                              }`}
+                              title="Omborda qoldiq"
+                            >
+                              {stock[p.id] ?? 0} {p.unitType.toLowerCase()}
+                            </span>
+                            <span className="font-semibold text-sm truncate">{p.name}</span>
+                          </span>
                           <span className="block text-xs text-ink-soft">
-                            SKU {p.sku} · {p.unitType.toLowerCase()} ·{" "}
+                            SKU {p.sku} ·{" "}
                             {formatMoney(p.basePrice ?? 0, p.basePriceCurrency)}
-                            {type !== "MANUFACTURING" && ` · Omborda: ${stock[p.id] ?? 0}`}
                           </span>
                         </span>
                       </button>
@@ -866,16 +893,16 @@ export default function NewOrderForm({
                 >
                   <div className="sm:col-span-4 text-sm font-semibold min-w-0">
                     {l.productName}
-                    {type !== "MANUFACTURING" && l.catalogProductId in stock && (
-                      <span
-                        className={`block text-[11px] font-normal tabular-nums ${
-                          l.quantity > stock[l.catalogProductId] ? "text-danger" : "text-ink-soft"
-                        }`}
-                      >
-                        Omborda: {stock[l.catalogProductId]}
-                        {l.quantity > stock[l.catalogProductId] ? " - yetmaydi (baribir sotish mumkin)" : ""}
-                      </span>
-                    )}
+                    <span
+                      className={`block text-[11px] font-normal tabular-nums ${
+                        (stock[l.catalogProductId] ?? 0) < 10 || (limitsStock && l.quantity > (stock[l.catalogProductId] ?? 0))
+                          ? "text-danger"
+                          : "text-ink-soft"
+                      }`}
+                    >
+                      Omborda: {stock[l.catalogProductId] ?? 0}
+                      {limitsStock && l.quantity > (stock[l.catalogProductId] ?? 0) ? " - yetmaydi, kamaytiring" : ""}
+                    </span>
                   </div>
                   <button
                     type="button"

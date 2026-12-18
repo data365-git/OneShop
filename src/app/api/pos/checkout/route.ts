@@ -1,3 +1,4 @@
+import { assertStockAvailable } from "@/lib/stock-guard";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { ApiError, handleError, jsonOk, requireApiPermission } from "@/lib/api";
@@ -166,6 +167,10 @@ export async function POST(req: Request) {
         where: { userId: session.id },
         select: { counterpartyId: true },
       });
+      await assertStockAvailable(
+        tx,
+        body.items.map((it) => ({ catalogProductId: it.catalogProductId, qty: it.quantity, name: it.productName }))
+      );
       const order = await tx.order.create({
         data: {
           orderNumber: generateOrderNumber("PS"),

@@ -1,3 +1,4 @@
+import { ApiError } from "@/lib/api";
 // Mijoz, ta'minotchi va haydovchi bo'limlari: menyu tugmalari va xabar ostidagi tugmalar.
 import type { OrderStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -272,6 +273,7 @@ export async function handleDeliverTap(tap: Tap, p: Person | null, op: string, o
   const to = flow[flow.indexOf(o.status) + 1];
   if (!to || !canTransition(o.type, o.status, to)) return answerCallbackQuery(tap.id, "Bu buyurtmani hozir yopib bo'lmaydi", true);
   // Holat shu orada o'zgargan bo'lsa (ikki marta bosish, ofisdagi o'zgarish) - hech narsa yozilmaydi
+  let stockErr: string | null = null;
   const done = await prisma.$transaction(async (tx) => {
     const upd = await tx.order.updateMany({ where: { id: o.id, status: o.status }, data: { status: to, deliveredAt: new Date() } });
     if (upd.count !== 1) return false;
@@ -288,7 +290,12 @@ export async function handleDeliverTap(tap: Tap, p: Person | null, op: string, o
       },
     });
     return true;
+  }).catch((e: unknown) => {
+    // Omborda tovar yetmasa (INSUFFICIENT_STOCK) - holat o'zgarmaydi, haydovchiga aytiladi
+    if (e instanceof ApiError) { stockErr = e.message; return false; }
+    throw e;
   });
+  if (stockErr) return answerCallbackQuery(tap.id, `${stockErr}. Ofisga xabar bering`, true);
   if (!done) return answerCallbackQuery(tap.id, "Allaqachon belgilangan");
   // Avval guruh va mijoz (fonda), keyin haydovchining ekrani: Telegram xatosi ularni to'xtatib qolmasin
   orderStatusChanged(o.id, o.status, to);

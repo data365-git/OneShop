@@ -1,5 +1,33 @@
 [
   {
+    "id": "2026-12-18-qoldiqdan-kop-sotib-bolmaydi",
+    "date": "2026-12-18",
+    "area": "savdo",
+    "where": "Buyurtmalar - Yangi buyurtma, Kassa, Telegram bot",
+    "text": "Mahsulot tanlashda omborda qancha borligi birinchi ko'rinadi, 10 tadan kam bo'lsa qizil bilan belgilanadi. Sotuvda omborda bor miqdordan ko'p kiritib bo'lmaydi: formada miqdor qoldiqqa tushiriladi, server ham rad etadi (buyurtma, tahrirlash, holat o'zgarishi, kassa va Telegram bot). Ishlab chiqarish buyurtmasi bundan mustasno."
+  },
+  {
+    "id": "2026-12-18-crm-yashirildi",
+    "date": "2026-12-18",
+    "area": "crm",
+    "where": "Menyu, Sozlamalar",
+    "text": "CRM bo'limi vaqtincha yashirildi: menyuda va Sozlamalarda ko'rinmaydi. Ma'lumotlar saqlanib qoladi."
+  },
+  {
+    "id": "2026-12-18-buyurtma-bosqichlari",
+    "date": "2026-12-18",
+    "area": "savdo",
+    "where": "Sozlamalar - Buyurtma bosqichlari, Buyurtmalar kanbani",
+    "text": "Buyurtmalar kanbanidagi ustunlarni boshqarish mumkin: nomini o'zgartirish, rangini tanlash, tartibini almashtirish, yashirish, arxivga olish (qaytarish mumkin) va o'zingizning ustunlaringizni qo'shish. Yangi ustun tanlangan holatning ichki bosqichi: kartani unga tashlasangiz holat va ombor qoidalari avvalgidek ishlaydi. Ustun sarlavhasidagi «...» menyusidan tez nom o'zgartirish va yashirish ham bor."
+  },
+  {
+    "id": "2026-12-18-ta-minotchiga-zakaz",
+    "date": "2026-12-18",
+    "area": "ombor",
+    "where": "/omborxona/zakazlar",
+    "text": "Endi avval ta'minotchiga zakaz beriladi, mol kelganda esa shu zakaz bo'yicha kirim qilinadi va omborga qo'shiladi. Zakaz qisman kelsa ham bo'ladi: qolgani keyin qabul qilinadi yoki kelmasa zakaz yopiladi. Oddiy to'g'ridan-to'g'ri kirim avvalgidek ishlaydi."
+  },
+  {
     "id": "2026-12-15-bot-jonli-karta",
     "date": "2026-12-15",
     "area": "savdo",

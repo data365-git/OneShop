@@ -22,36 +22,52 @@ import {
   ChevronLeft,
   ChevronRight,
   RotateCcw,
+  Pencil,
+  EyeOff,
+  Settings2,
+  Check,
+  X,
 } from "lucide-react";
 import type { OrderStatus, OrderType, Currency } from "@prisma/client";
 import { orderStatusLabel, orderTypeLabel } from "@/lib/labels";
 import { allowedTransitions, canTransition } from "@/lib/state-machine";
 import { formatMoney } from "@/lib/utils";
+import { ORDER_STAGE_COLOR_STYLE, stageColor } from "@/lib/order-stage-palette";
+import { toast } from "@/components/toast";
 import { useOrderTransition } from "./transition-ui";
 import CardMenu from "./card-menu";
 
-// Referens dizayn (isell)dagi kabi - har bir bosqich to'liq rangli sarlavha
-// panelida, o'ziga xos ikonka bilan.
-const STAGE_STYLE: Record<OrderStatus, { bg: string; icon: LucideIcon }> = {
-  YANGI_SOROV: { bg: "border-l-slate-400", icon: ClipboardList },
-  MASLAHAT_BERILDI: { bg: "border-l-slate-400", icon: MessageCircle },
-  NARX_KELISHILDI: { bg: "border-l-blue-500", icon: Tag },
-  BUYURTMA_OLINDI: { bg: "border-l-amber-500", icon: ShoppingCart },
-  YETKAZILMOQDA: { bg: "border-l-blue-500", icon: Truck },
-  YAKUNLANDI: { bg: "border-l-emerald-500", icon: CheckCircle2 },
-  PROPOSAL: { bg: "border-l-slate-400", icon: FileText },
-  NEW: { bg: "border-l-slate-400", icon: Sparkles },
-  PROCESSING: { bg: "border-l-amber-500", icon: Loader },
-  READY: { bg: "border-l-blue-500", icon: PackageCheck },
-  DELIVERED: { bg: "border-l-emerald-500", icon: CheckCheck },
-  CANCELLED: { bg: "border-l-rose-500", icon: XCircle },
+// Har bir holatning ikonkasi; rang va nom - Sozlamalar -> Buyurtma bosqichlari.
+const STAGE_ICON: Record<OrderStatus, LucideIcon> = {
+  YANGI_SOROV: ClipboardList,
+  MASLAHAT_BERILDI: MessageCircle,
+  NARX_KELISHILDI: Tag,
+  BUYURTMA_OLINDI: ShoppingCart,
+  YETKAZILMOQDA: Truck,
+  YAKUNLANDI: CheckCircle2,
+  PROPOSAL: FileText,
+  NEW: Sparkles,
+  PROCESSING: Loader,
+  READY: PackageCheck,
+  DELIVERED: CheckCheck,
+  CANCELLED: XCircle,
 };
+
+export interface KanbanColumn {
+  id: string;
+  status: OrderStatus;
+  name: string;
+  color: string;
+  isSystem: boolean;
+}
 
 export interface KanbanOrder {
   id: string;
   orderNumber: string;
   type: OrderType;
   status: OrderStatus;
+  /** Kanban ustuni; null - holatning tizim ustuni */
+  stageId: string | null;
   clientId: string | null;
   clientName: string;
   total: number;
@@ -72,14 +88,27 @@ export interface KanbanOrder {
 // yuborilmasdan, darhol xato ko'rsatiladi.
 export default function OrdersKanban({
   orders,
-  stages,
+  columns,
+  systemIds,
+  statusNames,
+  hiddenColumns,
+  canManageStages,
 }: {
   orders: KanbanOrder[];
-  // Aralash pipeline (chakana/ulgurji vs ishlab chiqarish)larni bitta
-  // kanban'da 12 ta ustunga cho'zib yubormaslik uchun — server "Turi"
-  // filteriga qarab tegishli bosqichlar ro'yxatini hisoblab beradi.
-  stages: OrderStatus[];
+  // Server "Turi" filteriga qarab tegishli ustunlarni (sozlamadagi tartib va
+  // nomlar bilan, yashirilganlarsiz) hisoblab beradi.
+  columns: KanbanColumn[];
+  /** Holat -> tizim ustuni id'si (stageId null bo'lgan buyurtmalar shu ustunga tushadi) */
+  systemIds: Partial<Record<OrderStatus, string>>;
+  /** Holat -> tizim ustuni nomi (menyu va xabarlarda) */
+  statusNames: Partial<Record<OrderStatus, string>>;
+  hiddenColumns: number;
+  canManageStages: boolean;
 }) {
+  const nameOf = (st: OrderStatus) => statusNames[st] ?? orderStatusLabel[st];
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameVal, setRenameVal] = useState("");
+  const [stageBusy, setStageBusy] = useState(false);
   const router = useRouter();
   const [items, setItems] = useState(orders);
   // Qidiruv/filtr o'zgarib, server yangi `orders` prop yuborsa — mahalliy
@@ -90,7 +119,7 @@ export default function OrdersKanban({
     setItems(orders);
   }
   const [draggingId, setDraggingId] = useState<string | null>(null);
-  const [dragOverStatus, setDragOverStatus] = useState<OrderStatus | null>(null);
+  const [dragOverId, setDragOverId] = useState<string | null>(null);
   const [, startTransition] = useTransition();
   const { ask, send, alert, Dialogs } = useOrderTransition();
   // So'rov ketayotgan kartalar: kartani xira qilamiz va ikkinchi marta ko'chirishga yo'l qo'ymaymiz
@@ -174,32 +203,114 @@ export default function OrdersKanban({
       window.removeEventListener("resize", updateScrollEdges);
     };
      
-  }, [stages.length, items.length]);
+  }, [columns.length, items.length]);
 
   function hoverScroll(dir: -1 | 1) {
     scrollDirRef.current = dir * AUTO_SCROLL_SPEED;
     startAutoScroll();
   }
 
-  const columns = stages.map((status) => ({
-    status,
+  // Buyurtma ustuni: stageId ko'rinadigan ustun bo'lsa - o'sha; aks holda
+  // (null yoki yashirilgan/arxivdagi ustun) - holatining tizim ustuni.
+  const visibleIds = new Set(columns.map((c) => c.id));
+  function columnIdOf(o: KanbanOrder): string | undefined {
+    if (o.stageId && visibleIds.has(o.stageId)) return o.stageId;
+    return systemIds[o.status];
+  }
+  const boardColumns = columns.map((col) => ({
+    col,
     // Tartib serverdan (Sozlamalar -> Saralash); hozir ko'chirilgan buyurtma
     // `items` boshiga qo'yiladi va ustun tepasida chiqadi.
-    orders: items.filter((o) => o.status === status),
+    orders: items.filter((o) => columnIdOf(o) === col.id),
   }));
 
-  async function move(id: string, targetStatus: OrderStatus) {
+  async function renameColumn(col: KanbanColumn) {
+    const name = renameVal.trim();
+    if (!name || name === col.name) return setRenamingId(null);
+    setStageBusy(true);
+    try {
+      const res = await fetch(`/api/order-stages/${col.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name }),
+      });
+      const d = await res.json().catch(() => null);
+      if (!d?.ok) return void toast.error(d?.error?.message ?? "Nomni o'zgartirib bo'lmadi");
+      setRenamingId(null);
+      startTransition(() => router.refresh());
+    } catch {
+      toast.error("Server bilan ulanib bo'lmadi");
+    } finally {
+      setStageBusy(false);
+    }
+  }
+
+  async function hideColumn(col: KanbanColumn) {
+    setStageBusy(true);
+    try {
+      const res = await fetch(`/api/order-stages/${col.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ hidden: true }),
+      });
+      const d = await res.json().catch(() => null);
+      if (!d?.ok) return void toast.error(d?.error?.message ?? "Yashirib bo'lmadi");
+      toast.success(`"${col.name}" ustuni yashirildi. Qaytarish: Sozlamalar - Buyurtma bosqichlari`);
+      startTransition(() => router.refresh());
+    } catch {
+      toast.error("Server bilan ulanib bo'lmadi");
+    } finally {
+      setStageBusy(false);
+    }
+  }
+
+  async function move(id: string, target: KanbanColumn) {
     const order = items.find((o) => o.id === id);
-    if (!order || order.status === targetStatus) return;
+    if (!order) return;
+    const targetStatus = target.status;
+    const targetStageId = target.isSystem ? null : target.id;
+    if (pending.has(id)) return;
+
+    // Holat o'zgarmaydi - faqat ustun almashadi (ombor/bildirishnoma ta'siri yo'q)
+    if (order.status === targetStatus) {
+      if (columnIdOf(order) === target.id) return;
+      const prev = items;
+      const now = new Date().toISOString();
+      setItems((cur) => [{ ...order, stageId: targetStageId, updatedAt: now }, ...cur.filter((o) => o.id !== id)]);
+      setPending((p) => new Set(p).add(id));
+      try {
+        const res = await fetch(`/api/orders/${id}/stage`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ stageId: targetStageId }),
+        });
+        const d = await res.json().catch(() => null);
+        if (!d?.ok) {
+          setItems(prev);
+          alert(d?.error?.message ?? "Ustunni o'zgartirib bo'lmadi");
+        } else {
+          startTransition(() => router.refresh());
+        }
+      } catch {
+        setItems(prev);
+        alert("Server bilan ulanib bo'lmadi. Internetni tekshirib, qayta urinib ko'ring.");
+      } finally {
+        setPending((p) => {
+          const n = new Set(p);
+          n.delete(id);
+          return n;
+        });
+      }
+      return;
+    }
 
     if (!canTransition(order.type, order.status, targetStatus)) {
       alert(
-        `"${orderStatusLabel[order.status]}" holatidan "${orderStatusLabel[targetStatus]}" holatiga to'g'ridan-to'g'ri o'tib bo'lmaydi.`
+        `"${nameOf(order.status)}" holatidan "${nameOf(targetStatus)}" holatiga to'g'ridan-to'g'ri o'tib bo'lmaydi.`
       );
       return;
     }
 
-    if (pending.has(id)) return;
     const answer = await ask(
       {
         id,
@@ -216,21 +327,28 @@ export default function OrdersKanban({
     const prev = items;
     const now = new Date().toISOString();
     setItems((cur) => [
-      { ...order, status: targetStatus, updatedAt: now },
+      { ...order, status: targetStatus, stageId: targetStageId, updatedAt: now },
       ...cur.filter((o) => o.id !== id),
     ]);
 
     setPending((p) => new Set(p).add(id));
     try {
       if (
-        await send(id, targetStatus, answer.reason, {
-          from: order.status,
-          type: order.type,
-          onUndone: () => {
-            setItems((cur) => cur.map((o) => (o.id === id ? { ...o, status: order.status } : o)));
-            startTransition(() => router.refresh());
+        await send(
+          id,
+          targetStatus,
+          answer.reason,
+          {
+            from: order.status,
+            fromStageId: order.stageId,
+            type: order.type,
+            onUndone: () => {
+              setItems((cur) => cur.map((o) => (o.id === id ? { ...o, status: order.status, stageId: order.stageId } : o)));
+              startTransition(() => router.refresh());
+            },
           },
-        })
+          targetStageId
+        )
       ) {
         startTransition(() => router.refresh());
       } else {
@@ -246,12 +364,12 @@ export default function OrdersKanban({
     }
   }
 
-  function handleDrop(targetStatus: OrderStatus) {
+  function handleDrop(target: KanbanColumn) {
     stopAutoScroll();
-    setDragOverStatus(null);
+    setDragOverId(null);
     const id = draggingId;
     setDraggingId(null);
-    if (id) void move(id, targetStatus);
+    if (id) void move(id, target);
   }
 
   /** Ustun sarlavhasidagi summa: valyuta bo'yicha alohida (so'm va $ qo'shilmaydi) */
@@ -265,6 +383,16 @@ export default function OrdersKanban({
   return (
     <div className="relative">
       {Dialogs}
+      {hiddenColumns > 0 && (
+        <p className="mb-2 text-xs text-ink-soft">
+          {hiddenColumns} ta ustun yashirilgan.{" "}
+          {canManageStages && (
+            <Link href="/sozlamalar#buyurtma-bosqichlari" className="font-semibold text-primary hover:underline">
+              Sozlamalar - Buyurtma bosqichlari
+            </Link>
+          )}
+        </p>
+      )}
       {canScrollLeft && (
         <button
           type="button"
@@ -296,43 +424,97 @@ export default function OrdersKanban({
       >
       {/* Ustunlar ekranga sig'sa - teng bo'lib to'ladi, sig'masa - yonga suriladi */}
       <div className="flex gap-3">
-        {columns.map((col) => {
-          const style = STAGE_STYLE[col.status];
-          const StageIcon = style.icon;
+        {boardColumns.map(({ col, orders: colOrders }) => {
+          const borderCls = ORDER_STAGE_COLOR_STYLE[stageColor(col.color)].border;
+          const StageIcon = STAGE_ICON[col.status];
           return (
             <div
-              key={col.status}
+              key={col.id}
               onDragOver={(e) => {
                 e.preventDefault();
-                setDragOverStatus(col.status);
+                setDragOverId(col.id);
               }}
-              onDragLeave={() => setDragOverStatus((s) => (s === col.status ? null : s))}
+              onDragLeave={() => setDragOverId((s) => (s === col.id ? null : s))}
               onDrop={(e) => {
                 e.preventDefault();
-                handleDrop(col.status);
+                handleDrop(col);
               }}
               className={`flex-1 basis-0 min-w-[260px] max-w-[380px] flex flex-col rounded-2xl bg-panel border border-border overflow-hidden ${
-                dragOverStatus === col.status ? "ring-2 ring-primary" : ""
+                dragOverId === col.id ? "ring-2 ring-primary" : ""
               }`}
             >
-              <div className={`${style.bg} border-l-[3px] border-b border-b-border px-4 py-3`}>
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2 min-w-0">
+              <div className={`${borderCls} border-l-[3px] border-b border-b-border px-4 py-3`}>
+                <div className="flex items-center justify-between gap-1">
+                  <div className="flex items-center gap-2 min-w-0 flex-1">
                     <StageIcon size={15} className="text-ink-soft shrink-0" />
-                    <span className="font-bold text-[13px] text-ink truncate">
-                      {orderStatusLabel[col.status]}
-                    </span>
+                    {renamingId === col.id ? (
+                      <form
+                        className="flex items-center gap-1 min-w-0 flex-1"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          void renameColumn(col);
+                        }}
+                      >
+                        <input
+                          autoFocus
+                          value={renameVal}
+                          maxLength={60}
+                          onChange={(e) => setRenameVal(e.target.value)}
+                          onKeyDown={(e) => e.key === "Escape" && setRenamingId(null)}
+                          aria-label="Ustun nomi"
+                          className="min-w-0 flex-1 h-7 px-2 rounded-lg border border-border bg-panel text-[13px] font-bold"
+                        />
+                        <button type="submit" disabled={stageBusy} aria-label="Saqlash" className="size-7 grid place-items-center rounded-lg hover:bg-panel-2 text-primary">
+                          <Check size={14} aria-hidden />
+                        </button>
+                        <button type="button" onClick={() => setRenamingId(null)} aria-label="Bekor qilish" className="size-7 grid place-items-center rounded-lg hover:bg-panel-2 text-ink-soft">
+                          <X size={14} aria-hidden />
+                        </button>
+                      </form>
+                    ) : (
+                      <span className="font-bold text-[13px] text-ink truncate">{col.name}</span>
+                    )}
                   </div>
                   <span className="chip bg-slate-100 text-slate-700 shrink-0 tabular-nums">
-                    {col.orders.length}
+                    {colOrders.length}
                   </span>
+                  {canManageStages && renamingId !== col.id && (
+                    <CardMenu
+                      label={`${col.name}: ustun amallari`}
+                      className="shrink-0"
+                      items={[
+                        {
+                          key: "rename",
+                          label: "Nomini o'zgartirish",
+                          icon: <Pencil size={13} aria-hidden />,
+                          onSelect: () => {
+                            setRenameVal(col.name);
+                            setRenamingId(col.id);
+                          },
+                        },
+                        {
+                          key: "hide",
+                          label: "Yashirish",
+                          icon: <EyeOff size={13} aria-hidden />,
+                          onSelect: () => void hideColumn(col),
+                        },
+                        {
+                          key: "settings",
+                          label: "Barcha bosqichlar",
+                          icon: <Settings2 size={13} aria-hidden />,
+                          separatorBefore: true,
+                          onSelect: () => router.push("/sozlamalar#buyurtma-bosqichlari"),
+                        },
+                      ]}
+                    />
+                  )}
                 </div>
                 <p className="text-xs font-semibold mt-1 text-ink-soft tabular-nums">
-                  {columnTotals(col.orders)}
+                  {columnTotals(colOrders)}
                 </p>
               </div>
               <div className="flex-1 space-y-2.5 p-3 bg-panel-2 max-h-[65vh] overflow-y-auto">
-                {col.orders.map((o) => {
+                {colOrders.map((o) => {
                   const debt = o.total - o.paidAmount;
                   const moves = allowedTransitions(o.type, o.status);
                   const busy = pending.has(o.id);
@@ -361,19 +543,33 @@ export default function OrdersKanban({
                           <CardMenu
                             label="Bosqichni o'zgartirish"
                             className="relative z-10 -mt-2 -mr-2"
-                            items={moves.map((to) => ({
-                              key: to,
-                              label:
-                                o.status === "CANCELLED"
-                                  ? `Qayta tiklash: ${orderStatusLabel[to]}`
-                                  : to === "CANCELLED"
-                                    ? "Buyurtmani bekor qilish"
-                                    : orderStatusLabel[to],
-                              icon: o.status === "CANCELLED" ? <RotateCcw size={13} aria-hidden /> : undefined,
-                              danger: to === "CANCELLED",
-                              separatorBefore: to === "CANCELLED",
-                              onSelect: () => void move(o.id, to),
-                            }))}
+                            items={[
+                              // Shu holatning boshqa ustunlari (holat o'zgarmaydi)
+                              ...columns
+                                .filter((c) => c.status === o.status && c.id !== columnIdOf(o))
+                                .map((c) => ({ key: `col-${c.id}`, label: c.name, onSelect: () => void move(o.id, c) })),
+                              ...moves.flatMap((to) => {
+                                const cols = columns.filter((c) => c.status === to);
+                                const sysId = systemIds[to];
+                                // Ustunlar yashirilgan bo'lsa ham o'tish mumkin - tizim ustuniga
+                                const targets: KanbanColumn[] = cols.length
+                                  ? cols
+                                  : [{ id: sysId ?? to, status: to, name: nameOf(to), color: "slate", isSystem: true }];
+                                return targets.map((c) => ({
+                                  key: `${to}-${c.id}`,
+                                  label:
+                                    o.status === "CANCELLED"
+                                      ? `Qayta tiklash: ${c.name}`
+                                      : to === "CANCELLED"
+                                        ? "Buyurtmani bekor qilish"
+                                        : c.name,
+                                  icon: o.status === "CANCELLED" ? <RotateCcw size={13} aria-hidden /> : undefined,
+                                  danger: to === "CANCELLED",
+                                  separatorBefore: to === "CANCELLED",
+                                  onSelect: () => void move(o.id, c),
+                                }));
+                              }),
+                            ]}
                           />
                         )}
                       </div>
@@ -409,7 +605,7 @@ export default function OrdersKanban({
                     </div>
                   );
                 })}
-                {col.orders.length === 0 && (
+                {colOrders.length === 0 && (
                   <p className="text-xs text-ink-soft text-center py-3">Bo&apos;sh</p>
                 )}
               </div>

@@ -1,4 +1,6 @@
+import { CRM_ENABLED } from "@/lib/features";
 import {
+  ClipboardList,
   Home,
   ShoppingCart,
   Package,
@@ -48,7 +50,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: "Buyurtmalar", href: "/buyurtmalar", icon: ShoppingCart },
       { label: "Kassa (POS)", href: "/pos", icon: Receipt },
       { label: "Mijozlar", href: "/mijozlar", icon: Users, matchHrefs: ["/kontragentlar"] },
-      { label: "CRM (lidlar)", href: "/crm", icon: Kanban },
+      ...(CRM_ENABLED ? [{ label: "CRM (lidlar)", href: "/crm", icon: Kanban }] : []),
     ],
   },
   {
@@ -61,6 +63,7 @@ export const NAV_GROUPS: NavGroup[] = [
         matchHrefs: ["/katalog", "/filiallar"],
         children: [
           { label: "Qoldiqlar", href: "/omborxona", icon: Boxes },
+          { label: "Zakazlar", href: "/omborxona/zakazlar", icon: ClipboardList },
           { label: "Prognoz", href: "/omborxona/prognoz", icon: TrendingUp },
           { label: "Katalog", href: "/katalog", icon: BookOpen },
           { label: "Filiallar (ko'chirish)", href: "/filiallar", icon: GitBranch },
@@ -120,6 +123,7 @@ const PAGE_LABELS: Record<string, string> = {
   "/moliya/korzina": "Korzina",
   "/moliya/prognoz": "Prognoz",
   "/omborxona/prognoz": "Prognoz",
+  "/omborxona/zakazlar": "Zakazlar",
   "/moliya/qarzdorliklar": "Qarzdorliklar",
   "/moliya/takroriy": "Takroriy to'lovlar",
   "/moliya/tranzaksiyalar": "Tranzaksiyalar",

@@ -2,7 +2,8 @@ import { parsePageSize } from "@/lib/page-size";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import PageHeader from "@/components/page-header";
-import { getSession } from "@/lib/auth";
+import { getSession, hasPermission } from "@/lib/auth";
+import { ensureOrderStages } from "@/lib/order-stages";
 import { formatDate, formatDateTime } from "@/lib/utils";
 import { orderTypeLabel, orderStatusLabel } from "@/lib/labels";
 import { Plus } from "lucide-react";
@@ -168,7 +169,7 @@ export default async function OrdersPage({
   const take = view === "table" ? pageSize : KANBAN_CAP + 1;
 
   const sortKey = sp.sort ?? (view === "kanban" ? "upd" : "new");
-  const [fetched, totalCount, sellers] = await Promise.all([
+  const [fetched, totalCount, sellers, allStages] = await Promise.all([
     prisma.order.findMany({
       where,
       orderBy:
@@ -193,6 +194,7 @@ export default async function OrdersPage({
           select: { counterpartyId: true, counterparty: { select: { name: true } } },
           orderBy: { counterparty: { name: "asc" } },
         }),
+    view === "kanban" ? ensureOrderStages() : Promise.resolve([]),
   ]);
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
   const kanbanCapped = view === "kanban" && fetched.length > KANBAN_CAP;
@@ -215,6 +217,23 @@ export default async function OrdersPage({
     (st) => !flow.includes(st) && st !== "CANCELLED"
   );
   const kanbanStages: OrderStatus[] = [...extra, ...flow, ...(hideCancelled ? [] : (["CANCELLED"] as OrderStatus[]))];
+
+  // Ustunlar: sozlamadagi tartib va nomlar; yashirilgan/arxivdagilari doskada ko'rinmaydi
+  const kanbanStatusSet = new Set(kanbanStages);
+  const boardStages = allStages.filter((st) => kanbanStatusSet.has(st.status));
+  const columns = boardStages
+    .filter((st) => !st.hidden && !st.archivedAt)
+    .map((st) => ({ id: st.id, status: st.status, name: st.name, color: st.color, isSystem: st.isSystem }));
+  const hiddenColumns = boardStages.filter((st) => st.hidden || st.archivedAt).length;
+  const systemIds: Partial<Record<OrderStatus, string>> = {};
+  const statusNames: Partial<Record<OrderStatus, string>> = {};
+  for (const st of allStages) {
+    if (st.isSystem) {
+      systemIds[st.status] = st.id;
+      statusNames[st.status] = st.name;
+    }
+  }
+  const canManageStages = !!session && hasPermission(session, "settings.write");
 
   const countLabel = totalCount;
   const subtitle =
@@ -333,12 +352,17 @@ export default async function OrdersPage({
       )}
       {view === "kanban" ? (
         <OrdersKanban
-          stages={kanbanStages}
+          columns={columns}
+          systemIds={systemIds}
+          statusNames={statusNames}
+          hiddenColumns={hiddenColumns}
+          canManageStages={canManageStages}
           orders={list.map((o) => ({
             id: o.id,
             orderNumber: o.orderNumber,
             type: o.type,
             status: o.status,
+            stageId: o.stageId,
             clientId: o.clientId,
             clientName: o.client?.name ?? o.clientNameSnapshot ?? "-",
             total: o.agreedAmount ?? 0,

@@ -36,6 +36,8 @@ const Body = z.object({
     "CANCELLED",
   ]),
   reason: z.string().optional(),
+  /** Kanban ustuni (OrderStage.id) - berilmasa holatning tizim ustuni */
+  stageId: z.string().min(1).nullish(),
 });
 
 export async function POST(
@@ -45,7 +47,7 @@ export async function POST(
   try {
     const session = await requireApiPermission("orders.write");
     const { id } = await params;
-    const { to, reason } = Body.parse(await req.json());
+    const { to, reason, stageId } = Body.parse(await req.json());
 
     const order = await prisma.order.findFirst({
       where: { id, ...sellerScope(session) },
@@ -63,6 +65,16 @@ export async function POST(
         422,
         "INVALID_TRANSITION"
       );
+    }
+
+    // Ustun berilsa: u shu holatning (to) faol ustuni bo'lishi kerak. Tizim ustuni = null.
+    let targetStageId: string | null = null;
+    if (stageId) {
+      const st = await prisma.orderStage.findUnique({ where: { id: stageId } });
+      if (!st || st.archivedAt || st.status !== to) {
+        return jsonErr("Bosqich tanlangan holatga mos emas", 422, "STAGE_STATUS_MISMATCH");
+      }
+      targetStageId = st.isSystem ? null : st.id;
     }
 
     const cancelling = to === "CANCELLED";
@@ -86,6 +98,8 @@ export async function POST(
         where: { id, status: order.status },
         data: {
           status: to,
+          // Holat o'zgarganda ustun ham yangilanadi (berilmasa tizim ustuni)
+          stageId: targetStageId,
           // Yetkazilgan sana: oxirgi bosqichga kirganda yoziladi, orqaga
           // qaytarilsa tozalanadi
           ...(to === "YAKUNLANDI" || to === "DELIVERED"

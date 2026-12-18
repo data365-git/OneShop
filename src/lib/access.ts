@@ -20,6 +20,7 @@ export const NAV_GATES: NavGate[] = [
   { href: "/pos", requires: "pos.read" },
   { href: "/omborxona", requires: "warehouse.read" },
   { href: "/omborxona/prognoz", requires: "warehouse.read" },
+  { href: "/omborxona/zakazlar", requires: "warehouse.read" },
   { href: "/katalog", requires: "catalog.read" },
   { href: "/filiallar", requires: "warehouse.read" },
   { href: "/mijozlar", requires: "clients.read" },

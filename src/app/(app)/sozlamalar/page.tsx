@@ -1,3 +1,4 @@
+import { CRM_ENABLED } from "@/lib/features";
 import { parsePageSize } from "@/lib/page-size";
 import { prisma } from "@/lib/prisma";
 import PageHeader from "@/components/page-header";
@@ -13,6 +14,7 @@ import UsersManager from "./users-manager";
 import SettingsTabs from "./settings-tabs";
 import CategoriesManager from "./categories-manager";
 import CrmStagesManager from "./crm-stages-manager";
+import OrderStagesManager from "./order-stages-manager";
 import WarehousesManager from "./warehouses-manager";
 import ExchangeRateManager from "./exchange-rate-manager";
 import TelegramSetup from "./telegram-setup";
@@ -310,15 +312,29 @@ export default async function SettingsPage({
             ),
           },
           {
-            id: "crm",
-            label: "CRM bosqichlari",
+            id: "buyurtma-bosqichlari",
+            label: "Buyurtma bosqichlari",
             anchors: [],
             content: (
-        <section id="crm" className="panel p-5 scroll-mt-20">
-          <CrmStagesManager canWrite={canWrite} />
-        </section>
+              <section id="buyurtma-bosqichlari" className="panel p-5 scroll-mt-20">
+                <OrderStagesManager canWrite={canWrite} />
+              </section>
             ),
           },
+          ...(CRM_ENABLED
+            ? [
+                {
+                  id: "crm",
+                  label: "CRM bosqichlari",
+                  anchors: [],
+                  content: (
+                    <section id="crm" className="panel p-5 scroll-mt-20">
+                      <CrmStagesManager canWrite={canWrite} />
+                    </section>
+                  ),
+                },
+              ]
+            : []),
           {
             id: "kurs",
             label: "Valyuta kursi",

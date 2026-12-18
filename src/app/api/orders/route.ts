@@ -1,3 +1,4 @@
+import { assertStockAvailable } from "@/lib/stock-guard";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { ApiError, handleError, jsonErr, jsonOk, requireApiPermission } from "@/lib/api";
@@ -202,6 +203,14 @@ export async function POST(req: Request) {
       const unitOf = new Map(products.map((p) => [p.id, p.unitType]));
       if (products.length !== productIds.length) {
         throw new ApiError("Mahsulotlardan biri katalogda topilmadi (o'chirilgan bo'lishi mumkin)", 422);
+      }
+
+      // Sotuv omborda bor miqdordan ko'p bo'lolmaydi (ishlab chiqarish bundan mustasno)
+      if (body.type !== "MANUFACTURING") {
+        await assertStockAvailable(
+          tx,
+          body.items.map((it) => ({ catalogProductId: it.catalogProductId, qty: it.quantity, name: it.productName }))
+        );
       }
 
       // Kredit limit: qarz valyuta bo'yicha hisoblanadi (lib/debts), so'mga o'giriladi

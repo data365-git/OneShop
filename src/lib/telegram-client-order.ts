@@ -1,3 +1,4 @@
+import { findOverStock, stockByProduct } from "@/lib/stock";
 // Mijoz botdan buyurtma beradi: katalog → savat → manzil → tasdiqlash.
 //
 // Faqat CLIENT roli uchun. Savat mijoz kartochkasidagi metadata.order_draft
@@ -589,6 +590,15 @@ async function submitOrder(
       return "Savat yoki narx o'zgargan. Yangi hisobni ko'rib, qayta tasdiqlang";
     }
     const total = lines.reduce((s, l) => s + l.sum, 0);
+
+    // Omborda bor miqdordan ko'p buyurtma qabul qilinmaydi (ERPdagi bilan bir xil qoida)
+    const over = findOverStock(
+      lines.map((l) => ({ catalogProductId: l.pid, qty: l.qty, name: l.name })),
+      await stockByProduct(prisma, [...new Set(lines.map((l) => l.pid))])
+    );
+    if (over.length > 0) {
+      return over.map((r) => `${r.name}: omborda faqat ${+r.available.toFixed(3)}`).join("; ") + ". Miqdorni kamaytiring";
+    }
 
     const profile = await prisma.clientProfile.findUnique({
       where: { counterpartyId: client.id },
