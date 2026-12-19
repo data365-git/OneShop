@@ -14,6 +14,7 @@
 import { Prisma } from "@prisma/client";
 import type { Currency, OrderStatus, UnitType } from "@prisma/client";
 import { prisma } from "./prisma";
+import { attendanceSummary, parseWorkSchedule, type WorkDay } from "./staff-core";
 import { clientDebts, type DebtByCurrency } from "./debts";
 import { shiftDay, tashkentToday } from "./finance-core";
 import { stockByProduct, STOCK_REASON } from "./stock";
@@ -210,6 +211,55 @@ export async function topProductsByRevenue(range: Range, limit = 10) {
     ORDER BY revenue DESC, qty DESC
     LIMIT ${limit}
   `;
+}
+
+/**
+ * Filiallar (ombor) bo'yicha savdo. Buyurtmada ombor ustuni yo'q, shuning uchun filial -
+ * buyurtmadan chiqqan tovar (StockMovement OUT) eng ko'p olingan ombor. Ombor harakati
+ * yo'q buyurtmalar id=null ("Ombor aniqlanmagan") qatoriga tushadi.
+ */
+export async function salesByBranch(range: Range) {
+  const fx = await currentUsdRate();
+  return prisma.$queryRaw<{ id: string | null; name: string | null; n: number; s: number }[]>`
+    WITH wh AS (
+      SELECT DISTINCT ON (m."orderId") m."orderId", m."warehouseId"
+      FROM "StockMovement" m
+      WHERE m.type = 'OUT' AND m."orderId" IS NOT NULL
+      GROUP BY m."orderId", m."warehouseId"
+      ORDER BY m."orderId", SUM(m.qty) DESC
+    )
+    SELECT w.id, w.name, COUNT(*)::int AS n, COALESCE(SUM(${agreedUzs(fx)}), 0)::float AS s
+    FROM "Order"
+    LEFT JOIN wh ON wh."orderId" = "Order".id
+    LEFT JOIN "Warehouse" w ON w.id = wh."warehouseId"
+    WHERE "Order".status <> 'CANCELLED' AND ${rangeSql('"Order"."createdAt"', range)}
+    GROUP BY w.id, w.name
+    ORDER BY (w.id IS NULL), s DESC, n DESC
+  `;
+}
+
+/** Davr bo'yicha kechikishlar: xodim, kechikkan kunlar va jami daqiqa (jadval va 5 daq. imtiyoz davomat sahifasi bilan bir xil) */
+export async function lateEmployeesReport(range: Range) {
+  const rows = await prisma.attendance.findMany({
+    where: { clockIn: { gte: range.from, ...(range.to ? { lt: range.to } : {}) } },
+    select: {
+      employeeId: true,
+      clockIn: true,
+      clockOut: true,
+      totalHours: true,
+      employee: { select: { workSchedule: true, counterparty: { select: { name: true } } } },
+    },
+  });
+  const by = new Map<string, { name: string; schedule: WorkDay[]; rows: typeof rows }>();
+  for (const r of rows) {
+    const g = by.get(r.employeeId) ?? { name: r.employee.counterparty.name, schedule: parseWorkSchedule(r.employee.workSchedule), rows: [] };
+    g.rows.push(r);
+    by.set(r.employeeId, g);
+  }
+  return [...by.entries()]
+    .map(([id, g]) => ({ id, name: g.name, ...attendanceSummary(g.rows, g.schedule) }))
+    .filter((x) => x.lateDays > 0)
+    .sort((a, b) => b.lateDays - a.lateDays || b.lateMinutes - a.lateMinutes || a.name.localeCompare(b.name));
 }
 
 // ── Pul oqimi (to'lovlar) ───────────────────────────────────────

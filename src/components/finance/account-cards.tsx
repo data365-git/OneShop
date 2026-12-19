@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Wallet, Landmark, Moon, Minus, TrendingUp, TrendingDown } from "lucide-react";
-import { cn, formatMoney } from "@/lib/utils";
+import { cn, formatMoney, formatMoneyRounded } from "@/lib/utils";
 import { accountTypeLabel } from "@/lib/labels";
 import { IDLE_DAYS } from "@/lib/finance-stats";
 
@@ -19,6 +19,11 @@ export interface AccountCardData {
 export function signedMoney(v: number, currency: string, plus = false): string {
   const sign = v < 0 ? "-" : plus && v > 0 ? "+" : "";
   return `${sign}${formatMoney(Math.abs(v), currency)}`;
+}
+
+/** Kartalar uchun qisqa ko'rinish (mln/mlrd); to'liq summa title'da */
+export function signedMoneyRounded(v: number, currency: string): string {
+  return `${v < 0 ? "-" : ""}${formatMoneyRounded(Math.abs(v), currency)}`;
 }
 
 /** Valyuta bo'yicha jami: "12 345 000 so'm · $1,200.00" */
@@ -96,8 +101,11 @@ export default function AccountCards({
                       </span>
                     )}
                   </div>
-                  <p className={cn("mt-3 text-[20px] font-bold tabular-nums leading-tight", a.balanceCache < 0 ? "text-danger" : "text-ink")}>
-                    {signedMoney(a.balanceCache, a.currency)}
+                  <p
+                    title={signedMoney(a.balanceCache, a.currency)}
+                    className={cn("mt-3 text-[20px] font-bold tabular-nums leading-tight", a.balanceCache < 0 ? "text-danger" : "text-ink")}
+                  >
+                    {signedMoneyRounded(a.balanceCache, a.currency)}
                   </p>
                   <p
                     className={cn(

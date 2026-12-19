@@ -50,6 +50,7 @@ export default function DebtsTable({
       amount: Object.keys(r.debt).length === 1 && (!isDebtors || r.orders === 1) ? cur?.[1] : undefined,
       description: isDebtors ? "Qarz to'lovi" : "Qarzni to'lash",
       lockKind: true,
+      showReceipt: isDebtors,
       debt: { byCurrency: r.debt as Record<string, number>, orders: isDebtors ? r.orders : undefined },
       title: isDebtors ? `To'lov qabul qilish - ${r.name}` : `To'lash - ${r.name}`,
     });

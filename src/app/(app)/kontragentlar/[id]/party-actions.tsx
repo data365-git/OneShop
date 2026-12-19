@@ -209,7 +209,7 @@ export function EditPartyButton({
                   onChange={set("customerKind")}
                   options={[
                     { value: "RETAIL", label: "Chakana" },
-                    { value: "RESELLER", label: "Qayta sotuvchi" },
+                    { value: "RESELLER", label: "Ulgurji" },
                   ]}
                 />
               </div>

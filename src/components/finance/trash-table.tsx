@@ -159,7 +159,6 @@ export default function TrashTable({
                   />
                 </th>
               )}
-              <th className="text-left px-4 py-3">Raqam</th>
               <th className="text-left px-4 py-3">Tur</th>
               <th className="text-left px-4 py-3">Sana</th>
               <th className="text-left px-4 py-3">Hisob</th>
@@ -185,7 +184,6 @@ export default function TrashTable({
                     />
                   </td>
                 )}
-                <td className="px-4 py-3 text-xs font-semibold text-ink-soft whitespace-nowrap">{r.number}</td>
                 <td className="px-4 py-3">
                   <DirBadge dir={r.dir} />
                 </td>

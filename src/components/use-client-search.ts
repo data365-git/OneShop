@@ -1,5 +1,6 @@
 "use client";
 
+import { phoneMatches } from "@/lib/phone-search-core";
 import { useEffect, useMemo, useState } from "react";
 
 export interface ClientSearchOption {
@@ -43,7 +44,7 @@ export function useClientSearch<T extends ClientSearchOption>(local: T[], query:
     const lq = q.toLowerCase();
     if (!lq) return local as ClientSearchOption[];
     const own: ClientSearchOption[] = local.filter(
-      (c) => c.name.toLowerCase().includes(lq) || (c.phone ?? "").toLowerCase().includes(lq)
+      (c) => c.name.toLowerCase().includes(lq) || (c.phone ?? "").toLowerCase().includes(lq) || phoneMatches(c.phone, q)
     );
     if (!remote || remote.q !== q) return own;
     const seen = new Set(own.map((c) => c.id));

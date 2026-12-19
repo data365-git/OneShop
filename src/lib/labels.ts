@@ -218,7 +218,7 @@ export const notifTypeLabel: Record<NotificationType, string> = {
 };
 
 export const customerKindLabel: Record<CustomerKind, string> = {
-  RESELLER: "Qayta sotuvchi",
+  RESELLER: "Ulgurji",
   RETAIL: "Chakana",
 };
 

@@ -53,3 +53,16 @@ export function splitPayments(total: number, amounts: number[]): PaymentSplit {
   const diff = total - paid;
   return { paid, debt: diff > 0.009 ? diff : 0, over: diff < -0.009 };
 }
+
+/** Minimal narx so'mda: dollar narx kurs bilan o'giriladi; narx yo'q yoki kurs yo'q bo'lsa null (ogohlantirilmaydi) */
+export function minPriceUzs(minPrice: number | null | undefined, currency: string, usdRate: number | null): number | null {
+  if (!minPrice || minPrice <= 0) return null;
+  if (currency === "UZS") return minPrice;
+  if (currency === "USD" && usdRate) return Math.round(minPrice * usdRate);
+  return null;
+}
+
+/** Kiritilgan narx minimaldan past (0 narx - hali kiritilmagan, ogohlantirilmaydi) */
+export function isBelowMin(price: number, min: number | null): boolean {
+  return min !== null && price > 0 && price < min;
+}
