@@ -1288,3 +1288,61 @@ export async function reverseSupplierLotDebt(tx: Tx, lotId: string, userId?: str
     },
   });
 }
+
+// ── Kirimda to'lov (kassadan chiqim) ────────────────────────────
+
+/**
+ * Kirim tasdiqlanganda kassadan chiqim yozuvi (tranzaksiya ichida). Hisob
+ * balansi kamayadi; ta'minotchi berilsa unga qarzimiz ham shu summaga
+ * kamayadi (oddiy chiqim bilan bir xil qoida). Pul yetmasa xato - butun kirim
+ * qaytariladi.
+ */
+export async function recordReceiptPayment(
+  tx: Tx,
+  data: {
+    userId?: string;
+    accountId: string;
+    amount: number;
+    counterpartyId?: string | null;
+    categoryName: string;
+    description: string;
+    sourceId: string;
+    sourceLabel?: string;
+  }
+): Promise<{ payment: Payment; warnings: string[] }> {
+  const account = await tx.account.findUnique({ where: { id: data.accountId } });
+  if (!account) throw new ApiError("Hisob topilmadi", 404, "ACCOUNT_NOT_FOUND");
+  if (!account.isActive) throw new ApiError("Faol bo'lmagan (arxivdagi) hisobga yozib bo'lmaydi", 409, "ACCOUNT_ARCHIVED");
+  const amount = round2(data.amount);
+  if (!(amount > 0)) throw new ApiError("To'lov summasi noldan katta bo'lsin", 422, "VALIDATION");
+  let counterpartyName: string | null = null;
+  if (data.counterpartyId) {
+    const cp = await tx.counterparty.findUnique({ where: { id: data.counterpartyId }, select: { name: true } });
+    counterpartyName = cp?.name ?? null;
+  }
+  const rate = account.currency === "USD" ? null : await latestUsdRate(account.currency);
+  const category = await ensureSystemCategory(tx, data.categoryName, "expense");
+  const payment = await tx.payment.create({
+    data: {
+      date: new Date(),
+      status: "CONFIRMED",
+      paymentMethod: account.type === "CASH" ? "CASH" : "BANK",
+      type: txTypeFor(account.type, "OUT"),
+      accountId: account.id,
+      amount,
+      currency: account.currency,
+      categoryId: category.id,
+      counterpartyId: data.counterpartyId ?? null,
+      counterpartyNameSnapshot: counterpartyName,
+      description: data.description,
+      sourceType: "BATCH_RECEIVE",
+      sourceId: data.sourceId,
+      sourceLabel: data.sourceLabel ?? null,
+      exchangeRateSnapshot: rate,
+      usdAmount: usdAmountFor(amount, account.currency, rate),
+      createdById: data.userId ?? null,
+    },
+  });
+  const r = await applyPaymentChange(tx, null, payment);
+  return { payment, warnings: r.warnings };
+}

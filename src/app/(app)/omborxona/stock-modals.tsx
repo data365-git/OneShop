@@ -22,6 +22,7 @@ import { formatDate, formatDateTime, formatMoney, formatNumber } from "@/lib/uti
 import ProductFormModal, { type ProductFormProduct } from "../katalog/product-form-modal";
 import { DecimalInput, FormFooter, INPUT, LABEL, ReasonChips } from "./fields";
 import { ICON_BTN, parseDecimal, todayLocal } from "./helpers";
+import ReceiptFinance, { emptyFinance, financePayload, type FinanceState } from "./receipt-finance";
 
 export interface ProductOption {
   id: string;
@@ -102,7 +103,7 @@ function fire<T>(name: string, detail?: T) {
   window.dispatchEvent(new CustomEvent(name, { detail }));
 }
 
-async function send(url: string, method: string, body?: unknown): Promise<{ ok: true } | { ok: false; message: string }> {
+async function send(url: string, method: string, body?: unknown): Promise<{ ok: true; data?: { warning?: string | null } } | { ok: false; message: string }> {
   try {
     const res = await fetch(url, {
       method,
@@ -111,7 +112,7 @@ async function send(url: string, method: string, body?: unknown): Promise<{ ok: 
     });
     const d = await res.json();
     if (!d.ok) return { ok: false, message: d.error?.message ?? "Xato" };
-    return { ok: true };
+    return { ok: true, data: d.data };
   } catch {
     return { ok: false, message: "Tarmoq xatosi - qaytadan urinib ko'ring" };
   }
@@ -124,7 +125,7 @@ function finePointer(): boolean {
 
 // ---------------- Kirim oynasi ----------------
 
-type ReceiveInitial = { productId?: string; warehouseId?: string; qty?: number };
+type ReceiveInitial = { productId?: string; warehouseId?: string; qty?: number; draftId?: string };
 
 interface ExtraLine {
   key: number;
@@ -141,6 +142,7 @@ function ReceiveModal(props: {
   products: ProductOption[];
   warehouses: Option[];
   suppliers: Option[];
+  categories: Option[];
   initial: ReceiveInitial;
 }) {
   // Yopilganda o'chadi - har ochilganda forma toza boshlanadi
@@ -162,9 +164,10 @@ function startWarehouse(initial: ReceiveInitial, warehouses: Option[]): string {
 function ReceiveForm({
   open,
   onClose,
-  products,
+  products: productsProp,
   warehouses,
   suppliers,
+  categories,
   initial,
 }: {
   open: boolean;
@@ -172,9 +175,17 @@ function ReceiveForm({
   products: ProductOption[];
   warehouses: Option[];
   suppliers: Option[];
+  categories: Option[];
   initial: ReceiveInitial;
 }) {
   const router = useRouter();
+  // Kirim ichidan yangi yaratilgan mahsulotlar (sahifa yangilanguncha ro'yxatda turadi)
+  const [created, setCreated] = useState<ProductOption[]>([]);
+  const products = [...productsProp, ...created.filter((c) => !productsProp.some((p) => p.id === c.id))];
+  // Qidiruvda topilmagan nom bilan "Yangi mahsulot" oynasi: qaysi qatordan ochilgani (0 - asosiy)
+  const [newProd, setNewProd] = useState<{ name: string; line: number } | null>(null);
+  const [finance, setFinance] = useState<FinanceState>(emptyFinance);
+  const [draftId, setDraftId] = useState<string | null>(initial.draftId ?? null);
   const p0 = products.find((x) => x.id === initial.productId);
   const [productId, setProductId] = useState(initial.productId ?? "");
   const [warehouseId, setWarehouseId] = useState(() => startWarehouse(initial, warehouses));
@@ -216,6 +227,60 @@ function ReceiveForm({
       else productWrap.current?.querySelector<HTMLElement>("button")?.focus();
     }, 40);
     return () => clearTimeout(t);
+    // faqat ochilganda
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Qoralamani ochish: saqlangan maydonlar formaga qaytadi
+  useEffect(() => {
+    if (!initial.draftId) return;
+    let alive = true;
+    fetch(`/api/receipts/${initial.draftId}`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (!alive) return;
+        if (!d.ok) return setErr(d.error?.message ?? "Qoralama ochilmadi");
+        const data = d.data.receipt.payload as {
+          warehouseId?: string | null;
+          supplierId?: string | null;
+          invoiceNo?: string | null;
+          purchaseDate?: string | null;
+          lines: { catalogProductId: string; qty?: number | null; cost?: number | null; costCurrency: Currency }[];
+          extras?: { amount: number; currency: Currency; note?: string | null }[];
+          payment?: { accountId: string; amount: number; extrasPaid: boolean } | null;
+        };
+        if (data.warehouseId) setWarehouseId(data.warehouseId);
+        setSupplierId(data.supplierId ?? "");
+        setInvoiceNo(data.invoiceNo ?? "");
+        if (data.purchaseDate) setDate(data.purchaseDate);
+        const [first, ...rest] = data.lines;
+        if (first) {
+          setProductId(first.catalogProductId);
+          setQty(first.qty ? String(first.qty) : "");
+          setCost(first.cost != null ? String(first.cost) : "");
+          setCurrency(first.costCurrency);
+          setCostEdited(true);
+        }
+        setExtras(
+          rest.map((l) => ({
+            key: lineKey.current++,
+            productId: l.catalogProductId,
+            qty: l.qty ? String(l.qty) : "",
+            cost: l.cost != null ? String(l.cost) : "",
+            currency: l.costCurrency,
+          }))
+        );
+        setFinance({
+          extras: (data.extras ?? []).map((e) => ({ key: lineKey.current++, amount: String(e.amount), currency: e.currency, note: e.note ?? "" })),
+          accountId: data.payment?.accountId ?? "",
+          paid: data.payment?.amount ? String(data.payment.amount) : "",
+          extrasPaid: data.payment?.extrasPaid ?? false,
+        });
+      })
+      .catch(() => alive && setErr("Tarmoq xatosi - qoralama ochilmadi"));
+    return () => {
+      alive = false;
+    };
     // faqat ochilganda
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -265,76 +330,12 @@ function ReceiveForm({
     rollNo !== "" ||
     invoiceNo !== "" ||
     supplierId !== "" ||
+    finance.extras.length > 0 ||
+    finance.accountId !== "" ||
     costEdited;
 
-  async function submit(again = false) {
-    if (inflight.current) return;
-    if (!productId || !product) return setErr("Mahsulotni tanlang");
-    if (!warehouseId) return setErr("Omborni tanlang");
-    const c = parseDecimal(cost);
-    if (c === "bad") return setErr("Tannarx manfiy bo'lmagan son bo'lsin");
-    let q: number | null | "bad" = null;
-    let w: number | null | "bad" = null;
-    let l: number | null | "bad" = null;
-    if (effMode === "lot") {
-      q = parseDecimal(qty);
-      if (q === "bad" || !q) {
-        qtyRef.current?.focus();
-        return setErr("Miqdor 0 dan katta bo'lsin");
-      }
-    } else {
-      w = parseDecimal(width);
-      l = parseDecimal(length);
-      if (!w || w === "bad" || !l || l === "bad") {
-        widthRef.current?.focus();
-        return setErr("Rulon eni (mm) va uzunligini (m) kiriting");
-      }
-    }
-    if (effMode === "lot" && extras.length > 0) return submitMulti(again, qty, cost);
-    inflight.current = true;
-    setSaving(true);
-    setErr(null);
-    const r =
-      effMode === "lot"
-        ? await send("/api/inventory-lots", "POST", {
-            catalogProductId: productId,
-            warehouseId,
-            qty: q,
-            cost: c,
-            costCurrency: currency,
-            supplierId: supplierId || null,
-            invoiceNo: invoiceNo.trim() || null,
-            purchaseDate: date || null,
-          })
-        : await send("/api/inventory-rolls", "POST", {
-            catalogProductId: productId,
-            warehouseId,
-            totalWidthMm: w,
-            totalLengthMm: (l as number) * 1000,
-            batchNumber: batch.trim() || null,
-            rollNumber: rollNo.trim() || null,
-            supplierId: supplierId || null,
-            receivedDate: date || null,
-            cost: c,
-            costCurrency: currency,
-          });
-    inflight.current = false;
-    setSaving(false);
-    if (!r.ok) return setErr(r.message);
-    try {
-      localStorage.setItem(LAST_WH_KEY, warehouseId);
-    } catch {
-      // saqlash o'chirilgan bo'lishi mumkin
-    }
-    const whName = warehouses.find((x) => x.id === warehouseId)?.name ?? "";
-    toast.success(
-      effMode === "lot"
-        ? `Kirim saqlandi: ${product.name} +${formatNumber(q as number)} ${unitTypeLabel[product.unitType]}${whName ? `, ${whName}` : ""}`
-        : `Rulon kirimi saqlandi: ${product.name}, ${width} mm x ${length} m${whName ? `, ${whName}` : ""}`
-    );
-    router.refresh();
-    if (!again) return onClose();
-    // Ombor, yetkazib beruvchi, faktura va sana qoladi; mahsulot, miqdor, tannarx tozalanadi
+  /** Formani tozalash: ombor va sana qoladi, fokus birinchi maydonda */
+  function resetForm() {
     setProductId("");
     setQty("");
     setWidth("");
@@ -344,91 +345,130 @@ function ReceiveForm({
     setCost("");
     setCurrency("UZS");
     setCostEdited(false);
-    setTimeout(() => productWrap.current?.querySelector<HTMLElement>("button")?.focus(), 40);
+    setExtras([]);
+    setFinance(emptyFinance());
+    setSupplierId("");
+    setInvoiceNo("");
+    setDraftId(null);
+    setErr(null);
+    setTimeout(() => productWrap.current?.querySelector<HTMLElement>("button")?.focus(), 60);
   }
 
-  /** Ko'p qatorli kirim: har qator mavjud partiya API siga ketma-ket yuboriladi; xato qatorlar saqlanib qoladi */
-  async function submitMulti(again: boolean, mainQty: string, mainCost: string) {
-    const checked = extras.map((l) => {
-      const p = products.find((x) => x.id === l.productId);
-      const q = parseDecimal(l.qty);
-      const c = parseDecimal(l.cost);
-      const error = !p ? "Mahsulotni tanlang" : q === "bad" || !q ? "Miqdor 0 dan katta bo'lsin" : c === "bad" ? "Tannarx manfiy bo'lmagan son bo'lsin" : undefined;
-      return { line: l, error };
-    });
-    if (checked.some((x) => x.error)) {
-      setExtras(checked.map((x) => ({ ...x.line, error: x.error })));
-      return setErr("Qo'shimcha qatorlarda mahsulot va miqdorni to'ldiring");
+  /** Miqdor bilan kirim: asosiy qator + qo'shimcha qatorlar -> API qatorlari */
+  function collectLines(asDraft: boolean): { lines: { catalogProductId: string; qty: number | null; cost: number | null; costCurrency: Currency }[] } | { error: string } {
+    const raw = [{ productId, qty, cost, currency, main: true, key: 0 }, ...extras.map((l) => ({ productId: l.productId, qty: l.qty, cost: l.cost, currency: l.currency, main: false, key: l.key }))];
+    const rows = asDraft ? raw.filter((r) => r.productId) : raw;
+    if (asDraft && rows.length === 0) return { error: "Qoralamaga kamida bitta mahsulot qo'shing" };
+    const out: { catalogProductId: string; qty: number | null; cost: number | null; costCurrency: Currency }[] = [];
+    let bad = false;
+    const flagged = new Map<number, string>();
+    for (const r of rows) {
+      const q = parseDecimal(r.qty);
+      const c = parseDecimal(r.cost);
+      const msg = !r.productId ? "Mahsulotni tanlang" : q === "bad" || (!asDraft && !q) ? "Miqdor 0 dan katta bo'lsin" : c === "bad" ? "Tannarx manfiy bo'lmagan son bo'lsin" : null;
+      if (msg) {
+        bad = true;
+        if (!r.main) flagged.set(r.key, msg);
+        else if (!productId) productWrap.current?.querySelector<HTMLElement>("button")?.focus();
+        else qtyRef.current?.focus();
+        if (r.main) flagged.set(0, msg);
+        continue;
+      }
+      out.push({ catalogProductId: r.productId, qty: q === "bad" ? null : q, cost: c === "bad" ? null : c, costCurrency: r.currency });
     }
-    type Job = { main: boolean; productId: string; qty: string; cost: string; currency: Currency };
-    const jobs: Job[] = [
-      { main: true, productId, qty: mainQty, cost: mainCost, currency },
-      ...extras.map((l) => ({ main: false, productId: l.productId, qty: l.qty, cost: l.cost, currency: l.currency })),
-    ];
-    inflight.current = true;
-    setSaving(true);
-    setErr(null);
-    const failed: (Job & { message: string })[] = [];
-    let okCount = 0;
-    for (const j of jobs) {
-      const c = parseDecimal(j.cost);
-      const r = await send("/api/inventory-lots", "POST", {
-        catalogProductId: j.productId,
-        warehouseId,
-        qty: parseDecimal(j.qty),
-        cost: c === "bad" ? null : c,
-        costCurrency: j.currency,
+    if (bad) {
+      setExtras((l) => l.map((x) => ({ ...x, error: flagged.get(x.key) })));
+      return { error: flagged.get(0) ?? "Qo'shimcha qatorlarda mahsulot va miqdorni to'ldiring" };
+    }
+    return { lines: out };
+  }
+
+  async function submit(asDraft = false) {
+    if (inflight.current) return;
+    if (effMode === "lot" || asDraft) {
+      if (!warehouseId && !asDraft) return setErr("Omborni tanlang");
+    } else if (!productId || !product) return setErr("Mahsulotni tanlang");
+    if (effMode === "lot" || asDraft) {
+      const col = collectLines(asDraft);
+      if ("error" in col) return setErr(col.error);
+      const fin = financePayload(finance);
+      if (fin.payment && !supplierId && (fin.payment.amount > 0)) return setErr("To'lov uchun yetkazib beruvchini tanlang");
+      const data = {
+        warehouseId: warehouseId || null,
         supplierId: supplierId || null,
         invoiceNo: invoiceNo.trim() || null,
         purchaseDate: date || null,
-      });
-      if (r.ok) okCount++;
-      else failed.push({ ...j, message: r.message });
-    }
-    inflight.current = false;
-    setSaving(false);
-    if (okCount > 0) {
+        lines: col.lines.map((l) => ({ ...l, qty: l.qty ?? 0 })),
+        extras: fin.extras,
+        payment: fin.payment,
+      };
+      inflight.current = true;
+      setSaving(true);
+      setErr(null);
+      const r = asDraft
+        ? draftId
+          ? await send(`/api/receipts/${draftId}`, "PUT", { data })
+          : await send("/api/receipts", "POST", { draft: true, data })
+        : draftId
+          ? await send(`/api/receipts/${draftId}/post`, "POST", { data })
+          : await send("/api/receipts", "POST", { draft: false, data });
+      inflight.current = false;
+      setSaving(false);
+      if (!r.ok) return setErr(r.message);
       try {
-        localStorage.setItem(LAST_WH_KEY, warehouseId);
+        if (warehouseId) localStorage.setItem(LAST_WH_KEY, warehouseId);
       } catch {
         // saqlash o'chirilgan bo'lishi mumkin
       }
-      const whName = warehouses.find((x) => x.id === warehouseId)?.name ?? "";
-      toast.success(`Kirim saqlandi: ${okCount} ta mahsulot${whName ? `, ${whName}` : ""}`);
       router.refresh();
+      if (asDraft) {
+        toast.success("Qoralama saqlandi - ombor va moliyaga ta'sir qilmaydi");
+        return onClose();
+      }
+      const whName = warehouses.find((x) => x.id === warehouseId)?.name ?? "";
+      toast.success(`Kirim saqlandi: ${col.lines.length} ta mahsulot${whName ? `, ${whName}` : ""}`);
+      if (r.data?.warning) toast.info?.(r.data.warning);
+      // Mahsulot sahifasidan ochilgan bo'lsa yopiladi; umumiy kirimda forma tozalanib davom ettiriladi
+      if (initial.productId || draftId) return onClose();
+      return resetForm();
     }
-    if (failed.length === 0) {
-      if (!again) return onClose();
-      setProductId("");
-      setQty("");
-      setCost("");
-      setCurrency("UZS");
-      setCostEdited(false);
-      setExtras([]);
-      setTimeout(() => productWrap.current?.querySelector<HTMLElement>("button")?.focus(), 40);
-      return;
+    if (!warehouseId) return setErr("Omborni tanlang");
+    const c = parseDecimal(cost);
+    if (c === "bad") return setErr("Tannarx manfiy bo'lmagan son bo'lsin");
+    const w = parseDecimal(width);
+    const l = parseDecimal(length);
+    if (!w || w === "bad" || !l || l === "bad") {
+      widthRef.current?.focus();
+      return setErr("Rulon eni (mm) va uzunligini (m) kiriting");
     }
-    const nameOf = (id: string) => products.find((x) => x.id === id)?.name ?? "Mahsulot";
-    const mainFailed = failed.find((f) => f.main);
-    // Asosiy qator o'tgan bo'lsa - birinchi xato qator asosiy qatorga ko'tariladi
-    const head = mainFailed ?? failed[0]!;
-    if (!mainFailed) {
-      setProductId(head.productId);
-      setQty(head.qty);
-      setCost(head.cost);
-      setCurrency(head.currency);
-      setCostEdited(true);
+    inflight.current = true;
+    setSaving(true);
+    setErr(null);
+    const r = await send("/api/inventory-rolls", "POST", {
+      catalogProductId: productId,
+      warehouseId,
+      totalWidthMm: w,
+      totalLengthMm: l * 1000,
+      batchNumber: batch.trim() || null,
+      rollNumber: rollNo.trim() || null,
+      supplierId: supplierId || null,
+      receivedDate: date || null,
+      cost: c,
+      costCurrency: currency,
+    });
+    inflight.current = false;
+    setSaving(false);
+    if (!r.ok) return setErr(r.message);
+    try {
+      localStorage.setItem(LAST_WH_KEY, warehouseId);
+    } catch {
+      // saqlash o'chirilgan bo'lishi mumkin
     }
-    const rest = failed.filter((f) => f !== head && !f.main);
-    setExtras(
-      extras
-        .map((l) => ({ l, f: rest.find((r) => r.productId === l.productId && r.qty === l.qty && r.cost === l.cost) }))
-        .filter((x) => x.f)
-        .map((x) => ({ ...x.l, error: x.f!.message }))
-    );
-    setErr(
-      `${nameOf(head.productId)}: ${head.message}${failed.length > 1 ? ` (jami ${failed.length} ta qator saqlanmadi)` : ""}${okCount > 0 ? `. ${okCount} ta qator saqlandi - qayta yubormang` : ""}`
-    );
+    const whName = warehouses.find((x) => x.id === warehouseId)?.name ?? "";
+    toast.success(`Rulon kirimi saqlandi: ${product!.name}, ${width} mm x ${length} m${whName ? `, ${whName}` : ""}`);
+    router.refresh();
+    if (initial.productId) return onClose();
+    resetForm();
   }
 
   return (
@@ -438,16 +478,18 @@ function ReceiveForm({
       onSubmit={() => void submit(false)}
       busy={saving}
       dirty={dirty}
-      title="Kirim (mahsulot qabul qilish)"
+      title={draftId ? "Kirim qoralamasi" : "Kirim (mahsulot qabul qilish)"}
       subtitle="Omborga yangi partiya yoki rulon qo'shiladi, harakat tarixiga yoziladi"
       footer={
         <FormFooter error={err}>
           <button type="button" className="btn-soft" onClick={onClose} disabled={saving}>
             Bekor qilish
           </button>
-          <button type="button" className="btn-soft" aria-busy={saving} disabled={saving} onClick={() => void submit(true)}>
-            Saqlash va yana qo&apos;shish
-          </button>
+          {effMode === "lot" && (
+            <button type="button" className="btn-soft" aria-busy={saving} disabled={saving} onClick={() => void submit(true)}>
+              Qoralama
+            </button>
+          )}
           <button type="submit" className="btn-primary" aria-busy={saving} disabled={saving}>
             Kirim qilish
           </button>
@@ -463,6 +505,8 @@ function ReceiveForm({
             placeholder="Mahsulotni qidiring..."
             ariaLabel="Mahsulot"
             options={products.map((p) => ({ value: p.id, label: p.name, hint: p.sku }))}
+            onCreate={(t) => setNewProd({ name: t, line: 0 })}
+            createLabel="Yangi mahsulot qo'shish"
           />
         </div>
         <div className={`grid gap-2 ${rollAllowed ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1"}`}>
@@ -567,6 +611,8 @@ function ReceiveForm({
                         placeholder="Mahsulotni qidiring..."
                         ariaLabel={`${i + 2}-qator: mahsulot`}
                         options={products.map((p) => ({ value: p.id, label: p.name, hint: p.sku }))}
+                        onCreate={(t) => setNewProd({ name: t, line: l.key })}
+                        createLabel="Yangi mahsulot qo'shish"
                       />
                     </div>
                     <button
@@ -610,7 +656,7 @@ function ReceiveForm({
               );
             })}
             <button type="button" onClick={addLine} className="btn-soft h-8 px-3 text-xs inline-flex items-center gap-1.5">
-              <Plus size={14} aria-hidden /> Qator qo&apos;shish
+              <Plus size={14} aria-hidden /> Mahsulot qo&apos;shish
             </button>
             {extras.length > 0 && <p className="text-[11px] text-ink-soft">Ombor, yetkazib beruvchi, faktura va sana barcha qatorlar uchun umumiy.</p>}
           </div>
@@ -636,7 +682,49 @@ function ReceiveForm({
             <DatePicker value={date} onChange={setDate} ariaLabel="Kirim sanasi" />
           </div>
         </div>
+        {effMode === "lot" && (
+          <ReceiptFinance
+            value={finance}
+            onChange={setFinance}
+            hasSupplier={!!supplierId}
+            nextKey={() => lineKey.current++}
+            lines={[
+              { productId, qty, cost, currency },
+              ...extras.map((l) => ({ productId: l.productId, qty: l.qty, cost: l.cost, currency: l.currency })),
+            ].map((l) => {
+              const q = parseDecimal(l.qty);
+              const c = parseDecimal(l.cost);
+              return {
+                label: products.find((x) => x.id === l.productId)?.name ?? "Mahsulot",
+                qty: typeof q === "number" ? q : 0,
+                cost: typeof c === "number" ? c : null,
+                currency: l.currency,
+              };
+            })}
+          />
+        )}
       </div>
+      <ProductFormModal
+        open={newProd !== null}
+        onClose={() => setNewProd(null)}
+        categories={categories}
+        warehouses={warehouses}
+        defaultName={newProd?.name}
+        onCreated={(np) => {
+          const opt: ProductOption = { id: np.id, name: np.name, sku: np.sku, unitType: np.unitType, baseCost: np.baseCost, baseCostCurrency: np.baseCostCurrency };
+          setCreated((c) => [...c, opt]);
+          const c = np.baseCost != null ? String(np.baseCost) : "";
+          if (newProd?.line) patchLine(newProd.line, { productId: np.id, cost: c, currency: np.baseCostCurrency });
+          else {
+            setProductId(np.id);
+            if (!costEdited) {
+              setCost(c);
+              setCurrency(np.baseCostCurrency);
+            }
+            setTimeout(() => qtyRef.current?.focus(), 60);
+          }
+        }}
+      />
     </Modal>
   );
 }
@@ -1151,6 +1239,7 @@ export function StockHost({
         products={products}
         warehouses={warehouses}
         suppliers={suppliers}
+        categories={categories}
         initial={receive ?? {}}
       />
       <LotModal lot={lot} onClose={() => setLot(null)} suppliers={suppliers} />
@@ -1200,6 +1289,15 @@ export function ReceiveButton({
 }
 
 /** Mahsulot qoldig'idan hisobdan chiqarish oynasini ochadi (ikonka tugma) */
+/** Qoralamani ochadi (kirim oynasi qoralama maydonlari bilan) */
+export function OpenDraft({ draftId, children, className }: { draftId: string; children: React.ReactNode; className?: string }) {
+  return (
+    <button type="button" className={className} onClick={() => fire(EV.receive, { draftId })}>
+      {children}
+    </button>
+  );
+}
+
 export function WriteOffButton({ target }: { target: WriteOffTarget }) {
   return (
     <button

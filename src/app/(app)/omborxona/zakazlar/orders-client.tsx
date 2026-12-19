@@ -13,6 +13,8 @@ import { toast } from "@/components/toast";
 import { unitTypeLabel } from "@/lib/labels";
 import { cn, formatDate, formatDateTime, formatMoney, formatNumber } from "@/lib/utils";
 import { DecimalInput, FormFooter, INPUT, LABEL } from "../fields";
+import { PO_SOURCES, PO_SOURCE_LABEL, PO_STATUS_LABEL, poSourceLabel } from "@/lib/purchase-orders-labels";
+import ReceiptFinance, { emptyFinance, financePayload, type FinanceState } from "../receipt-finance";
 
 type Status = "ORDERED" | "PARTIAL" | "RECEIVED" | "CANCELLED";
 interface ProductOption {
@@ -31,6 +33,7 @@ interface OrderRow {
   id: string;
   orderNumber: string | number;
   status: Status;
+  source?: string | null;
   supplier: Option | null;
   warehouse: Option;
   expectedDate: string | null;
@@ -55,12 +58,7 @@ interface OrderDetail extends OrderRow {
   items: OrderItem[];
 }
 
-const STATUS_LABEL: Record<Status, string> = {
-  ORDERED: "Kutilmoqda",
-  PARTIAL: "Qisman keldi",
-  RECEIVED: "Keldi",
-  CANCELLED: "Bekor",
-};
+const STATUS_LABEL: Record<Status, string> = PO_STATUS_LABEL;
 const STATUS_CHIP: Record<Status, string> = {
   ORDERED: "bg-amber-50 text-amber-700 border border-amber-200",
   PARTIAL: "bg-sky-50 text-sky-700 border border-sky-200",
@@ -69,7 +67,7 @@ const STATUS_CHIP: Record<Status, string> = {
 };
 const FILTERS: { value: "" | Status; label: string }[] = [
   { value: "", label: "Hammasi" },
-  { value: "ORDERED", label: "Kutilmoqda" },
+  { value: "ORDERED", label: PO_STATUS_LABEL.ORDERED },
   { value: "PARTIAL", label: "Qisman keldi" },
   { value: "RECEIVED", label: "Keldi" },
   { value: "CANCELLED", label: "Bekor" },
@@ -143,6 +141,7 @@ export default function OrdersClient({
 }) {
   const [status, setStatus] = useState<"" | Status>("");
   const [q, setQ] = useState("");
+  const [source, setSource] = useState("");
   const [orders, setOrders] = useState<OrderRow[] | null>(null);
   const [loadErr, setLoadErr] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -154,13 +153,14 @@ export default function OrdersClient({
     const sp = new URLSearchParams();
     if (status) sp.set("status", status);
     if (q.trim()) sp.set("q", q.trim());
+    if (source) sp.set("source", source);
     const r = await api<{ orders: OrderRow[] }>(`/api/purchase-orders?${sp}`);
     if (n !== seq.current) return;
     if (r.ok) {
       setOrders(r.data.orders);
       setLoadErr(null);
     } else setLoadErr(r.message);
-  }, [status, q]);
+  }, [status, q, source]);
 
   useEffect(() => {
     const t = setTimeout(() => void load(), q ? 300 : 0);
@@ -192,7 +192,15 @@ export default function OrdersClient({
             </button>
           ))}
         </div>
-        <div className="md:ml-auto flex-1 min-w-[200px] md:max-w-xs">
+        <div className="md:ml-auto md:w-44">
+          <Select
+            value={source}
+            onChange={setSource}
+            aria-label="Manba bo'yicha filtr"
+            options={[{ value: "", label: "Barcha manbalar" }, ...PO_SOURCES.map((v) => ({ value: v, label: PO_SOURCE_LABEL[v] }))]}
+          />
+        </div>
+        <div className="flex-1 min-w-[200px] md:max-w-xs">
           <FilterBar value={q} onChange={setQ} placeholder="Raqam yoki ta'minotchi..." />
         </div>
         {newBtn}
@@ -209,7 +217,7 @@ export default function OrdersClient({
       ) : orders && orders.length === 0 ? (
         <div className="panel p-8 text-center">
           <ClipboardList size={32} className="mx-auto text-ink-soft mb-2" />
-          <p className="font-bold">{status || q ? "Zakaz topilmadi" : "Hali zakaz yo'q"}</p>
+          <p className="font-bold">{status || q || source ? "Zakaz topilmadi" : "Hali zakaz yo'q"}</p>
           <p className="text-sm text-ink-soft mt-1 mb-4">Ta&apos;minotchiga zakaz bering, tovar kelganda shu yerdan kirim qilasiz</p>
           {canWrite && <div className="flex justify-center">{newBtn}</div>}
         </div>
@@ -224,7 +232,7 @@ export default function OrdersClient({
                   <StatusChip status={o.status} />
                 </div>
                 <p className="text-sm">
-                  {o.supplier?.name ?? "Ta'minotchisiz"} - {o.warehouse.name}
+                  {o.supplier?.name ?? "Ta'minotchisiz"} - {o.warehouse.name}{o.source ? ` - ${poSourceLabel(o.source)}` : ""}
                 </p>
                 <Progress done={o.receivedQty} total={o.totalQty} />
                 <div className="flex justify-between gap-2 text-xs text-ink-soft">
@@ -243,6 +251,7 @@ export default function OrdersClient({
                 <tr className="text-left text-xs text-ink-soft border-b border-border">
                   <th className="px-3 py-2 font-semibold">Zakaz</th>
                   <th className="px-3 py-2 font-semibold">Ta&apos;minotchi</th>
+                  <th className="px-3 py-2 font-semibold">Manba</th>
                   <th className="px-3 py-2 font-semibold">Ombor</th>
                   <th className="px-3 py-2 font-semibold">Holati</th>
                   <th className="px-3 py-2 font-semibold">Kelishi</th>
@@ -260,6 +269,7 @@ export default function OrdersClient({
                       </span>
                     </td>
                     <td className="px-3 py-2.5">{o.supplier?.name ?? "-"}</td>
+                    <td className="px-3 py-2.5">{poSourceLabel(o.source) || "-"}</td>
                     <td className="px-3 py-2.5">{o.warehouse.name}</td>
                     <td className="px-3 py-2.5">
                       <StatusChip status={o.status} />
@@ -323,6 +333,7 @@ function NewOrderModal({
   const key = useRef(2);
   const [supplierId, setSupplierId] = useState("");
   const [warehouseId, setWarehouseId] = useState(warehouses[0]?.id ?? "");
+  const [source, setSource] = useState("");
   const [expectedDate, setExpectedDate] = useState("");
   const [note, setNote] = useState("");
   const [lines, setLines] = useState<Line[]>([{ key: 1, productId: "", qty: "", cost: "", currency: "UZS" }]);
@@ -362,6 +373,7 @@ function NewOrderModal({
       warehouseId,
       expectedDate: expectedDate || undefined,
       note: note.trim() || undefined,
+      source: source || undefined,
       items: filled.map((l) => ({
         catalogProductId: l.productId,
         qty: num(l.qty),
@@ -421,6 +433,19 @@ function NewOrderModal({
               }}
               options={warehouses.map((w) => ({ value: w.id, label: w.name }))}
               placeholder="Omborni tanlang"
+            />
+          </div>
+          <div>
+            <label className={LABEL}>Manba</label>
+            <Select
+              value={source}
+              onChange={(v) => {
+                setDirty(true);
+                setSource(v);
+              }}
+              aria-label="Manba"
+              placeholder="Tanlang (ixtiyoriy)"
+              options={[{ value: "", label: "Tanlanmagan" }, ...PO_SOURCES.map((v) => ({ value: v, label: PO_SOURCE_LABEL[v] }))]}
             />
           </div>
           <div>
@@ -557,7 +582,7 @@ function DetailModal({ id, canWrite, onClose, onChanged }: { id: string; canWrit
         onClose={onClose}
         size="lg"
         title={o ? `Zakaz № ${o.orderNumber}` : "Zakaz"}
-        subtitle={o ? `${o.supplier?.name ?? "Ta'minotchisiz"} - ${o.warehouse.name}` : undefined}
+        subtitle={o ? `${o.supplier?.name ?? "Ta'minotchisiz"} - ${o.warehouse.name}${o.source ? ` - Manba: ${poSourceLabel(o.source)}` : ""}` : undefined}
         footer={
           o && canWrite && open ? (
             <FormFooter error={null}>
@@ -696,6 +721,8 @@ function ReceiveOrderModal({ order, onClose, onDone }: { order: OrderDetail; onC
   const pending = order.items.filter((i) => i.remaining > 0);
   const [qtys, setQtys] = useState<Record<string, string>>(() => Object.fromEntries(pending.map((i) => [i.id, String(round3(i.remaining))])));
   const [invoiceNo, setInvoiceNo] = useState("");
+  const [finance, setFinance] = useState<FinanceState>(emptyFinance);
+  const fkey = useRef(1);
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -710,10 +737,13 @@ function ReceiveOrderModal({ order, onClose, onDone }: { order: OrderDetail; onC
       lines,
       invoiceNo: invoiceNo.trim() || undefined,
       warehouseId: order.warehouse.id,
+      ...financePayload(finance),
     });
     setSaving(false);
     if (!r.ok) return setErr(r.message);
     toast.success("Kirim qilindi");
+    const w = (r.data as { warning?: string | null } | undefined)?.warning;
+    if (w) toast.info(w);
     onDone();
   }
 
@@ -775,6 +805,21 @@ function ReceiveOrderModal({ order, onClose, onDone }: { order: OrderDetail; onC
             placeholder="Ixtiyoriy"
           />
         </div>
+        <ReceiptFinance
+          value={finance}
+          onChange={(v) => {
+            setDirty(true);
+            setFinance(v);
+          }}
+          hasSupplier={!!order.supplier}
+          nextKey={() => fkey.current++}
+          lines={pending.map((i) => ({
+            label: i.product.name,
+            qty: num(qtys[i.id] ?? ""),
+            cost: i.cost,
+            currency: i.costCurrency,
+          }))}
+        />
       </div>
     </Modal>
   );

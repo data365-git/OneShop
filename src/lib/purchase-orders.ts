@@ -1,6 +1,8 @@
 import type { Prisma } from "@prisma/client";
 import { ApiError } from "@/lib/api";
 import { receiveLot, STOCK_REASON } from "@/lib/stock";
+import { allocateForReceipt, applyReceiptFinance, type FinishedLot, type ReceiptExtra, type ReceiptPayment } from "@/lib/receipt";
+import { landedUnitCost } from "@/lib/receipt-core";
 
 type Tx = Prisma.TransactionClient;
 const EPS = 1e-6;
@@ -38,7 +40,14 @@ export function validateReceive(items: POItemLike[], lines: ReceiveLine[]): stri
 export async function receivePurchaseOrder(
   tx: Tx,
   orderId: string,
-  input: { lines: ReceiveLine[]; invoiceNo?: string | null; warehouseId?: string | null },
+  input: {
+    lines: ReceiveLine[];
+    invoiceNo?: string | null;
+    warehouseId?: string | null;
+    /** Qo'shimcha xarajatlar (tannarxga taqsimlanadi) va kassadan to'lov - oddiy kirim bilan bir xil qoida */
+    extras?: ReceiptExtra[];
+    payment?: ReceiptPayment | null;
+  },
   userId?: string
 ) {
   // Qatorni tranzaksiya oxirigacha qulflaydi: parallel bekor qilish/yopish
@@ -69,7 +78,17 @@ export async function receivePurchaseOrder(
     }
   }
   const lots = [];
-  for (const line of input.lines) {
+  const extras = input.extras ?? [];
+  const perUnit = await allocateForReceipt(
+    input.lines.map((line) => {
+      const item = order.items.find((i) => i.id === line.itemId)!;
+      return { qty: line.qty, cost: line.cost ?? item.cost ?? null, currency: item.costCurrency };
+    }),
+    extras
+  );
+  const finished: FinishedLot[] = [];
+  for (let idx = 0; idx < input.lines.length; idx++) {
+    const line = input.lines[idx]!;
     const item = order.items.find((i) => i.id === line.itemId)!;
     // Parallel kirimlar ortiqcha qabul qila olmasin
     const upd = await tx.purchaseOrderItem.updateMany({
@@ -79,6 +98,7 @@ export async function receivePurchaseOrder(
     if (upd.count === 0) {
       throw new ApiError("Zakaz boshqa kirim bilan o'zgargan, sahifani yangilang", 409, "OVER_RECEIVE");
     }
+    const base = line.cost ?? item.cost ?? null;
     const lot = await receiveLot(
       tx,
       {
@@ -86,7 +106,7 @@ export async function receivePurchaseOrder(
         warehouseId,
         qty: line.qty,
         unitType: item.catalogProduct.unitType,
-        cost: line.cost ?? item.cost ?? null,
+        cost: landedUnitCost(base, perUnit[idx]!),
         costCurrency: item.costCurrency,
         supplierId: order.supplierId,
         invoiceNo: input.invoiceNo || null,
@@ -94,9 +114,29 @@ export async function receivePurchaseOrder(
       userId,
       STOCK_REASON.RECEIPT
     );
-    await tx.inventoryLot.update({ where: { id: lot.id }, data: { purchaseOrderItemId: item.id } });
+    await tx.inventoryLot.update({
+      where: { id: lot.id },
+      data: { purchaseOrderItemId: item.id, ...(base != null ? { baseCost: base, extraCostPerUnit: perUnit[idx]! } : {}) },
+    });
     lots.push(lot);
+    finished.push({
+      lotId: lot.id,
+      label: `${order.orderNumber}: ${item.catalogProduct.name} +${line.qty}${input.invoiceNo ? `, ${input.invoiceNo}` : ""}`,
+      qty: line.qty,
+      baseCost: base,
+      currency: item.costCurrency,
+    });
   }
+  // Ta'minotchi qarzi + kassadan to'lov (oddiy kirim bilan bir xil)
+  const warnings = await applyReceiptFinance(tx, {
+    userId,
+    supplierId: order.supplierId,
+    lots: finished,
+    extras,
+    payment: input.payment,
+    docLabel: order.orderNumber,
+    sourceId: order.id,
+  });
 
   const fresh = await tx.purchaseOrderItem.findMany({ where: { purchaseOrderId: orderId }, select: { qty: true, receivedQty: true } });
   const status = computeStatus(fresh);
@@ -104,5 +144,5 @@ export async function receivePurchaseOrder(
     where: { id: orderId },
     data: { status, receivedAt: status === "RECEIVED" ? new Date() : null },
   });
-  return { order: updated, lots, supplierId: order.supplierId, items: order.items };
+  return { order: updated, lots, supplierId: order.supplierId, items: order.items, warnings };
 }
