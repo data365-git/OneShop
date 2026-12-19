@@ -124,7 +124,12 @@ describe("effectivePermissions", () => {
 });
 
 describe("mayda (maxsus) ruxsatlar", () => {
-  const NAMES = ["catalog.price_edit", "history.view", "finance.delete_permanent", "finance.adjust", "export.run", "stages.manage", "clients.assign"];
+  const NAMES = ["history.view", "finance.delete_permanent", "finance.adjust", "export.run", "stages.manage", "clients.assign"];
+  it("narxni o'zgartirish katalogdagi ustun (catalog.price_edit) - mayda ro'yxatda takrorlanmaydi", () => {
+    expect(isKnownPermission("catalog.price_edit")).toBe(true);
+    expect(isSpecialPermission("catalog.price_edit")).toBe(false);
+    expect(ALL_PERMISSIONS.filter((p) => p === "catalog.price_edit")).toHaveLength(1);
+  });
   it("barcha mayda ruxsatlar katalogda va aniq nomda", () => {
     expect(SPECIAL_PERMISSIONS.map((x) => x.perm).sort()).toEqual([...NAMES].sort());
     for (const n of NAMES) {

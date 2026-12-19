@@ -38,15 +38,6 @@ export async function PATCH(
       if (dup) return jsonErr(`"${body.sku}" SKU band - boshqa SKU kiriting`, 409, "SKU_TAKEN");
     }
 
-    // Narxni o'zgartirish - alohida ruxsat (catalog.price_edit): odatda faqat rahbar
-    const priceChanged =
-      (body.basePrice !== undefined && body.basePrice !== old.basePrice) ||
-      (body.baseCost !== undefined && body.baseCost !== old.baseCost) ||
-      (!!body.baseCurrency && body.baseCurrency !== old.basePriceCurrency);
-    if (priceChanged && !hasPermission(session, "catalog.price_edit")) {
-      return jsonErr("Narxni o'zgartirish uchun ruxsat yo'q (faqat rahbar yoki ruxsat berilgan xodim)", 403, "PRICE_EDIT_FORBIDDEN");
-    }
-
     const patch: Record<string, unknown> = {};
     if (body.sku) patch.sku = body.sku;
     if (body.name) patch.name = body.name;

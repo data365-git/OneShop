@@ -84,7 +84,7 @@ export const ACCESS_GROUPS: readonly AccessGroup[] = [
 ];
 
 /**
- * Mayda (maxsus) ruxsatlar: alohida beriladi, odatda faqat rahbarga. `group.*`
+ * Mayda (maxsus) ruxsatlar (narxni o'zgartirish - katalogdagi `catalog.price_edit` ustuni): alohida beriladi, odatda faqat rahbarga. `group.*`
  * ularni OCHMAYDI (masalan "finance.*" balansni to'g'rilashni bermaydi) -
  * har biri jadvalda alohida belgilanadi. Nomi `${bo'lim}.${amal}`.
  */
@@ -94,7 +94,6 @@ export interface SpecialPermission {
   hint: string;
 }
 export const SPECIAL_PERMISSIONS: readonly SpecialPermission[] = [
-  { perm: "catalog.price_edit", label: "Narxni o'zgartirish", hint: "Mahsulot narxini o'zgartirish (narx o'zgaruvchan bo'lsa faqat rahbar)" },
   { perm: "history.view", label: "Tarixni ko'rish", hint: "O'zgarishlar tarixi: buyurtma holatlari, narx tarixi, xavfsizlik jurnali" },
   { perm: "finance.delete_permanent", label: "Butunlay o'chirish", hint: "Korzinadan operatsiyani butunlay o'chirish va korzinani tozalash" },
   { perm: "finance.adjust", label: "Balansni to'g'rilash", hint: "Hisob balansini korrektirovka qilish" },
@@ -249,7 +248,7 @@ export function defaultPermissionsForRole(role: Role): string[] {
         "reports.*", "settings.*",
         "tasks.*",
         // mayda ruxsatlar: legacy admin avvalgidek ishlayveradi
-        "catalog.price_edit", "history.view", "finance.delete_permanent", "finance.adjust",
+        "history.view", "finance.delete_permanent", "finance.adjust",
         "export.run", "stages.manage", "clients.assign",
       ];
 
