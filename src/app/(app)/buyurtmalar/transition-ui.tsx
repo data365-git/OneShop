@@ -5,7 +5,8 @@ import type { Currency, OrderStatus, OrderType } from "@prisma/client";
 import Modal from "@/components/modal";
 import { useDialog } from "@/components/use-dialog";
 import { orderStatusLabel } from "@/lib/labels";
-import { canTransition } from "@/lib/state-machine";
+import { canTransition, paymentBlock } from "@/lib/state-machine";
+import { useDeliveryPrompt } from "./delivery-modal";
 import { formatMoney } from "@/lib/utils";
 import { toast } from "@/components/toast";
 
@@ -20,11 +21,17 @@ export interface TransitionTarget {
   type: OrderType;
   paidAmount: number;
   currency: Currency;
+  /** Kelishilgan jami summa (to'lov-bosqich qoidasi uchun) */
+  total?: number;
 }
+
+// Yetkazish oynasi chiqadigan bosqichlar (OS-181)
+const DELIVERY_STAGES: OrderStatus[] = ["YETKAZILMOQDA", "DELIVERED"];
 
 /** Bosqich o'zgartirish: tasdiq (bekor qilishda sabab bilan), so'rov, ogohlantirish. */
 export function useOrderTransition() {
   const { confirm, alert, Dialog } = useDialog();
+  const { askDelivery, DeliveryDialog } = useDeliveryPrompt();
   const [cancel, setCancel] = useState<TransitionTarget | null>(null);
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
@@ -55,6 +62,18 @@ export function useOrderTransition() {
         );
         return ok ? {} : null;
       }
+      // OS-182: to'lov va bosqich zid bo'lsa - darrov aniq rad (server ham tekshiradi)
+      if (o.total !== undefined) {
+        const block = paymentBlock(o.type, to, { total: o.total, paid: o.paidAmount });
+        if (block) {
+          await alert(block, "To'lov va bosqich mos emas");
+          return null;
+        }
+      }
+      // OS-181: yetkazishga o'tishda haydovchi/manzil/yo'l kira oynasi
+      if (o.type !== "POS" && DELIVERY_STAGES.includes(to)) {
+        if (!(await askDelivery(o.id, o.orderNumber))) return null;
+      }
       if (!FINAL_STAGES.includes(to)) return {};
       const ok = await confirm(
         `"${o.orderNumber}" buyurtmasi "${orderStatusLabel[to]}" bosqichiga o'tkazilsinmi?`,
@@ -62,7 +81,7 @@ export function useOrderTransition() {
       );
       return ok ? {} : null;
     },
-    [confirm]
+    [confirm, alert, askDelivery]
   );
 
   /**
@@ -139,6 +158,7 @@ export function useOrderTransition() {
   const Dialogs = (
     <>
       {Dialog}
+      {DeliveryDialog}
       <Modal
         open={!!cancel}
         onClose={() => closeCancel(null)}

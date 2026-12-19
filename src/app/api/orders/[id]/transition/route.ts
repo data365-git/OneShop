@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { ApiError, handleError, jsonErr, jsonOk, requireApiPermission } from "@/lib/api";
-import { canTransition } from "@/lib/state-machine";
+import { canTransition, paymentBlock } from "@/lib/state-machine";
 import { orderStatusLabel } from "@/lib/labels";
 import { sellerScope } from "../../helpers";
 import { applyPaymentChange } from "@/lib/finance";
@@ -92,6 +92,18 @@ export async function POST(
     let lowStockHits: LowStockHit[] = [];
 
     await prisma.$transaction(async (tx) => {
+      // OS-182: to'lov va bosqich zid bo'lmasin - "Yakunlandi" faqat to'liq to'langan
+      // buyurtmaga. Eng yangi to'langan summa tranzaksiya ichida o'qiladi.
+      const fresh = await tx.order.findUnique({
+        where: { id },
+        select: { agreedAmount: true, paidAmount: true },
+      });
+      const blocked = paymentBlock(order.type, to, {
+        total: fresh?.agreedAmount ?? 0,
+        paid: fresh?.paidAmount ?? 0,
+      });
+      if (blocked) throw new ApiError(blocked, 422, "PAYMENT_STAGE_MISMATCH");
+
       // Holat shu orada o'zgarmagan bo'lsagina yoziladi (ikki marta bosish,
       // bir vaqtda ikki foydalanuvchi) - aks holda hech narsa o'zgarmaydi.
       const upd = await tx.order.updateMany({

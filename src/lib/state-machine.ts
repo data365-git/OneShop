@@ -10,8 +10,9 @@ export const RETAIL_FLOW: OrderStatus[] = [
 ];
 
 // Manufacturing pipeline (Beltech-derived)
+// OS-162: "Taklif" (PROPOSAL) CRM qismi - bizda yo'q, oqimdan chiqarildi. Eski
+// PROPOSAL buyurtmalar ma'lumot sifatida qoladi: ularni "Yangi"ga o'tkazish mumkin.
 export const MANUFACTURING_FLOW: OrderStatus[] = [
-  "PROPOSAL",
   "NEW",
   "PROCESSING",
   "READY",
@@ -110,4 +111,86 @@ export function stockEffect(
   if (!was && now) return { kind: "SALE", action: "consume" };
   if (was && !now) return { kind: "SALE", action: "restore" };
   return null;
+}
+
+/**
+ * OS-162: CRM (lead) bosqichlari va "Taklif" - mijozda CRM bo'limi yo'q. Ma'lumot
+ * o'chmaydi, faqat doskada va sozlamada sukut bo'yicha yashiriladi (OrderStage.hidden).
+ */
+export const LEGACY_HIDDEN_STATUSES: OrderStatus[] = [
+  "YANGI_SOROV",
+  "MASLAHAT_BERILDI",
+  "NARX_KELISHILDI",
+  "PROPOSAL",
+];
+
+// ---------------------------------------------------------------------------
+// To'lov holati va bosqich (OS-182, OS-209). Ikki alohida o'q: to'lov va bosqich.
+//
+//  | to'lov holati        | tayyorlashga | yo'lda/yetkazish | Yakunlandi/Yetkazildi |
+//  |----------------------|--------------|------------------|-----------------------|
+//  | to'lanmagan / qarz   | ha           | ha               | YO'Q (qarz qoldi)     |
+//  | qisman (avans)       | ha           | ha               | YO'Q (qarz qoldi)     |
+//  | to'liq to'langan     | ha (taklif)  | ha               | ha                    |
+//
+// Kassa (POS) sotuvi bir martalik: to'lov va yakunlash bir vaqtda, qoida tekshirilmaydi.
+// ---------------------------------------------------------------------------
+
+const EPS = 0.009;
+const FINAL_STATUSES: OrderStatus[] = ["YAKUNLANDI", "DELIVERED"];
+
+export interface PaymentFacts {
+  /** Kelishilgan jami summa (agreedAmount); yo'q bo'lsa 0 */
+  total: number;
+  paid: number;
+}
+
+export function debtOf(f: PaymentFacts): number {
+  return Math.max(0, (f.total ?? 0) - (f.paid ?? 0));
+}
+
+/** To'liq to'langanmi: summa 0 dan katta va qarz qolmagan */
+export function isFullyPaid(f: PaymentFacts): boolean {
+  return (f.total ?? 0) > EPS && debtOf(f) <= EPS;
+}
+
+/**
+ * Bosqichga o'tishni to'lov holatiga qarab tekshiradi (server ham, UI ham).
+ * null - ruxsat; matn - rad etish sababi. Summasi 0 bo'lgan buyurtmada qarz yo'q.
+ */
+export function paymentBlock(
+  type: OrderType,
+  to: OrderStatus,
+  f: PaymentFacts
+): string | null {
+  if (type === "POS" || !FINAL_STATUSES.includes(to)) return null;
+  const debt = debtOf(f);
+  if (debt > EPS) {
+    return `"Yakunlandi" faqat to'liq to'langan buyurtmaga qo'yiladi. Qarz qoldi: ${Math.round(debt).toLocaleString("ru-RU")}. Avval to'lovni qabul qiling.`;
+  }
+  return null;
+}
+
+/**
+ * OS-209: to'liq to'langan, lekin hali tayyorlashga o'tmagan buyurtma uchun TAKLIF
+ * (avtomatik o'tkazish YO'Q - tugmani ruxsatli xodim bosadi). Qaytariladigan bosqich -
+ * state-machine bo'yicha ruxsat etilgan keyingi "tayyorlash" bosqichi, yo'q bo'lsa null.
+ *  - Ishlab chiqarish: Yangi -> Ishlanmoqda
+ *  - Chakana/ulgurji: eski CRM bosqichlari (Yangi so'rov...) -> Buyurtma olindi
+ *  - Kassa va yakunlangan/bekor qilingan buyurtmaga taklif yo'q.
+ */
+export function suggestPrepare(
+  type: OrderType,
+  status: OrderStatus,
+  f: PaymentFacts
+): OrderStatus | null {
+  if (type === "POS" || !isFullyPaid(f)) return null;
+  let target: OrderStatus | null = null;
+  if (type === "MANUFACTURING") {
+    if (status === "NEW") target = "PROCESSING";
+  } else if (!RETAIL_FLOW.includes(status) && status !== "CANCELLED") {
+    target = RETAIL_FLOW[0];
+  }
+  if (!target) return null;
+  return canTransition(type, status, target) ? target : null;
 }

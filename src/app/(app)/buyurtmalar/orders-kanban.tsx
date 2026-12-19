@@ -27,15 +27,17 @@ import {
   Settings2,
   Check,
   X,
+  Palette,
 } from "lucide-react";
 import type { OrderStatus, OrderType, Currency } from "@prisma/client";
 import { orderStatusLabel, orderTypeLabel } from "@/lib/labels";
-import { allowedTransitions, canTransition } from "@/lib/state-machine";
+import { allowedTransitions, canTransition, suggestPrepare } from "@/lib/state-machine";
 import { formatMoney } from "@/lib/utils";
 import { ORDER_STAGE_COLOR_STYLE, stageColor } from "@/lib/order-stage-palette";
 import { toast } from "@/components/toast";
 import { useOrderTransition } from "./transition-ui";
 import CardMenu from "./card-menu";
+import StageEditModal, { type EditableStage } from "./stage-edit-modal";
 
 // Har bir holatning ikonkasi; rang va nom - Sozlamalar -> Buyurtma bosqichlari.
 const STAGE_ICON: Record<OrderStatus, LucideIcon> = {
@@ -59,6 +61,7 @@ export interface KanbanColumn {
   name: string;
   color: string;
   isSystem: boolean;
+  description?: string | null;
 }
 
 export interface KanbanOrder {
@@ -109,6 +112,7 @@ export default function OrdersKanban({
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameVal, setRenameVal] = useState("");
   const [stageBusy, setStageBusy] = useState(false);
+  const [editStage, setEditStage] = useState<EditableStage | null>(null);
   const router = useRouter();
   const [items, setItems] = useState(orders);
   // Qidiruv/filtr o'zgarib, server yangi `orders` prop yuborsa — mahalliy
@@ -224,6 +228,12 @@ export default function OrdersKanban({
     orders: items.filter((o) => columnIdOf(o) === col.id),
   }));
 
+  // OS-162: yashirin bosqichlardagi (eski CRM/Taklif) buyurtmalar doskada chiqmaydi - sonini aytamiz
+  const unseen = items.filter((o) => {
+    const id = columnIdOf(o);
+    return !id || !visibleIds.has(id);
+  }).length;
+
   async function renameColumn(col: KanbanColumn) {
     const name = renameVal.trim();
     if (!name || name === col.name) return setRenamingId(null);
@@ -319,6 +329,7 @@ export default function OrdersKanban({
         type: order.type,
         paidAmount: order.paidAmount,
         currency: order.currency,
+        total: order.total,
       },
       targetStatus
     );
@@ -383,6 +394,23 @@ export default function OrdersKanban({
   return (
     <div className="relative">
       {Dialogs}
+      <StageEditModal
+        stage={editStage}
+        onClose={() => setEditStage(null)}
+        onSaved={() => {
+          setEditStage(null);
+          startTransition(() => router.refresh());
+        }}
+      />
+      {unseen > 0 && (
+        <p className="mb-2 text-xs text-ink-soft">
+          {unseen} ta buyurtma yashirin bosqichlarda (eski so&apos;rov/taklif). Ularni{" "}
+          <Link href="/buyurtmalar?view=table" className="font-semibold text-primary hover:underline">
+            Jadval
+          </Link>{" "}
+          ko&apos;rinishida ko&apos;rasiz.
+        </p>
+      )}
       {hiddenColumns > 0 && (
         <p className="mb-2 text-xs text-ink-soft">
           {hiddenColumns} ta ustun yashirilgan.{" "}
@@ -425,7 +453,7 @@ export default function OrdersKanban({
       {/* Ustunlar ekranga sig'sa - teng bo'lib to'ladi, sig'masa - yonga suriladi */}
       <div className="flex gap-3">
         {boardColumns.map(({ col, orders: colOrders }) => {
-          const borderCls = ORDER_STAGE_COLOR_STYLE[stageColor(col.color)].border;
+          const colorStyle = ORDER_STAGE_COLOR_STYLE[stageColor(col.color)];
           const StageIcon = STAGE_ICON[col.status];
           return (
             <div
@@ -443,7 +471,10 @@ export default function OrdersKanban({
                 dragOverId === col.id ? "ring-2 ring-primary" : ""
               }`}
             >
-              <div className={`${borderCls} border-l-[3px] border-b border-b-border px-4 py-3`}>
+              <div
+                className={`${colorStyle.top} ${colorStyle.tint} border-t-4 border-b border-b-border px-4 py-3`}
+                title={col.description || undefined}
+              >
                 <div className="flex items-center justify-between gap-1">
                   <div className="flex items-center gap-2 min-w-0 flex-1">
                     <StageIcon size={15} className="text-ink-soft shrink-0" />
@@ -475,7 +506,7 @@ export default function OrdersKanban({
                       <span className="font-bold text-[13px] text-ink truncate">{col.name}</span>
                     )}
                   </div>
-                  <span className="chip bg-slate-100 text-slate-700 shrink-0 tabular-nums">
+                  <span className="chip bg-panel text-ink border border-border shrink-0 tabular-nums">
                     {colOrders.length}
                   </span>
                   {canManageStages && renamingId !== col.id && (
@@ -491,6 +522,13 @@ export default function OrdersKanban({
                             setRenameVal(col.name);
                             setRenamingId(col.id);
                           },
+                        },
+                        {
+                          key: "edit",
+                          label: "Rang, tavsif, o'chirish",
+                          icon: <Palette size={13} aria-hidden />,
+                          onSelect: () =>
+                            setEditStage({ id: col.id, name: col.name, color: col.color, description: col.description ?? null, isSystem: col.isSystem }),
                         },
                         {
                           key: "hide",
@@ -509,6 +547,7 @@ export default function OrdersKanban({
                     />
                   )}
                 </div>
+                {col.description && <p className="text-[11px] mt-0.5 text-ink-soft line-clamp-2">{col.description}</p>}
                 <p className="text-xs font-semibold mt-1 text-ink-soft tabular-nums">
                   {columnTotals(colOrders)}
                 </p>
@@ -518,6 +557,11 @@ export default function OrdersKanban({
                   const debt = o.total - o.paidAmount;
                   const moves = allowedTransitions(o.type, o.status);
                   const busy = pending.has(o.id);
+                  // OS-209: to'langan, lekin tayyorlashga o'tmagan - taklif tugmasi (avto-o'tish yo'q)
+                  const prepareTo = suggestPrepare(o.type, o.status, { total: o.total, paid: o.paidAmount });
+                  const prepareCol = prepareTo
+                    ? (columns.find((c) => c.status === prepareTo && c.isSystem) ?? columns.find((c) => c.status === prepareTo))
+                    : undefined;
                   return (
                     <div
                       key={o.id}
@@ -602,6 +646,23 @@ export default function OrdersKanban({
                           <span className="chip bg-emerald-50 text-emerald-700">To&apos;langan</span>
                         )}
                       </div>
+                      {prepareTo && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          draggable={false}
+                          onClick={() =>
+                            void move(
+                              o.id,
+                              prepareCol ?? { id: systemIds[prepareTo] ?? prepareTo, status: prepareTo, name: nameOf(prepareTo), color: "slate", isSystem: true }
+                            )
+                          }
+                          className="relative z-10 mt-2 w-full btn-primary h-8 text-[12px] justify-center"
+                          title="Buyurtma to'liq to'langan - tayyorlashga o'tkazish mumkin"
+                        >
+                          <PackageCheck size={13} aria-hidden /> Tayyorlashga o&apos;tkazish
+                        </button>
+                      )}
                     </div>
                   );
                 })}

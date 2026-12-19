@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { orderStatusLabel } from "@/lib/labels";
 import { SYSTEM_STAGE_DEFAULTS } from "@/lib/order-stage-palette";
+import { LEGACY_HIDDEN_STATUSES } from "@/lib/state-machine";
 
 /** Bosqichlarni 10, 20, 30... qilib qayta raqamlaydi (tartib: sortOrder, keyin yaratilgan vaqti) */
 export async function normalizeOrderStageOrder(tx: Pick<typeof prisma, "orderStage"> = prisma) {
@@ -23,6 +24,8 @@ export async function ensureOrderStages() {
         isSystem: true,
         name: orderStatusLabel[d.status],
         color: d.color,
+        // OS-162: CRM bosqichlari va "Taklif" sukut bo'yicha yashirin
+        hidden: LEGACY_HIDDEN_STATUSES.includes(d.status),
         sortOrder: (i + 1) * 10,
       })),
     });
