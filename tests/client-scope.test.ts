@@ -6,9 +6,9 @@ const seller = { id: "u-seller", role: "SOTUVCHI", permissions: ["clients.read"]
 const boss = { id: "u-boss", role: "RAHBAR", permissions: ["*"] };
 
 describe("clientScope: sotuvchi faqat o'z mijozlarini ko'radi", () => {
-  it("sotuvchi/kassir/menejer: ownerId = o'zi", () => {
+  it("sotuvchi/kassir/menejer: ownerId = o'zi yoki egasiz (null)", () => {
     for (const role of ["SOTUVCHI", "SELLER", "MANAGER"]) {
-      expect(clientScope({ id: "u1", role, permissions: ["clients.read"] })).toEqual({ ownerId: "u1" });
+      expect(clientScope({ id: "u1", role, permissions: ["clients.read"] })).toEqual({ AND: [{ OR: [{ ownerId: "u1" }, { ownerId: null }] }] });
       expect(isClientScoped({ id: "u1", role })).toBe(true);
     }
   });
@@ -22,14 +22,14 @@ describe("clientScope: sotuvchi faqat o'z mijozlarini ko'radi", () => {
     expect(clientScope({ id: "u1", role: "SOTUVCHI", permissions: ["*"] })).toEqual({});
   });
   it("tanlagichlar uchun Mehmon mijoz ham kiradi, ro'yxatda kirmaydi", () => {
-    expect(clientScope(seller)).toEqual({ ownerId: "u-seller" });
+    expect(clientScope(seller)).toEqual({ AND: [{ OR: [{ ownerId: "u-seller" }, { ownerId: null }] }] });
     expect(clientScope(seller, { withWalkIn: true })).toEqual({
-      OR: [{ ownerId: "u-seller" }, { name: WALK_IN_NAME, type: "CLIENT" }],
+      AND: [{ OR: [{ ownerId: "u-seller" }, { ownerId: null }, { name: WALK_IN_NAME, type: "CLIENT" }] }],
     });
   });
   it("withClientScope: qidiruvdagi OR bilan to'qnashmaydi (AND)", () => {
     const where = { type: "CLIENT" as const, OR: [{ name: { contains: "a" } }] };
-    expect(withClientScope(where, seller)).toEqual({ AND: [where, { ownerId: "u-seller" }] });
+    expect(withClientScope(where, seller)).toEqual({ AND: [where, clientScope(seller)] });
     expect(withClientScope(where, boss)).toBe(where);
   });
 });

@@ -1,6 +1,6 @@
-// Mijozlarni rolga qarab cheklash (ERP.md 5.3): sotuvchi/menejer faqat O'Z
-// mijozlarini (Counterparty.ownerId = o'zi) ko'radi. Egasiz mijozlar va
-// boshqalarniki faqat rahbar/admin/buxgalterga ko'rinadi - ma'lumot o'chmaydi,
+// Mijozlarni rolga qarab cheklash (ERP.md 5.3): sotuvchi/menejer O'Z mijozlarini
+// (ownerId = o'zi) va EGASIZ mijozlarni (ownerId = null, eski holat) ko'radi.
+// Egasi bor mijoz faqat egasiga va rahbarga ko'rinadi - ma'lumot o'chmaydi,
 // faqat ko'rinish. Filtr serverda (so'rovning where qismida).
 
 import type { Prisma } from "@prisma/client";
@@ -14,15 +14,16 @@ type Who = { id: string; role?: string | null; permissions?: readonly string[] }
 export const WALK_IN_NAME = "Walk-in mijoz";
 
 /**
- * Mijoz ro'yxatiga qo'shiladigan where: sotuvchi/menejer uchun `ownerId = men`.
+ * Mijoz ro'yxatiga qo'shiladigan where: sotuvchi/menejer uchun `ownerId = men yoki egasiz`.
  * `withWalkIn` - tanlagichlar (kassa, buyurtma) uchun Mehmon mijoz ham kiradi.
  */
 export function clientScope(session: Who, opts?: { withWalkIn?: boolean }): Prisma.CounterpartyWhereInput {
   if (!session || !isOwnClientsRole(session.role)) return {};
   // Rahbar huquqli ("*") xodim cheklanmaydi (masalan maxsus rol)
   if (session.permissions && isFullAccess(session.permissions)) return {};
-  if (opts?.withWalkIn) return { OR: [{ ownerId: session.id }, { name: WALK_IN_NAME, type: "CLIENT" }] };
-  return { ownerId: session.id };
+  // AND ichida: chaqiruvchi where dagi OR (qidiruv) bilan to'qnashmasin
+  if (opts?.withWalkIn) return { AND: [{ OR: [{ ownerId: session.id }, { ownerId: null }, { name: WALK_IN_NAME, type: "CLIENT" }] }] };
+  return { AND: [{ OR: [{ ownerId: session.id }, { ownerId: null }] }] };
 }
 
 export function isClientScoped(session: Who): boolean {

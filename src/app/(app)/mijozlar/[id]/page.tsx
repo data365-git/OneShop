@@ -41,7 +41,7 @@ export default async function ClientDetailPage({
 
   const session = await getSession();
   // Sotuvchi/menejer boshqa (yoki egasiz) mijoz kartochkasini ID bilan ham ocha olmaydi
-  if (isClientScoped(session) && client.ownerId !== session?.id) notFound();
+  if (isClientScoped(session) && client.ownerId !== null && client.ownerId !== session?.id) notFound();
   const canAssign = hasPermission(session, "clients.assign");
   const owners = canAssign
     ? await prisma.user.findMany({

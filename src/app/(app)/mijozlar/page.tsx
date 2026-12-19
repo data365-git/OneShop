@@ -55,7 +55,7 @@ export default async function ClientsPage({
   const where: Prisma.CounterpartyWhereInput = {
     ...clientScope(session),
     type: "CLIENT",
-    ...(sp.egasiz === "1" && !scoped ? { ownerId: null } : {}),
+    ...(sp.egasiz === "1" ? { ownerId: null } : {}),
     deletedAt: archivedView ? { not: null } : null,
     ...(sp.kind ? { clientProfile: { is: { customerKind: sp.kind as "RETAIL" | "RESELLER" } } } : {}),
     ...(sp.from || sp.to
@@ -168,7 +168,7 @@ export default async function ClientsPage({
           },
           { key: "debt", label: "Qarz", options: [{ value: "1", label: "Faqat qarzdorlar" }] },
           { key: "holat", label: "Holati", options: [{ value: "arxiv", label: "Arxivdagilar" }] },
-          ...(scoped ? [] : [{ key: "egasiz", label: "Sotuvchi", options: [{ value: "1", label: "Sotuvchisiz mijozlar" }] }]),
+          { key: "egasiz", label: "Sotuvchi", options: [{ value: "1", label: "Egasiz" }] },
         ]}
         dateRange={{ label: "Qo'shilgan sana" }}
       />
