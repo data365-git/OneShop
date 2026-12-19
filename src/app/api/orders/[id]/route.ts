@@ -1,4 +1,3 @@
-import { hasPermission } from "@/lib/auth";
 import { assertClientVisible } from "@/lib/client-scope";
 import { assertStockAvailable } from "@/lib/stock-guard";
 import type { Prisma, UnitType } from "@prisma/client";

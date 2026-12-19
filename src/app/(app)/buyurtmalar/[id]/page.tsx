@@ -38,6 +38,8 @@ export default async function OrderDetailPage({
 }) {
   const { id } = await params;
   const session = await getSession();
+  // Tarix (holat + tahrir jurnali) - faqat "Tarixni ko'rish" ruxsati bilan (rahbar va u ishongan odam)
+  const canHistory = hasPermission(session, "history.view");
   const [order, driverEmployees, editLogs] = await Promise.all([
     prisma.order.findFirst({
       where: { id, ...sellerScope(session) },
@@ -48,6 +50,7 @@ export default async function OrderDetailPage({
         items: { include: { catalogProduct: true } },
         additionalItems: true,
         payments: { orderBy: { date: "desc" } },
+        statusHistory: canHistory ? { orderBy: { changedAt: "desc" } } : false,
       },
     }),
     prisma.employee.findMany({
@@ -55,16 +58,9 @@ export default async function OrderDetailPage({
       include: { counterparty: { select: { name: true, phone: true } } },
       orderBy: { counterparty: { name: "asc" } },
     }),
-    prisma.orderEditLog.findMany({ where: { orderId: id }, orderBy: { changedAt: "desc" } }),
+    canHistory ? prisma.orderEditLog.findMany({ where: { orderId: id }, orderBy: { changedAt: "desc" } }) : Promise.resolve([] as Awaited<ReturnType<typeof prisma.orderEditLog.findMany>>),
   ]);
   if (!order) notFound();
-<<<<<<< HEAD
-  // Holat tarixi - faqat "Tarixni ko'rish" ruxsati bilan (rahbar va u ishongan odam)
-  const canHistory = hasPermission(session, "history.view");
-  const statusHistory = canHistory
-    ? await prisma.orderStatusHistory.findMany({ where: { orderId: order.id }, orderBy: { changedAt: "desc" } })
-    : [];
-=======
   // Holat tarixida "kim": foydalanuvchi ismi
   const historyUserIds = [...new Set(order.statusHistory.map((h) => h.changedById).filter((v): v is string => !!v))];
   const historyUsers = new Map(
@@ -73,7 +69,6 @@ export default async function OrderDetailPage({
       : []
     ).map((u) => [u.id, u.name])
   );
->>>>>>> origin/main
 
   const drivers = driverEmployees.map((e) => ({
     id: e.counterpartyId,
@@ -518,25 +513,6 @@ export default async function OrderDetailPage({
   ].sort((x, y) => y.at.getTime() - x.at.getTime());
   const historyCard = (
     <section className="panel">
-<<<<<<< HEAD
-      <h2 className="px-5 py-3 border-b border-border font-bold text-[15px]">Holat tarixi</h2>
-      {statusHistory.length === 0 ? (
-        <p className="px-5 py-4 text-[13px] text-ink-soft">Tarix yo&apos;q</p>
-      ) : (
-        <ol className="px-5 py-3 space-y-3 text-[13px]">
-          {statusHistory.map((h, i) => (
-            <li key={h.id} className="flex items-start gap-3">
-              <span className={cn("w-2 h-2 rounded-full mt-1.5 shrink-0", i === 0 ? "bg-primary" : "bg-slate-300")} />
-              <div className="flex-1 min-w-0 flex items-center justify-between gap-2">
-                <span className={cn("font-semibold min-w-0", i > 0 && "text-ink-soft")}>
-                  {orderStatusLabel[h.toStatus]}
-                  {h.reason && <span className="block text-xs font-normal text-ink-soft truncate" title={h.reason}>{h.reason}</span>}
-                </span>
-                <span className="text-xs text-ink-soft tabular-nums whitespace-nowrap">{formatDateTime(h.changedAt)}</span>
-              </div>
-            </li>
-          ))}
-=======
       <h2 className="px-5 py-3 border-b border-border font-bold text-[15px]">Tarix</h2>
       {timeline.length === 0 ? (
         <p className="px-5 py-4 text-[13px] text-ink-soft">Tarix yo&apos;q</p>
@@ -596,7 +572,6 @@ export default async function OrderDetailPage({
               </li>
             );
           })}
->>>>>>> origin/main
         </ol>
       )}
     </section>
