@@ -130,7 +130,7 @@ export function NewClientModal({
             onChange={(v) => setKind(v as "RETAIL" | "RESELLER")}
             options={[
               { value: "RETAIL", label: "Chakana" },
-              { value: "RESELLER", label: "Qayta sotuvchi" },
+              { value: "RESELLER", label: "Ulgurji" },
             ]}
           />
         </div>
@@ -147,7 +147,7 @@ export function NewClientModal({
         </div>
 
         <div>
-          <label htmlFor="nc-tg" className="block text-sm font-medium mb-1">Telegram</label>
+          <label htmlFor="nc-tg" className="block text-sm font-medium mb-1">Telegram username</label>
           <input id="nc-tg" value={telegram} onChange={(e) => setTelegram(e.target.value)} className={input} placeholder="@username" />
         </div>
 

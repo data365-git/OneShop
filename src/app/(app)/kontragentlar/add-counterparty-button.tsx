@@ -233,7 +233,7 @@ export default function AddCounterpartyButton({
                 onChange={setCustomerKind}
                 options={[
                   { value: "RETAIL", label: "Chakana" },
-                  { value: "RESELLER", label: "Qayta sotuvchi" },
+                  { value: "RESELLER", label: "Ulgurji" },
                 ]}
               />
             </div>

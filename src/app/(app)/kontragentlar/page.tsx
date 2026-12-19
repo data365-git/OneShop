@@ -1,3 +1,4 @@
+import { counterpartyIdsByPhone } from "@/lib/phone-search";
 import { parsePageSize } from "@/lib/page-size";
 import { prisma } from "@/lib/prisma";
 import { getSession, hasPermission } from "@/lib/auth";
@@ -47,6 +48,7 @@ export default async function CounterpartiesPage({
   }
 
   const archivedView = sp.holat === "arxiv";
+  const phoneIds = sp.q ? await counterpartyIdsByPhone(sp.q) : [];
   const where: Prisma.CounterpartyWhereInput = {
     deletedAt: archivedView ? { not: null } : null,
     ...(sp.type ? { type: sp.type as CounterpartyType } : {}),
@@ -63,6 +65,7 @@ export default async function CounterpartiesPage({
           OR: [
             { name: { contains: sp.q, mode: "insensitive" } },
             { phone: { contains: sp.q, mode: "insensitive" } },
+            { id: { in: phoneIds } },
             { inn: { contains: sp.q, mode: "insensitive" } },
           ],
         }

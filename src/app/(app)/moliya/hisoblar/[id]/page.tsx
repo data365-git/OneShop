@@ -207,7 +207,7 @@ export default async function AccountLedgerPage({
               <span className="text-[11px] font-bold uppercase tracking-wider text-ink-soft">{c.label}</span>
             </div>
             <p className={cn("text-2xl font-extrabold tabular-nums", c.tone)}>
-              <AnimatedNumber value={c.value} kind="money" currency={account.currency} />
+              <AnimatedNumber value={c.value} kind="money" currency={account.currency} rounded />
             </p>
             {c.sub && <p className="text-xs text-ink-soft mt-1">{c.sub}</p>}
           </div>

@@ -2,20 +2,20 @@
 // jadval shu ro'yxatdan foydalanadi
 
 export const COLUMN_KEYS = [
-  "number",
-  "receipt",
   "date",
+  "amount",
   "dir",
   "category",
   "description",
   "account",
   "counterparty",
+  "number",
+  "receipt",
   "department",
   "responsible",
   "source",
   "project",
   "method",
-  "amount",
   "usd",
   "currency",
   "status",
@@ -44,9 +44,12 @@ export const COLUMN_LABEL: Record<ColumnKey, string> = {
   actions: "Amallar",
 };
 
-// Standart: tor ekranda ham Summa ko'rinib tursin - kam ishlatiladiganlar
+// Standart: Sana, Summa, Tur birinchi; Raqam va Holat sukut yashirin (⚙ orqali yoqiladi)
+// Tor ekranda ham Summa ko'rinib tursin - kam ishlatiladiganlar
 // yashirin, ⚙ → «Ustunlar» dan yoqiladi
 const HIDDEN_BY_DEFAULT: ColumnKey[] = [
+  "number",
+  "status",
   "receipt",
   "department",
   "responsible",
