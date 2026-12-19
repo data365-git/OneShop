@@ -1,4 +1,5 @@
 import { parsePageSize } from "@/lib/page-size";
+import Tip from "@/components/tip";
 import Link from "next/link";
 import AnimatedNumber from "@/components/animated-number";
 import PageHeader from "@/components/page-header";
@@ -77,7 +78,7 @@ export default async function ClientMarginReportPage({
 
   return (
     <div>
-      <PageHeader back="/hisobotlar" title="Mijoz marja hisoboti" subtitle={`${formatDate(from)} - ${formatDate(to)}`} />
+      <PageHeader back="/hisobotlar" title="Mijoz marja hisoboti" titleTip={<Tip k="marja" />} subtitle={`${formatDate(from)} - ${formatDate(to)}`} />
 
       <ListToolbar
         searchPlaceholder="Mijoz nomi bo'yicha qidirish..."
@@ -143,7 +144,7 @@ export default async function ClientMarginReportPage({
                     <th className="text-left px-5 py-3">Mijoz</th>
                     <th className="text-center px-5 py-3">Buyurtmalar</th>
                     <th className="text-right px-5 py-3">Sotuv</th>
-                    <th className="text-right px-5 py-3">Tannarx (taxminiy)</th>
+                    <th className="text-right px-5 py-3">Tannarx (taxminiy) <Tip k="tannarx" /></th>
                     <th className="text-right px-5 py-3" title="Chegirma sotuv summasiga kiritilgan, foydadan alohida ayirilmaydi">Chegirma</th>
                     <th className="text-right px-5 py-3">Yetkazish</th>
                     <th className="text-right px-5 py-3">Sof foyda</th>

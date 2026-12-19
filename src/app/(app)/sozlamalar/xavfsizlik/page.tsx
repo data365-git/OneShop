@@ -4,7 +4,6 @@ import { getSession } from "@/lib/auth";
 import { canManageSecurity } from "@/lib/security/route-helpers";
 import { settingsView } from "@/lib/security/service";
 import SecuritySettings from "@/components/security/security-settings";
-import SecurityTabs from "./tabs";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +17,6 @@ export default async function SecurityPage() {
   return (
     <div className="max-w-[1000px]">
       <PageHeader back="/sozlamalar" title="Xavfsizlik" subtitle="Ikki bosqichli kirish, qurilmalar va kirishlar jurnali" />
-      <SecurityTabs />
       <SecuritySettings initial={JSON.parse(JSON.stringify(view))} />
     </div>
   );

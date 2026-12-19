@@ -10,6 +10,8 @@ interface Props {
   title: string;
   subtitle?: string;
   actions?: ReactNode;
+  /** Sarlavha yonidagi "!" izoh (murakkab tushuncha): <Tip k="prognoz" /> */
+  titleTip?: ReactNode;
   /**
    * true (standart) = orqaga (ilova ichida tarix bo'lmasa "/" ga). Menyu
    *   bandi / bo'lim tabi bo'lgan yuqori sahifalarda ko'rsatilmaydi.
@@ -19,7 +21,7 @@ interface Props {
   back?: boolean | string;
 }
 
-export default function PageHeader({ title, subtitle, actions, back = true }: Props) {
+export default function PageHeader({ title, subtitle, actions, back = true, titleTip }: Props) {
   const router = useRouter();
   const pathname = usePathname();
   const showBack = typeof back === "string" ? true : back && !isTopLevelPath(pathname);
@@ -52,7 +54,10 @@ export default function PageHeader({ title, subtitle, actions, back = true }: Pr
             </button>
           )}
           <div className="min-w-0">
-            <h1 className="text-[20px] md:text-[22px] font-extrabold tracking-tight text-ink leading-tight">{title}</h1>
+            <h1 className="text-[20px] md:text-[22px] font-extrabold tracking-tight text-ink leading-tight">
+              {title}
+              {titleTip && <span className="ml-1.5 align-middle font-normal">{titleTip}</span>}
+            </h1>
             {subtitle && <p className="text-[13px] text-ink-soft mt-0.5">{subtitle}</p>}
           </div>
         </div>

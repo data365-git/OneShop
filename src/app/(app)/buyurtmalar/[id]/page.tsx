@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { IconLink } from "@/components/icon-button";
 import { prisma } from "@/lib/prisma";
 import PageHeader from "@/components/page-header";
 import { formatMoney, formatDateTime } from "@/lib/utils";
@@ -575,15 +576,13 @@ export default async function OrderDetailPage({
   );
 
   const nakladnoy = (
-    <a
+    <IconLink
       href={`/api/orders/${order.id}/nakladnoy?autoprint=1`}
       target="_blank"
-      rel="noopener noreferrer"
-      className="btn-soft h-8 px-3 text-xs"
-      title="Nakladnoyni chop etish (yangi oynada ochiladi)"
-    >
-      <FileText size={14} aria-hidden /> Nakladnoy
-    </a>
+      size="sm"
+      icon={<FileText size={15} aria-hidden />}
+      label="Nakladnoy (chop etish, yangi oynada ochiladi)"
+    />
   );
 
   const header = (

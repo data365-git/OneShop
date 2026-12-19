@@ -5,6 +5,7 @@
 
 import { useRef, useState } from "react";
 import { formatQty } from "@/lib/utils";
+import { Label } from "@/components/field";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Pencil, Plus, RotateCcw, Trash2, CheckCheck } from "lucide-react";
@@ -295,11 +296,11 @@ export default function RemnantsSection({
               <>
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className={LABEL}>Eni (mm) *</label>
+                    <Label required className={LABEL}>Eni (mm)</Label>
                     <DecimalInput value={width} onChange={setWidth} autoFocus ariaLabel="Eni, millimetr" />
                   </div>
                   <div>
-                    <label className={LABEL}>Uzunligi (mm) *</label>
+                    <Label required className={LABEL}>Uzunligi (mm)</Label>
                     <DecimalInput value={length} onChange={setLength} ariaLabel="Uzunligi, millimetr" />
                     {num(length) != null && <p className="text-[11px] text-ink-soft mt-1 tabular-nums">= {formatQty(num(length)! / 1000, 2)} m</p>}
                   </div>

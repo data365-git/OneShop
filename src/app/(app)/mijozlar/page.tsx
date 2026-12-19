@@ -12,10 +12,8 @@ import AddClientButton from "./add-client-button";
 import ListToolbar from "@/components/list-toolbar";
 import Pagination from "@/components/pagination";
 import ClickableRow from "@/components/clickable-row";
-import SectionTabs from "@/components/section-tabs";
 import { clientDebts, debtInUzs, formatDebt, hasDebt, type ClientDebt } from "@/lib/debts";
 import { latestUsdRate } from "@/lib/finance";
-import { PARTY_TABS } from "./tabs";
 import type { Prisma } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
@@ -134,7 +132,6 @@ export default async function ClientsPage({
         actions={canWrite ? <AddClientButton /> : undefined}
       />
 
-      <SectionTabs tabs={PARTY_TABS} />
 
       <ListToolbar
         settings={{

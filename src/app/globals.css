@@ -494,3 +494,6 @@ a.panel:hover, .panel-hover:hover {
   table { font-size: 11px; }
   tr { break-inside: avoid; }
 }
+
+/* Umumiy UI (FU-layout-filtr): yordam paneli va "!" izoh chop etilmaydi */
+@media print { .help-panel, .help-tip-pop { display: none !important; } }

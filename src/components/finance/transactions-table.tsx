@@ -416,10 +416,10 @@ export default function TransactionsTable({
                 onClick={exportSelected}
                 aria-busy={exporting}
                 title="Tanlanganlarni CSV (Excel) faylga yuklab olish"
-                className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-border bg-panel text-sm font-semibold text-ink hover:border-primary/40 hover:bg-accent-soft transition-colors disabled:opacity-50"
+                aria-label="CSV (Excel) faylga yuklab olish"
+                className="inline-flex items-center justify-center h-9 w-9 rounded-xl border border-border bg-panel text-sm font-semibold text-ink hover:border-primary/40 hover:bg-accent-soft transition-colors disabled:opacity-50"
               >
                 <Download size={14} className="text-primary" aria-hidden />
-                CSV
               </button>
               {canWrite && (
                 <>

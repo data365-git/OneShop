@@ -4,11 +4,9 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getSession, hasPermission } from "@/lib/auth";
 import PageHeader from "@/components/page-header";
-import SectionTabs from "@/components/section-tabs";
 import ListToolbar from "@/components/list-toolbar";
 import Pagination from "@/components/pagination";
 import EmptyState from "@/components/empty-state";
-import { STAFF_TABS } from "@/components/staff/staff-tabs";
 import { AddAttendanceButton, AttendanceRowActions } from "@/components/staff/attendance-admin";
 import { tashkentToday } from "@/lib/finance-core";
 import { cn } from "@/lib/utils";
@@ -147,7 +145,6 @@ export default async function AttendancePage({
           ) : undefined
         }
       />
-      <SectionTabs tabs={STAFF_TABS} />
       {activeEmployees.length > 0 && (
         <section aria-labelledby="davomat-bugun" className="panel p-4 mb-4">
           <h2 id="davomat-bugun" className="text-[11px] font-bold uppercase tracking-wider text-ink-soft mb-2">

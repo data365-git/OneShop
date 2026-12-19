@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight, Menu, X } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, LogOut, Menu, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { NAV_GROUPS, isNavActive, pathMatches, type NavItem } from "@/components/nav-items";
 import ThemeToggle from "@/components/theme-toggle";
@@ -51,13 +51,22 @@ const readMobile = () => window.matchMedia(MOBILE_Q).matches;
 // Chap menyu: to'q ko'k-qora, ekran chetiga yopishgan (desktop'da sticky,
 // telefonda chapdan chiqadigan oyna). Faol band - to'q ko'k fon va chapda
 // 3px ko'k chiziq.
-export default function Sidebar({ allowedHrefs }: { allowedHrefs: string[] }) {
+export default function Sidebar({
+  allowedHrefs,
+  user,
+}: {
+  allowedHrefs: string[];
+  /** Foydalanuvchi bloki (ism, rol, chiqish) menyu pastida */
+  user?: { name: string; roleLabel: string };
+}) {
   const allowed = new Set(allowedHrefs);
   const groups = NAV_GROUPS.map((g) => ({
     ...g,
     items: g.items
       .filter((i) => allowed.has(i.href))
-      .map((i) => (i.children ? { ...i, children: i.children.filter((c) => allowed.has(c.href)) } : i)),
+      .map((i) => (i.children ? { ...i, children: i.children.filter((c) => allowed.has(c.href)) } : i))
+      // Bitta ichki band qolsa - ochiladigan bo'lim emas, oddiy havola
+      .map((i) => (i.children && i.children.length < 2 ? { ...i, children: undefined } : i)),
   })).filter((g) => g.items.length > 0);
   const pathname = usePathname();
   const collapsed = useSyncExternalStore(subscribeCollapsed, readCollapsed, () => false);
@@ -210,29 +219,70 @@ export default function Sidebar({ allowedHrefs }: { allowedHrefs: string[] }) {
           ))}
         </nav>
 
-        {/* Telefonda: mavzu almashtirgich shu yerda (yuqori panel tor) */}
-        <div className="md:hidden flex items-center justify-between shrink-0 border-t border-sidebar-border px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-          <span className="text-[11px] text-sidebar-muted tabular-nums truncate">Versiya {BUILD_ID.split("-").pop()}</span>
-          <ThemeToggle className="border-sidebar-border bg-transparent text-sidebar-ink hover:bg-sidebar-hover hover:text-white" />
-        </div>
-        <div className={cn("hidden md:flex items-center shrink-0 border-t border-sidebar-border h-12 px-3", collapsed ? "justify-center" : "justify-between")}>
-          {!collapsed && (
-            <span className="text-[11px] text-sidebar-muted tabular-nums truncate pl-1" title="Joriy versiya">
-              Versiya {BUILD_ID.split("-").pop()}
-            </span>
+        {/* Menyu pasti: foydalanuvchi bloki, kun/tun tugmasi, versiya va yig'ish tugmasi */}
+        <div className="shrink-0 border-t border-sidebar-border px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:pb-3 space-y-2.5" data-sidebar-footer>
+          {user && (
+            <div className={cn("flex items-center gap-2", collapsed && "md:flex-col")} data-user-block>
+              <Link
+                href="/sozlamalar"
+                title={`Profil: ${user.name}`}
+                aria-label={`Profil: ${user.name}`}
+                className={cn(
+                  "flex items-center gap-2.5 min-w-0 flex-1 rounded-[11px] p-1.5 hover:bg-sidebar-hover outline-none focus-visible:ring-2 focus-visible:ring-blue-400/60",
+                  collapsed && "md:flex-none md:p-0"
+                )}
+              >
+                <span className="w-9 h-9 shrink-0 rounded-xl bg-blue-50 text-blue-700 grid place-items-center text-[13px] font-bold">
+                  {initialsOf(user.name)}
+                </span>
+                <span className={cn("leading-tight min-w-0", collapsed && "md:hidden")}>
+                  <span className="block text-[13px] font-bold text-white truncate">{user.name}</span>
+                  <span className="block text-[11px] text-sidebar-muted truncate">{user.roleLabel}</span>
+                </span>
+              </Link>
+              <form action="/api/auth/logout" method="POST" className="shrink-0">
+                <button
+                  type="submit"
+                  aria-label="Chiqish"
+                  title="Chiqish"
+                  className="w-9 h-9 grid place-items-center rounded-[10px] border border-sidebar-border text-sidebar-ink hover:bg-sidebar-hover hover:text-white transition-colors"
+                >
+                  <LogOut size={16} />
+                </button>
+              </form>
+            </div>
           )}
-          <button
-            type="button"
-            onClick={() => setCollapsed(!collapsed)}
-            className="w-8 h-8 grid place-items-center rounded-lg text-sidebar-ink hover:bg-sidebar-hover hover:text-white transition-colors"
-            aria-label={collapsed ? "Menyuni kengaytirish" : "Menyuni yig'ish"}
-            title={collapsed ? "Menyuni kengaytirish" : "Menyuni yig'ish"}
-          >
-            {collapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
-          </button>
+          <div className={cn("flex items-center", collapsed ? "md:flex-col md:gap-2 justify-between" : "justify-between")}>
+            <ThemeToggle className="w-9 h-9 border-sidebar-border bg-transparent text-sidebar-ink hover:bg-sidebar-hover hover:text-white" />
+            {!collapsed && (
+              <span className="text-[11px] text-sidebar-muted tabular-nums truncate px-2" title="Joriy versiya">
+                Versiya {BUILD_ID.split("-").pop()}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => setCollapsed(!collapsed)}
+              className="hidden md:grid w-9 h-9 place-items-center rounded-lg text-sidebar-ink hover:bg-sidebar-hover hover:text-white transition-colors"
+              aria-label={collapsed ? "Menyuni kengaytirish" : "Menyuni yig'ish"}
+              title={collapsed ? "Menyuni kengaytirish" : "Menyuni yig'ish"}
+            >
+              {collapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
+            </button>
+          </div>
         </div>
       </aside>
     </>
+  );
+}
+
+function initialsOf(name: string) {
+  return (
+    name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0]!.toUpperCase())
+      .join("") || "?"
   );
 }
 

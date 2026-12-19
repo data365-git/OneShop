@@ -35,11 +35,15 @@ export default function ExportCsvButton() {
       aria-busy={busy}
       disabled={busy}
       title={ids.length ? `Tanlangan ${ids.length} ta tranzaksiyani CSV (Excel) faylga yuklab olish` : "Joriy filtr bo'yicha hamma tranzaksiyalarni CSV (Excel) faylga yuklab olish"}
-      className="btn-soft shrink-0"
+      aria-label={ids.length > 0 ? `CSV (${ids.length})` : "CSV"}
+      className="btn-soft shrink-0 relative !px-0 w-10 grid place-items-center"
     >
-      <Download size={15} aria-hidden />
-      <span className="hidden sm:inline">{ids.length > 0 ? `CSV (${ids.length})` : "CSV"}</span>
-      <span className="sm:hidden sr-only">CSV</span>
+      <Download size={16} aria-hidden />
+      {ids.length > 0 && (
+        <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-primary text-white text-[10px] font-extrabold grid place-items-center tabular-nums">
+          {ids.length}
+        </span>
+      )}
     </button>
   );
 }

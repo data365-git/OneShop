@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
+import { RequiredMark } from "@/components/field";
 import { useRouter } from "next/navigation";
 import { Plus, Trash2 } from "lucide-react";
 import Modal from "@/components/modal";
@@ -193,7 +194,7 @@ function TransferForm({
         <div className="space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <div>
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-ink-soft mb-1">Qayerdan</label>
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-ink-soft mb-1">Qayerdan<RequiredMark /></label>
               <Select
                 value={fromId}
                 onChange={(v) => void changeFrom(v)}
@@ -203,7 +204,7 @@ function TransferForm({
               />
             </div>
             <div>
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-ink-soft mb-1">Qayerga</label>
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-ink-soft mb-1">Qayerga<RequiredMark /></label>
               <Select
                 value={toId}
                 onChange={setToId}

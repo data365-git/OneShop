@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { Label } from "@/components/field";
 import Link from "next/link";
 import PhoneInput from "@/components/phone-input";
 import { useRouter } from "next/navigation";
@@ -125,7 +126,7 @@ export function NewClientModal({
       <div className="space-y-3">
         <div className="grid grid-cols-2 gap-2">
           <div>
-            <label htmlFor="nc-name" className="block text-sm font-medium mb-1">Ismi *</label>
+            <Label htmlFor="nc-name" required className="block text-sm font-medium mb-1">Ismi</Label>
             <input id="nc-name" value={name} onChange={(e) => setName(e.target.value)} className={input} placeholder="Alisher Karimov" autoFocus />
           </div>
           <div>

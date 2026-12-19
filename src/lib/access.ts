@@ -46,6 +46,8 @@ export const NAV_GATES: NavGate[] = [
   // Xavfsizlik (2FA, qurilmalar, jurnal) - faqat barcha ruxsatlarga ega rol
   // (Rahbar, Bosh admin): katalogda yo'q ruxsat, shuning uchun faqat "*" o'tadi
   { href: "/sozlamalar/xavfsizlik", requires: "security.manage" },
+  { href: "/sozlamalar/xavfsizlik/qurilmalar", requires: "security.manage" },
+  { href: "/sozlamalar/xavfsizlik/jurnal", requires: "security.manage" },
   // Sozlamalar hammaga ochiq: ruxsati yo'qlarga faqat o'z profili (parol,
   // chiqish) ko'rinadi, tizim sozlamalari sahifaning o'zida yashiriladi
   { href: "/sozlamalar", requires: null },

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Label, RequiredMark } from "@/components/field";
 import type { Currency, OrderStatus, OrderType } from "@prisma/client";
 import Modal from "@/components/modal";
 import { useDialog } from "@/components/use-dialog";
@@ -258,7 +259,7 @@ export function useOrderTransition() {
               <li>Buyurtma mijoz qarzidan chiqadi. Keyin uni &laquo;Qayta tiklash&raquo; mumkin.</li>
             </ul>
             <fieldset aria-invalid={!!error && !reasonCode}>
-              <legend className="block text-xs font-bold text-ink-soft mb-1">Sabab *</legend>
+              <legend className="block text-xs font-bold text-ink-soft mb-1">Sabab <RequiredMark /></legend>
               {reasonsError && (
                 <p role="alert" className="text-xs text-danger mb-1">
                   Sabablar ro&apos;yxatini yuklab bo&apos;lmadi. Oynani yopib, qayta oching.
@@ -290,9 +291,7 @@ export function useOrderTransition() {
               </div>
             </fieldset>
             <label className="block">
-              <span className="block text-xs font-bold text-ink-soft mb-1">
-                Izoh{reasonCode === CANCEL_REASON_OTHER ? " *" : ""}
-              </span>
+              <Label required={reasonCode === CANCEL_REASON_OTHER} className="block text-xs font-bold text-ink-soft mb-1">Izoh</Label>
               <textarea
                 value={note}
                 onChange={(e) => {

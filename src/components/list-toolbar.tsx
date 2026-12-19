@@ -4,13 +4,14 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState, useTransition, type ReactNode } from "react";
 import Select from "./select";
 import {
-  FilterButton,
+  AddFilterMenu,
+  FilterBar,
   FilterChips,
   FilterDateRange,
   FilterField,
   FilterPanel,
   FilterRange,
-  SearchBox,
+  RemovableFilter,
   datesLabel,
   rangeActive,
   rangeLabel,
@@ -76,6 +77,8 @@ export default function ListToolbar({
   const sp = useSearchParams();
   const [q, setQ] = useState(sp.get(searchKey) ?? "");
   const [open, setOpen] = useState(false);
+  // «Filtr qo'shish» bilan qo'shilgan maydonlar (qiymati bor maydonlar doim ko'rinadi)
+  const [added, setAdded] = useState<string[]>([]);
   // Server yangi ro'yxatni tayyorlaguncha: qidiruvda aylanuvchi belgi,
   // ro'yxat xiralashadi (globals.css: [data-list-toolbar][data-pending])
   const [pending, startTransition] = useTransition();
@@ -162,48 +165,36 @@ export default function ListToolbar({
   }
   const hasFilters = filterKeys.length > 0;
 
+  // Maydonlar ro'yxati («Filtr qo'shish» shundan tanlaydi). Sana maydoni sukut bo'yicha ochiq.
+  const fields: { id: string; label: string; keys: string[]; active: boolean }[] = [
+    ...(dateRange ? [{ id: "date", label: dateRange.label ?? "Sana oralig'i", keys: [fromKey, toKey], active: !!(dates.from || dates.to) }] : []),
+    ...selects.map((s) => ({ id: `s:${s.key}`, label: s.label, keys: [s.key], active: !!sp.get(s.key) })),
+    ...ranges.map((r) => ({ id: `r:${r.key}`, label: r.label, keys: [`${r.key}Min`, `${r.key}Max`], active: rangeActive(rangeOf(r)) })),
+    ...toggles.map((t) => ({ id: `t:${t.key}`, label: t.label, keys: [t.key], active: sp.get(t.key) === "1" })),
+  ];
+  const shown = (id: string) => fields.find((f) => f.id === id)!.active || added.includes(id) || id === "date";
+  const hide = (id: string) => {
+    const f = fields.find((x) => x.id === id)!;
+    setAdded((a) => a.filter((x) => x !== id));
+    if (f.active) update(Object.fromEntries(f.keys.map((k) => [k, ""])));
+  };
+  const addable = fields.filter((f) => !shown(f.id)).map((f) => ({ key: f.id, label: f.label }));
+
   return (
     <div className="mb-4 space-y-3" data-print-hide data-list-toolbar data-pending={pending ? "true" : undefined} aria-busy={pending || undefined}>
-      <div className="flex items-center gap-2">
-        <SearchBox value={q} onChange={setQ} placeholder={searchPlaceholder} pending={pending} />
-        {hasFilters && <FilterButton open={open} activeCount={chips.length} onToggle={() => setOpen((o) => !o)} />}
+      <FilterBar
+        value={q}
+        onChange={setQ}
+        placeholder={searchPlaceholder}
+        pending={pending}
+        filter={hasFilters ? { open, activeCount: chips.length, onToggle: () => setOpen((o) => !o) } : undefined}
+      >
         {actions}
         {settings && <PageSettings {...settings} />}
-      </div>
+      </FilterBar>
 
       {open && (
-        <FilterPanel activeCount={chips.length} onReset={reset} onClose={close}>
-          {selects.map((s) => (
-            <FilterField key={s.key} label={s.label}>
-              <Select
-                value={sp.get(s.key) ?? ""}
-                onChange={(v) => update({ [s.key]: v })}
-                // Sahifa bo'sh qiymatga o'z nomini bergan bo'lsa (masalan
-                // "Ishlayotganlar" standart filtr) - "Barchasi" qo'shilmaydi
-                options={s.options.some((o) => o.value === "") ? s.options : [{ value: "", label: "Barchasi" }, ...s.options]}
-              />
-            </FilterField>
-          ))}
-          {ranges.map((r) => (
-            <FilterRange
-              key={r.key}
-              label={r.label}
-              unit={r.unit}
-              value={rangeOf(r)}
-              onChange={(v) => update({ [`${r.key}Min`]: v.min, [`${r.key}Max`]: v.max })}
-            />
-          ))}
-          {toggles.map((t) => (
-            <label key={t.key} className="sm:col-span-2 flex items-center gap-2 text-[13px] font-semibold text-ink cursor-pointer">
-              <input
-                type="checkbox"
-                checked={sp.get(t.key) === "1"}
-                onChange={(e) => update({ [t.key]: e.target.checked ? "1" : "" })}
-                className="accent-primary"
-              />
-              {t.label}
-            </label>
-          ))}
+        <FilterPanel activeCount={chips.length} onReset={() => { reset(); setAdded([]); }} onClose={close}>
           {dateRange && (
             <FilterDateRange
               label={dateRange.label ?? "Sana oralig'i"}
@@ -211,6 +202,49 @@ export default function ListToolbar({
               onChange={(d) => update({ [fromKey]: d.from, [toKey]: d.to })}
             />
           )}
+          {selects.map((s) =>
+            shown(`s:${s.key}`) ? (
+              <RemovableFilter key={s.key} label={s.label} onRemove={() => hide(`s:${s.key}`)}>
+                <FilterField label={s.label}>
+                  <Select
+                    value={sp.get(s.key) ?? ""}
+                    onChange={(v) => update({ [s.key]: v })}
+                    // Sahifa bo'sh qiymatga o'z nomini bergan bo'lsa (masalan
+                    // "Ishlayotganlar" standart filtr) - "Barchasi" qo'shilmaydi
+                    options={s.options.some((o) => o.value === "") ? s.options : [{ value: "", label: "Barchasi" }, ...s.options]}
+                  />
+                </FilterField>
+              </RemovableFilter>
+            ) : null
+          )}
+          {ranges.map((r) =>
+            shown(`r:${r.key}`) ? (
+              <RemovableFilter key={r.key} label={r.label} onRemove={() => hide(`r:${r.key}`)}>
+                <FilterRange
+                  label={r.label}
+                  unit={r.unit}
+                  value={rangeOf(r)}
+                  onChange={(v) => update({ [`${r.key}Min`]: v.min, [`${r.key}Max`]: v.max })}
+                />
+              </RemovableFilter>
+            ) : null
+          )}
+          {toggles.map((t) =>
+            shown(`t:${t.key}`) ? (
+              <RemovableFilter key={t.key} label={t.label} onRemove={() => hide(`t:${t.key}`)}>
+                <label className="flex items-center gap-2 text-[13px] font-semibold text-ink cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={sp.get(t.key) === "1"}
+                    onChange={(e) => update({ [t.key]: e.target.checked ? "1" : "" })}
+                    className="accent-primary"
+                  />
+                  {t.label}
+                </label>
+              </RemovableFilter>
+            ) : null
+          )}
+          <AddFilterMenu options={addable} onPick={(id) => setAdded((a) => [...a, id])} />
         </FilterPanel>
       )}
 

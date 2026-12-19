@@ -1,8 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { getSession, hasPermission } from "@/lib/auth";
 import PageHeader from "@/components/page-header";
-import SectionTabs from "@/components/section-tabs";
-import { WAREHOUSE_TABS } from "../helpers";
 import OrdersClient from "./orders-client";
 
 export const dynamic = "force-dynamic";
@@ -29,7 +27,6 @@ export default async function PurchaseOrdersPage() {
   return (
     <div>
       <PageHeader title="Ta'minotchiga zakaz" subtitle="Avval zakaz beriladi, tovar kelganda kirim qilinadi" />
-      <SectionTabs tabs={WAREHOUSE_TABS} />
       <OrdersClient canWrite={canWrite} products={products} warehouses={warehouses} suppliers={suppliers} />
     </div>
   );

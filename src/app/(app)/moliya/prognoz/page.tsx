@@ -1,4 +1,5 @@
 import { getSession, hasPermission } from "@/lib/auth";
+import Tip from "@/components/tip";
 import PageHeader from "@/components/page-header";
 import ForecastView from "@/components/finance/forecast-view";
 import { forecast } from "@/lib/budget";
@@ -20,7 +21,7 @@ export default async function ForecastPage({
   const [data, options] = await Promise.all([forecast(year, { budgetId: sp.budget, currency: sp.currency }), loadFinanceOptions()]);
   return (
     <div>
-      <PageHeader title="Moliyaviy prognoz" subtitle="O'tgan oylar - haqiqat, keyingilari - kutilayotgani" />
+      <PageHeader title="Moliyaviy prognoz" titleTip={<Tip k="prognoz" />} subtitle="O'tgan oylar - haqiqat, keyingilari - kutilayotgani" />
       <ForecastView
         key={`${data.year}-${data.budget?.id ?? "none"}-${data.currency}`}
         data={data}

@@ -1,6 +1,7 @@
 "use client";
 
 import { cloneElement, isValidElement, useId, type ReactElement, type ReactNode } from "react";
+import { RequiredMark } from "@/components/field";
 
 /**
  * Forma maydoni: yorliq boshqaruvga bog'lanadi (yorliqni bossa - maydon
@@ -33,11 +34,7 @@ export function FormField({
     <div className={className} role={single ? undefined : "group"} aria-labelledby={single ? undefined : labelId}>
       <label id={labelId} htmlFor={controlId} className="block text-[11px] font-bold text-ink-soft mb-1">
         {label}
-        {required && (
-          <span className="text-danger ml-0.5" aria-hidden>
-            *
-          </span>
-        )}
+        {required && <RequiredMark />}
       </label>
       {control}
       {hint && <p className="text-[11px] text-ink-soft mt-1">{hint}</p>}

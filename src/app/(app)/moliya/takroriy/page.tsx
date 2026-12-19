@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import Tip from "@/components/tip";
 import { getSession, hasPermission } from "@/lib/auth";
 import PageHeader from "@/components/page-header";
 import RecurringManager from "@/components/finance/recurring-manager";
@@ -22,7 +23,7 @@ export default async function RecurringPage() {
   ]);
   return (
     <div>
-      <PageHeader title="Takroriy to'lovlar" subtitle="Ijara, obunalar va doimiy xarajatlar - muddati yaqinlashganda eslatma keladi" />
+      <PageHeader title="Takroriy to'lovlar" titleTip={<Tip k="takroriy" />} subtitle="Ijara, obunalar va doimiy xarajatlar - muddati yaqinlashganda eslatma keladi" />
       <RecurringManager
         today={tashkentToday()}
         options={options}

@@ -4,9 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getSession, hasPermission } from "@/lib/auth";
 import { fmtDate, fmtMonth } from "@/lib/date-format";
 import PageHeader from "@/components/page-header";
-import SectionTabs from "@/components/section-tabs";
 import EmptyState from "@/components/empty-state";
-import { STAFF_TABS } from "@/components/staff/staff-tabs";
 import { formatMoney } from "@/lib/utils";
 import ListToolbar from "@/components/list-toolbar";
 import Pagination from "@/components/pagination";
@@ -143,7 +141,6 @@ export default async function PayrollPage({
         subtitle="Xodimlar oylik to'lovlari va qoldiq"
         actions={canWrite ? <PaySalaryButton employees={employeeOpts} accounts={accounts} /> : undefined}
       />
-      <SectionTabs tabs={STAFF_TABS} />
       <ListToolbar
         settings={{
           pageKey: "xodimlar-oylik",

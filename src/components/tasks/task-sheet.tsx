@@ -385,9 +385,6 @@ export default function TaskSheet({
                         {p ? PRIORITY_LABEL[p] : "Yo'q"}
                       </Pill>
                     ))}
-                    <Pill disabled={locked} active={task.isBug} danger onClick={() => patch({ isBug: !task.isBug })} className="ml-auto">
-                      <Bug size={13} /> Xato
-                    </Pill>
                   </div>
                 </Field>
               </div>

@@ -42,15 +42,6 @@ export const transferStatusChip: Record<string, string> = {
   CANCELLED: "bg-rose-50 text-rose-700 border border-rose-200",
 };
 
-/** Omborxona / Katalog / Prognoz / Filiallar bo'limlari orasidagi tablar */
-export const WAREHOUSE_TABS = [
-  { label: "Ombor", href: "/omborxona" },
-  { label: "Katalog", href: "/katalog" },
-  { label: "Zakazlar", href: "/omborxona/zakazlar" },
-  { label: "Prognoz", href: "/omborxona/prognoz" },
-  { label: "Filiallar", href: "/filiallar" },
-];
-
 /** Jadval qatoridagi ikonali tugma: 36px, tugmalar orasida bo'shliq (konteynerda gap-1) */
 export const ICON_BTN =
   "h-9 w-9 shrink-0 inline-flex items-center justify-center rounded-lg text-ink-soft hover:bg-panel-2 hover:text-primary disabled:opacity-50";

@@ -1,9 +1,10 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { FilterBar } from "@/components/filters";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Plus, Pencil, Trash2, CheckCircle2, Pause, Play, Search } from "lucide-react";
+import { Plus, Pencil, Trash2, CheckCircle2, Pause, Play } from "lucide-react";
 import { cn, formatDate, formatMoney } from "@/lib/utils";
 import { toast } from "@/components/toast";
 import { useDialog } from "@/components/use-dialog";
@@ -222,10 +223,9 @@ export default function RecurringManager({
         </div>
         {items.length > 1 && (
           <div className="flex flex-wrap items-center gap-2 mb-3">
-            <label className="relative flex-1 min-w-[160px]">
-              <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-soft" />
-              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nomi, kategoriya, hisob..." aria-label="Qidirish" className={cn(inputClass, "pl-8 py-1.5")} />
-            </label>
+            <div className="flex-1 min-w-[200px]">
+              <FilterBar value={q} onChange={setQ} placeholder="Nomi, kategoriya, hisob..." />
+            </div>
             <div className="w-36">
               <Select
                 value={statusF}
