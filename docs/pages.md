@@ -51,6 +51,7 @@ Umumiy qobiq (hamma `(app)` sahifasida): chap menyu `Sidebar` (pastida foydalanu
 | 43 | `/sozlamalar/xavfsizlik` | S | SecuritySettings | security.manage (faqat rahbar) | yo'q | ✅ |
 | 44 | `/sozlamalar/xavfsizlik/qurilmalar` | S | DevicesCard (xodim, qurilma, joy, vaqt, holat, Tasdiqlash/Bloklash) | security.manage | yo'q | ✅ |
 | 45 | `/sozlamalar/xavfsizlik/jurnal` | R | SecurityJournal (FilterDateRange) | security.manage yoki history.view (faqat o'qish) | yo'q | ✅ |
+| 46 | `/yetkazishlar` | R | EmptyState, kartochkalar (summasiz) | delivery.read (kuryer; faqat o'ziga biriktirilgan) | yo'q | ✅ |
 
 ## Umumiy komponentlar (shu modul qo'shdi / tuzatdi)
 
@@ -69,4 +70,3 @@ Modal/Dialog (`components/modal.tsx`, `entity`-modallar sahifa komponentlari ich
 ## Eslatma
 - API marshrutlari (`src/app/api/**/route.ts`, 120 ta) ruxsat tekshiruvi bu modulda qayta tekshirilmadi; faqat yangi `POST /api/help/ask` qo'shildi (`requireApiSession`, 10 daqiqada 5 ta chegarasi).
 - "Holat" ustuni: ✅ = sahifa mavjud va shu modul tekshirgan sinflar (layout, izoh, majburiy belgi, ikonka, filtr) bo'yicha matritsada ko'rilgan (`todo/matrix/FU-layout-filtr.md`).
-| 46 | `/yetkazishlar` | R | EmptyState, kartochkalar (summasiz) | delivery.read (kuryer; faqat o'ziga biriktirilgan) | yo'q | ✅ |
