@@ -1689,3 +1689,31 @@ model PurchaseOrderItem {
 
   @@index([purchaseOrderId])
 }
+
+/// Kunlik hisobot (OS-126): xodim (bozor/sex) Telegramda kun oxirida yuboradi. Bir xodim - bir kun - bitta yozuv
+/// (qayta yuborsa yangilanadi: takroriy xabar ikki yozuv yaratmaydi). Summalar xodim aytgan qiymat, jurnal emas.
+model DailyReport {
+  id         String   @id @default(cuid())
+  userId     String
+  /// Toshkent kuni (faqat sana)
+  reportDate DateTime @db.Date
+  /// bozor / sex / ofis (aytilgan bo'lsa)
+  place      String?
+  currency   String   @default("UZS")
+  /// Kunlik savdo summasi
+  salesTotal Float?
+  cash       Float?
+  minus      Float?
+  debt       Float?
+  remainder  Float?
+  note       String?
+  /// "text" | "voice"
+  source     String   @default("text")
+  rawText    String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([userId, reportDate])
+  @@index([reportDate])
+  @@map("daily_reports")
+}

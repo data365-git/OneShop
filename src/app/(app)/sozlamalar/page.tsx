@@ -20,6 +20,8 @@ import ExchangeRateManager from "./exchange-rate-manager";
 import TelegramSetup from "./telegram-setup";
 import { isTelegramConfigured } from "@/lib/telegram";
 import MyTelegramCard from "@/components/security/my-telegram-card";
+import VoiceStatusCard from "@/components/telegram/voice-status-card";
+import DailyReportSettings from "@/components/telegram/daily-report-settings";
 import { canManageSecurity } from "@/lib/security/route-helpers";
 
 export const dynamic = "force-dynamic";
@@ -96,6 +98,7 @@ export default async function SettingsPage({
         <PageHeader title="Sozlamalar" subtitle="Profilingiz" />
         {profile}
         <MyTelegramCard />
+        <VoiceStatusCard />
       </div>
     );
   }
@@ -363,6 +366,7 @@ export default async function SettingsPage({
             content: (
               <>
         <MyTelegramCard />
+        <VoiceStatusCard showLeaders />
         {/* Telegram bot */}
         <section id="telegram-bot" className="panel p-5 scroll-mt-20">
           <header className="flex items-center gap-2 mb-4">
@@ -373,6 +377,7 @@ export default async function SettingsPage({
           </header>
           <TelegramSetup configured={isTelegramConfigured()} canWrite={canWrite} />
         </section>
+        <DailyReportSettings canWrite={canWrite} />
               </>
             ),
           },

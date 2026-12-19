@@ -659,6 +659,7 @@ export function draftText(d: Draft, todayIso: string): string {
   const missing: string[] = [];
   if (!d.kind) missing.push("yo'nalish (kirim/chiqim)");
   if (!d.accountId) missing.push("hisob");
+  if (!d.currencyStated && d.amount > 0) lines.push(`💱 <i>Valyuta aytilmadi, ${d.currency === "UZS" ? "so'm" : d.currency} deb oldim. Noto'g'ri bo'lsa «💰 Summa» tugmasi orqali ayting.</i>`);
   lines.push("");
   lines.push(missing.length ? `❗ Tasdiqlashdan oldin tanlang: ${missing.join(", ")}` : "Tasdiqlaysizmi?");
   return lines.join("\n");

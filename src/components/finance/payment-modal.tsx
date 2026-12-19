@@ -183,6 +183,7 @@ function PaymentForm({
   const [recording, setRecording] = useState(false);
   const [voiceLoading, setVoiceLoading] = useState(false);
   const [voiceTranscript, setVoiceTranscript] = useState("");
+  const [voiceAsks, setVoiceAsks] = useState<string[]>([]);
   // Tahlil necha soniyadan beri davom etayotgani (kutayotganda "qotib qolgandek" bo'lmasin)
   const [voiceSecs, setVoiceSecs] = useState(0);
   const voiceStartRef = useRef(0);
@@ -287,6 +288,7 @@ function PaymentForm({
   async function startRecording() {
     setError("");
     setVoiceTranscript("");
+    setVoiceAsks([]);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const recorder = new MediaRecorder(stream);
@@ -335,6 +337,24 @@ function PaymentForm({
       if (v.amount > 0) setAmount(String(v.amount));
       if (v.description) setDescription(v.description);
       if (v.accountId) setAccountId(v.accountId);
+      // Telegram bilan bir xil tahlil: kategoriya, kontragent, bo'lim, sana ham to'ldiriladi (OS-067)
+      if (v.subcategoryId) setCategory(`sub:${v.subcategoryId}`);
+      else if (v.categoryId) setCategory(v.categoryId);
+      if (v.counterpartyId) {
+        setCounterpartyId(v.counterpartyId);
+        setCounterpartyName("");
+      } else if (v.counterpartyName) setCounterpartyName(v.counterpartyName);
+      if (v.department) {
+        setDepartment(v.department);
+        setMoreOpen(true);
+      }
+      if (typeof v.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v.date)) setDate(v.date);
+      // Aniq summa/valyuta tushunilmasa so'raymiz; tushunilgan bo'lsa bitta bosish ("Saqlash") yetadi (OS-069)
+      const asks: { question: string; blocking: boolean }[] = Array.isArray(v.clarifications) ? v.clarifications : [];
+      setVoiceAsks(asks.map((a) => a.question));
+      if (!asks.some((a) => a.blocking)) {
+        window.setTimeout(() => document.querySelector<HTMLButtonElement>('button[type="submit"].btn-primary')?.focus(), 50);
+      }
     } catch {
       setError("Ovozni yuborishda xato - internetni tekshirib qayta urinib ko'ring");
     } finally {
@@ -629,6 +649,18 @@ function PaymentForm({
           {voiceTranscript && <p className="text-xs text-ink-soft italic -mt-1 inline-flex items-center gap-1">
               <Mic size={12} /> &quot;{voiceTranscript}&quot;
             </p>}
+          {voiceAsks.length > 0 && (
+            <ul className="rounded-xl border border-warning/40 bg-warning/5 px-3 py-2 text-xs space-y-0.5" role="status" data-testid="voice-asks">
+              {voiceAsks.map((q) => (
+                <li key={q} className="flex items-start gap-1.5">
+                  <AlertTriangle size={12} className="text-warning shrink-0 mt-0.5" /> {q}
+                </li>
+              ))}
+            </ul>
+          )}
+          {voiceTranscript && voiceAsks.length === 0 && (
+            <p className="text-xs text-success -mt-1" data-testid="voice-ok">Tekshiring va «Saqlash» bosing.</p>
+          )}
         </>
       )}
 
