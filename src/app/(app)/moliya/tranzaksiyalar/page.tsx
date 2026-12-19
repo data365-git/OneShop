@@ -165,7 +165,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
           <p className="text-[11px] font-bold text-ink-soft uppercase tracking-wider">Jami balans</p>
           <p className="sr-only">Faol hisoblardagi hozirgi qoldiq, filtrga bog&apos;liq emas</p>
           <p className="text-[26px] font-extrabold text-ink tabular-nums mt-1 leading-none">
-            <AnimatedNumber value={primaryTotal} kind="money" currency={primary} />
+            <AnimatedNumber value={primaryTotal} kind="money" currency={primary} rounded />
           </p>
           {totals.length > 1 && (
             <p className="mt-2.5 text-xs text-ink-soft tabular-nums">
@@ -185,7 +185,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
               <span className="text-[11px] font-bold text-ink-soft uppercase tracking-wider">Kirim</span>
             </div>
             <p className="text-lg font-bold text-success tabular-nums mt-1.5 leading-none">
-              <AnimatedNumber value={sumFor(kirim, primary)} kind="money" currency={primary} />
+              <AnimatedNumber value={sumFor(kirim, primary)} kind="money" currency={primary} rounded />
             </p>
             <p className="text-[11px] text-ink-soft mt-1">{hasFilters ? "Filtr bo'yicha" : "Barcha vaqt"}</p>
           </div>
@@ -197,7 +197,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
               <span className="text-[11px] font-bold text-ink-soft uppercase tracking-wider">Chiqim</span>
             </div>
             <p className="text-lg font-bold text-danger tabular-nums mt-1.5 leading-none">
-              <AnimatedNumber value={sumFor(chiqim, primary)} kind="money" currency={primary} />
+              <AnimatedNumber value={sumFor(chiqim, primary)} kind="money" currency={primary} rounded />
             </p>
             <p className="text-[11px] text-ink-soft mt-1">{hasFilters ? "Filtr bo'yicha" : "Barcha vaqt"}</p>
           </div>
