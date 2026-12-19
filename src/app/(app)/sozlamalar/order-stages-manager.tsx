@@ -24,6 +24,7 @@ interface Stage {
   isSystem: boolean;
   name: string;
   color: string;
+  description?: string | null;
   sortOrder: number;
   hidden: boolean;
   archivedAt: string | null;
@@ -35,6 +36,7 @@ interface Draft {
   status: OrderStatus;
   name: string;
   color: OrderStageColor;
+  description: string;
   isSystem: boolean;
 }
 
@@ -100,8 +102,8 @@ export default function OrderStagesManager({ canWrite = true }: { canWrite?: boo
     setErr(null);
     const firstOfGroup = SYSTEM_STAGE_DEFAULTS.find((d) => stageGroupOf(d.status) === (g ?? "SAVDO"))!.status;
     const d: Draft = s
-      ? { id: s.id, status: s.status, name: s.name, color: stageColor(s.color), isSystem: s.isSystem }
-      : { status: firstOfGroup, name: "", color: "blue", isSystem: false };
+      ? { id: s.id, status: s.status, name: s.name, color: stageColor(s.color), description: s.description ?? "", isSystem: s.isSystem }
+      : { status: firstOfGroup, name: "", color: "blue", description: "", isSystem: false };
     setInitialDraft(JSON.stringify(d));
     setDraft(d);
   }
@@ -113,8 +115,8 @@ export default function OrderStagesManager({ canWrite = true }: { canWrite?: boo
     setSaving(true);
     setErr(null);
     const d = draft.id
-      ? await call(`/api/order-stages/${draft.id}`, "PATCH", { name: draft.name.trim(), color: draft.color })
-      : await call("/api/order-stages", "POST", { status: draft.status, name: draft.name.trim(), color: draft.color });
+      ? await call(`/api/order-stages/${draft.id}`, "PATCH", { name: draft.name.trim(), color: draft.color, description: draft.description.trim() || null })
+      : await call("/api/order-stages", "POST", { status: draft.status, name: draft.name.trim(), color: draft.color, description: draft.description.trim() || undefined });
     savingRef.current = false;
     setSaving(false);
     if (!d.ok) return setErr(d.error?.message ?? "Saqlab bo'lmadi");
@@ -162,8 +164,13 @@ export default function OrderStagesManager({ canWrite = true }: { canWrite?: boo
   }
 
   async function remove(s: Stage) {
+    // ERP 2.3: ichida buyurtma bor bosqichni o'chirib bo'lmaydi
+    if (s.orderCount > 0) {
+      toast.error(`"${s.name}" ichida ${s.orderCount} ta buyurtma bor. Avval ularni boshqa bosqichga o'tkazing yoki bosqichni arxivlang`);
+      return;
+    }
     const ok = await confirm(
-      `"${s.name}" bosqichi o'chiriladi.${s.orderCount > 0 ? ` Undagi ${s.orderCount} ta buyurtma "${orderStatusLabel[s.status]}" tizim ustuniga o'tadi.` : ""} Buyurtmalarning o'zi o'chmaydi. Bu amalni qaytarib bo'lmaydi.`,
+      `"${s.name}" bosqichi o'chiriladi. Bu amalni qaytarib bo'lmaydi.`,
       { title: "Bosqichni o'chirish", confirmLabel: "O'chirish" }
     );
     if (!ok) return;
@@ -184,6 +191,7 @@ export default function OrderStagesManager({ canWrite = true }: { canWrite?: boo
         <div className="min-w-0 flex items-center gap-3 flex-wrap">
           <span className={cn("w-3.5 h-3.5 rounded-full shrink-0 border border-black/10", ORDER_STAGE_COLOR_STYLE[stageColor(s.color)].dot)} />
           <span className={cn("font-semibold text-sm", s.hidden && "text-ink-soft")}>{s.name}</span>
+          {s.description && <span className="text-xs text-ink-soft truncate max-w-[260px]" title={s.description}>{s.description}</span>}
           <span className="chip bg-slate-100 text-slate-700 border border-slate-200">
             {s.isSystem ? "Tizim bosqichi" : `Holat: ${orderStatusLabel[s.status]}`}
           </span>
@@ -376,6 +384,18 @@ export default function OrderStagesManager({ canWrite = true }: { canWrite?: boo
                 <p className="text-xs text-ink-soft mt-1">Karta shu bosqichga o&apos;tganda buyurtma shu holatga o&apos;tadi (ombor va bildirishnoma qoidalari shu holat bo&apos;yicha).</p>
               </div>
             )}
+            <div>
+              <label htmlFor={`${uid}-desc`} className="block text-xs text-ink-soft mb-1">Tavsif (ixtiyoriy)</label>
+              <textarea
+                id={`${uid}-desc`}
+                value={draft.description}
+                maxLength={200}
+                rows={2}
+                onChange={(e) => setDraft({ ...draft, description: e.target.value })}
+                placeholder="Bu bosqichda nima bo'ladi"
+                className="w-full px-3 py-2 rounded-xl border border-border bg-panel text-sm"
+              />
+            </div>
             <div>
               <span id={`${uid}-color`} className="block text-xs text-ink-soft mb-1">Rang</span>
               <div className="flex gap-2 flex-wrap" role="group" aria-labelledby={`${uid}-color`}>

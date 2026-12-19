@@ -157,7 +157,7 @@ export async function POST(req: Request) {
     // POS o'zining eski 2-bosqichli oqimini saqlab qoladi.
     const initialStatus =
       body.type === "MANUFACTURING"
-        ? "PROPOSAL"
+        ? "NEW"
         : body.type === "POS"
           ? "YANGI_SOROV"
           : "BUYURTMA_OLINDI";
