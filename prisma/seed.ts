@@ -63,6 +63,12 @@ async function main() {
       role: "OMBORCHI" as const,
     },
     {
+      username: "kuryer",
+      name: "Jasur (kuryer)",
+      password: "kuryer123",
+      role: "HAYDOVCHI" as const,
+    },
+    {
       username: "buxgalter",
       name: "Nilufar opa (buxgalter)",
       password: "buxgalter123",
@@ -83,6 +89,14 @@ async function main() {
     });
   }
   console.log(`✅ ${demoUsers.length} ta demo foydalanuvchi (rollar)`);
+
+  // Kuryer (web): yetkazishlar unga xodim yozuvi orqali biriktiriladi (mavjud bo'lsa tegilmaydi)
+  const courierUser = await prisma.user.findUnique({ where: { username: "kuryer" } });
+  if (courierUser && !(await prisma.employee.findUnique({ where: { userId: courierUser.id } }))) {
+    await prisma.counterparty.create({
+      data: { type: "EMPLOYEE", name: courierUser.name, employee: { create: { position: "Kuryer", userId: courierUser.id } } },
+    });
+  }
 
   // ── Warehouse ─────────────────────────────────────────────
   const mainWh = await prisma.warehouse.upsert({

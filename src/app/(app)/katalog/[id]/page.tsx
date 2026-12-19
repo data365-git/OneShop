@@ -65,6 +65,8 @@ export default async function ProductDetailPage({
   const moveAll = (await searchParams).harakat === "hammasi";
   const session = await getSession();
   const canWrite = hasPermission(session, "warehouse.write");
+  // Narx tarixi - "Tarixni ko'rish" ruxsati bilan (rahbar va u ishongan odam)
+  const canHistory = hasPermission(session, "history.view");
 
   const product = await prisma.catalogProduct.findUnique({
     where: { id },
@@ -113,7 +115,9 @@ export default async function ProductDetailPage({
           order: { select: { id: true, orderNumber: true } },
         },
       }),
-      prisma.productPriceHistory.findMany({ where: { catalogProductId: id }, orderBy: { changedAt: "desc" }, take: 50 }),
+      canHistory
+        ? prisma.productPriceHistory.findMany({ where: { catalogProductId: id }, orderBy: { changedAt: "desc" }, take: 50 })
+        : Promise.resolve([] as Awaited<ReturnType<typeof prisma.productPriceHistory.findMany>>),
       prisma.orderItem.findMany({
         where: { catalogProductId: id },
         orderBy: { createdAt: "desc" },
@@ -602,7 +606,8 @@ export default async function ProductDetailPage({
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 mb-4 items-start">
-        {/* Narx tarixi */}
+        {/* Narx tarixi (faqat history.view) */}
+        {canHistory && (
         <div className="panel overflow-hidden">
           <div className="px-5 py-3 border-b border-border">
             <h3 className="font-bold text-[15px]">Narx tarixi</h3>
@@ -636,6 +641,8 @@ export default async function ProductDetailPage({
             </div>
           )}
         </div>
+
+        )}
 
         {/* Buyurtmalar */}
         <div className="panel overflow-hidden">

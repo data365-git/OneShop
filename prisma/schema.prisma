@@ -44,6 +44,7 @@ model User {
   updatedAt             DateTime        @updatedAt
 
   employee            Employee?
+  ownedCounterparties Counterparty[] @relation("CounterpartyOwner")
   sessions            Session[]
   permissionOverrides UserPermissionOverride[] @relation("UserPermissionOverrides")
   logs                Log[]
@@ -250,6 +251,9 @@ model Counterparty {
   locationLat     Float?
   locationLng     Float?
   region          String?
+  /// Mas'ul sotuvchi (User.id): sotuvchi/menejer faqat o'z mijozlarini ko'radi. null = egasiz (faqat rahbar/admin)
+  ownerId         String?
+  owner           User?            @relation("CounterpartyOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   balanceValue    Float            @default(0)
   balanceCurrency Currency         @default(UZS)
   status          String           @default("active")
@@ -274,6 +278,7 @@ model Counterparty {
   extraExpenses          CounterpartyExpense[]
   tasks                  Task[]
 
+  @@index([ownerId])
   @@index([type])
   @@index([deletedAt])
   @@index([phone])

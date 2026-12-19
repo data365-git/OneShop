@@ -39,10 +39,10 @@ export async function PATCH(req: Request, { params }: Ctx) {
   }
 }
 
-// Korzinadan butunlay o'chirish (faqat finance.manage). Yozuv bazada iz sifatida qoladi
+// Korzinadan butunlay o'chirish (faqat finance.delete_permanent). Yozuv bazada iz sifatida qoladi
 export async function DELETE(_req: Request, { params }: Ctx) {
   try {
-    const session = await requireApiPermission("finance.manage");
+    const session = await requireApiPermission("finance.delete_permanent");
     const { id } = await params;
     const p = await prisma.payment.findUnique({ where: { id } });
     if (!p || p.purgedAt) return jsonErr("Operatsiya topilmadi", 404, "PAYMENT_NOT_FOUND");

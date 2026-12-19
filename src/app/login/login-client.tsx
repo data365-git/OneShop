@@ -329,6 +329,7 @@ export default function LoginClient({ initial }: { initial: LoginState }) {
                 <DemoRow login="sotuvchi" pw="sotuvchi123" role="Sotuvchi / Menejer" onPick={(u, p) => { setUsername(u); setPassword(p); }} />
                 <DemoRow login="alisher" pw="alisher123" role="Sex mudiri" onPick={(u, p) => { setUsername(u); setPassword(p); }} />
                 <DemoRow login="omborchi" pw="omborchi123" role="Omborchi" onPick={(u, p) => { setUsername(u); setPassword(p); }} />
+                <DemoRow login="kuryer" pw="kuryer123" role="Kuryer (faqat yetkazishlar)" onPick={(u, p) => { setUsername(u); setPassword(p); }} />
                 <DemoRow login="buxgalter" pw="buxgalter123" role="Buxgalter" onPick={(u, p) => { setUsername(u); setPassword(p); }} />
               </div>
               <p className="mt-2 text-center text-[10px] text-ink-soft">

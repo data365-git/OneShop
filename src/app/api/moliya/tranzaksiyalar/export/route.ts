@@ -81,6 +81,7 @@ async function csvResponse(where: Prisma.PaymentWhereInput) {
 export async function GET(req: Request) {
   try {
     await requireApiPermission("finance.read");
+    await requireApiPermission("export.run");
     const url = new URL(req.url);
     const f: PaymentFilters = Object.fromEntries(url.searchParams.entries());
     const trash = url.searchParams.get("trash") === "1";
@@ -96,6 +97,7 @@ const Body = z.object({ ids: z.array(z.string().min(1).max(64)).min(1, "Hech nar
 export async function POST(req: Request) {
   try {
     await requireApiPermission("finance.read");
+    await requireApiPermission("export.run");
     const { ids } = Body.parse(await req.json());
     return await csvResponse({ id: { in: ids } });
   } catch (e) {

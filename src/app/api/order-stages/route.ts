@@ -50,7 +50,7 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
-    const session = await requireApiPermission("settings.write");
+    const session = await requireApiPermission("stages.manage");
     const body = Create.parse(await req.json());
     const existing = await ensureOrderStages();
     if (existing.some((s) => s.status === body.status && !s.archivedAt && s.name.toLowerCase() === body.name.toLowerCase())) {

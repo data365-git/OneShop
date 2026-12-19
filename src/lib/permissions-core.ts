@@ -76,12 +76,42 @@ export const ACCESS_GROUPS: readonly AccessGroup[] = [
     label: "Sozlamalar",
     cells: { read: "Sozlamalar sahifasi", write: "Foydalanuvchilar, omborlar, kategoriyalar, kurs, Telegram" },
   },
+  {
+    key: "delivery",
+    label: "Mening yetkazishlarim",
+    cells: { read: "Faqat o'ziga biriktirilgan yetkazishlar: manzil, telefon, xarita (summasiz)" },
+  },
 ];
 
+/**
+ * Mayda (maxsus) ruxsatlar: alohida beriladi, odatda faqat rahbarga. `group.*`
+ * ularni OCHMAYDI (masalan "finance.*" balansni to'g'rilashni bermaydi) -
+ * har biri jadvalda alohida belgilanadi. Nomi `${bo'lim}.${amal}`.
+ */
+export interface SpecialPermission {
+  perm: string;
+  label: string;
+  hint: string;
+}
+export const SPECIAL_PERMISSIONS: readonly SpecialPermission[] = [
+  { perm: "catalog.price_edit", label: "Narxni o'zgartirish", hint: "Mahsulot narxini o'zgartirish (narx o'zgaruvchan bo'lsa faqat rahbar)" },
+  { perm: "history.view", label: "Tarixni ko'rish", hint: "O'zgarishlar tarixi: buyurtma holatlari, narx tarixi, xavfsizlik jurnali" },
+  { perm: "finance.delete_permanent", label: "Butunlay o'chirish", hint: "Korzinadan operatsiyani butunlay o'chirish va korzinani tozalash" },
+  { perm: "finance.adjust", label: "Balansni to'g'rilash", hint: "Hisob balansini korrektirovka qilish" },
+  { perm: "export.run", label: "Eksport", hint: "Ma'lumotni Excel/CSV ga yuklab olish" },
+  { perm: "stages.manage", label: "Bosqichlarni boshqarish", hint: "Buyurtma bosqichlarini qo'shish, o'zgartirish, tartiblash" },
+  { perm: "clients.assign", label: "Mijozni sotuvchiga biriktirish", hint: "Mijozning mas'ul sotuvchisini belgilash yoki almashtirish" },
+];
+const SPECIAL = new Set(SPECIAL_PERMISSIONS.map((x) => x.perm));
+export function isSpecialPermission(p: string): boolean {
+  return SPECIAL.has(p);
+}
+
 /** Katalogdagi barcha ruxsatlar */
-export const ALL_PERMISSIONS: readonly string[] = ACCESS_GROUPS.flatMap((g) =>
-  ACCESS_ACTIONS.filter((a) => g.cells[a] !== undefined).map((a) => `${g.key}.${a}`)
-);
+export const ALL_PERMISSIONS: readonly string[] = [
+  ...ACCESS_GROUPS.flatMap((g) => ACCESS_ACTIONS.filter((a) => g.cells[a] !== undefined).map((a) => `${g.key}.${a}`)),
+  ...SPECIAL_PERMISSIONS.map((x) => x.perm),
+];
 
 const KNOWN = new Set(ALL_PERMISSIONS);
 export function isKnownPermission(p: string): boolean {
@@ -89,6 +119,8 @@ export function isKnownPermission(p: string): boolean {
 }
 
 export function permissionLabel(p: string): string {
+  const sp = SPECIAL_PERMISSIONS.find((x) => x.perm === p);
+  if (sp) return sp.label;
   const [key, action] = p.split(".");
   const g = ACCESS_GROUPS.find((x) => x.key === key);
   const a = ACCESS_ACTION_LABELS[action as AccessAction];
@@ -109,7 +141,20 @@ export function canonicalRole(role: Role): Role {
 }
 
 /** Sahifada tahrirlanadigan rollar (Telegram rollari - web'ga kirmaydi) */
-export const EDITABLE_ROLES: readonly Role[] = ["SOTUVCHI", "SEX_MUDIRI", "OMBORCHI", "BUXGALTER", "ADMIN", "MANAGER", "USER"];
+export const EDITABLE_ROLES: readonly Role[] = ["SOTUVCHI", "SEX_MUDIRI", "OMBORCHI", "BUXGALTER", "ADMIN", "MANAGER", "USER", "HAYDOVCHI"];
+
+/**
+ * Faqat O'Z mijozlarini ko'radigan rollar (server filtri, ERP.md 5.3):
+ * sotuvchi va menejer. Egasiz mijozlar va boshqalarniki faqat rahbar/admin/buxgalterga.
+ */
+export function isOwnClientsRole(role: string | undefined | null): boolean {
+  return role === "SOTUVCHI" || role === "SELLER" || role === "MANAGER";
+}
+
+/** Kuryer (haydovchi): faqat o'ziga biriktirilgan yetkazishlar, summasiz */
+export function isCourierRole(role: string | undefined | null): boolean {
+  return role === "HAYDOVCHI";
+}
 
 export function isFullAccess(perms: readonly string[]): boolean {
   return perms.includes("*");
@@ -125,7 +170,7 @@ export function expandPermissions(list: readonly string[]): string[] {
   for (const p of list) {
     if (p.endsWith(".*")) {
       const key = p.slice(0, -2);
-      for (const q of ALL_PERMISSIONS) if (q.startsWith(`${key}.`)) out.add(q);
+      for (const q of ALL_PERMISSIONS) if (q.startsWith(`${key}.`) && !isSpecialPermission(q)) out.add(q);
     } else out.add(p);
   }
   return [...out].sort();
@@ -203,6 +248,9 @@ export function defaultPermissionsForRole(role: Role): string[] {
         "finance.*", "employees.*", "payroll.*",
         "reports.*", "settings.*",
         "tasks.*",
+        // mayda ruxsatlar: legacy admin avvalgidek ishlayveradi
+        "catalog.price_edit", "history.view", "finance.delete_permanent", "finance.adjust",
+        "export.run", "stages.manage", "clients.assign",
       ];
 
     case "MANAGER":
@@ -264,14 +312,18 @@ export function defaultPermissionsForRole(role: Role): string[] {
         "clients.read",           // mijozlar ro'yxati (shot-faktura status)
         "counterparties.read",
         "payroll.read",
+        "export.run",             // moliya CSV eksporti (balans/butunlay o'chirish - faqat rahbar)
         "tasks.read", "tasks.write",
       ];
 
     // ── Tashqi (Telegram bot) — web'da hech narsa yo'q ──
     case "TAMINOTCHI":
     case "MIJOZ":
-    case "HAYDOVCHI":
       return ["telegram.read"];
+
+    // ── Haydovchi / kuryer ── web'da faqat "Mening yetkazishlarim" (summasiz); bot rolga qarab ishlaydi
+    case "HAYDOVCHI":
+      return ["delivery.read"];
 
     default:
       return ["dashboard.read", "tasks.read", "tasks.write"];

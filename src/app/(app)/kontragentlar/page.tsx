@@ -2,6 +2,7 @@ import { counterpartyIdsByPhone } from "@/lib/phone-search";
 import { parsePageSize } from "@/lib/page-size";
 import { prisma } from "@/lib/prisma";
 import { getSession, hasPermission } from "@/lib/auth";
+import { clientScope, isClientScoped } from "@/lib/client-scope";
 import PageHeader from "@/components/page-header";
 import EmptyState from "@/components/empty-state";
 import { formatMoney, formatDate, formatPhone } from "@/lib/utils";
@@ -48,6 +49,8 @@ export default async function CounterpartiesPage({
   const archivedView = sp.holat === "arxiv";
   const phoneIds = sp.q ? await counterpartyIdsByPhone(sp.q) : [];
   const where: Prisma.CounterpartyWhereInput = {
+    // Sotuvchi/menejer: mijozlar faqat o'zinikilari (boshqa turlar o'zgarmaydi)
+    ...(isClientScoped(session) ? { AND: [{ OR: [{ type: { not: "CLIENT" } }, clientScope(session)] }] } : {}),
     deletedAt: archivedView ? { not: null } : null,
     ...(sp.type ? { type: sp.type as CounterpartyType } : {}),
     ...(sp.from || sp.to

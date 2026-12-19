@@ -225,7 +225,7 @@ export async function loadAccessPage() {
     prisma.rolePermissionOverride.findMany(),
     prisma.customRole.findMany({ orderBy: { label: "asc" }, include: { _count: { select: { users: true } } } }),
     prisma.user.findMany({
-      where: { role: { notIn: ["MIJOZ", "TAMINOTCHI", "HAYDOVCHI"] } },
+      where: { role: { notIn: ["MIJOZ", "TAMINOTCHI"] } },
       orderBy: [{ isActive: "desc" }, { name: "asc" }],
       include: { customRole: { select: { id: true, label: true, permissions: true } }, permissionOverrides: true },
     }),

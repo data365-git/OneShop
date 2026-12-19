@@ -29,6 +29,8 @@ export default async function AppShellLayout({
 
   // Route-level guard: joriy pathname (middleware'da o'rnatilgan)
   const pathname = h.get("x-pathname") ?? "/";
+  // Kuryerning bosh sahifasi - "Mening yetkazishlarim"
+  if (pathname === "/" && !hasPermission(session, "dashboard.read") && hasPermission(session, "delivery.read")) redirect("/yetkazishlar");
 
   const hrefs = Array.from(allowedHrefs(session));
 

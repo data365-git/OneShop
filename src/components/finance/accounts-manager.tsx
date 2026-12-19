@@ -65,12 +65,15 @@ const ACCOUNT_SORTS = [
 export default function AccountsManager({
   accounts,
   canManage,
+  canAdjust = canManage,
   canWrite,
   header,
   children,
 }: {
   accounts: ManagedAccount[];
   canManage: boolean;
+  /** `finance.adjust` - balansni to'g'rilash (standart: canManage) */
+  canAdjust?: boolean;
   /** `finance.write` - yozish tugmalari faqat shu ruxsat bilan ko'rinadi */
   canWrite: boolean;
   /** Berilsa - sahifa sarlavhasi shu yerda chiziladi va «Yangi hisob» unga chiqadi */
@@ -374,7 +377,7 @@ export default function AccountsManager({
                         {
                           label: "Balansni to'g'rilash",
                           icon: <Scale size={14} />,
-                          hidden: !canManage,
+                          hidden: !canAdjust,
                           onClick: () => setAdjusting(a),
                         },
                         {

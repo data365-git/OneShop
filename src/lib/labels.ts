@@ -204,7 +204,7 @@ export const roleLabel: Record<Role, string> = {
   BUXGALTER: "Buxgalter",
   TAMINOTCHI: "Ta'minotchi (Telegram)",
   MIJOZ: "Mijoz (Telegram)",
-  HAYDOVCHI: "Haydovchi (Telegram)",
+  HAYDOVCHI: "Haydovchi / kuryer",
   SELLER: "Sotuvchi (eski)",
   WAREHOUSE: "Omborchi (eski)",
   ACCOUNTANT: "Buxgalter (eski)",

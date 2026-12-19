@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { handleError, jsonOk, requireApiSession } from "@/lib/api";
 import { counterpartyIdsByPhone } from "@/lib/phone-search";
 import { hasPermission } from "@/lib/auth";
+import { withClientScope } from "@/lib/client-scope";
 
 // Mijoz tanlagichlar (Kassa, Yangi buyurtma) uchun serverda qidiruv:
 //   GET /api/clients?q=ali&take=20  ->  { clients: [{ id, name, phone }] }
@@ -19,7 +20,7 @@ export async function GET(req: Request) {
     const take = Math.min(50, Math.max(1, Number.isFinite(takeRaw) ? Math.floor(takeRaw) : 20));
     const phoneIds = q ? await counterpartyIdsByPhone(q) : [];
     const clients = await prisma.counterparty.findMany({
-      where: {
+      where: withClientScope({
         type: "CLIENT",
         deletedAt: null,
         ...(q
@@ -31,7 +32,7 @@ export async function GET(req: Request) {
               ],
             }
           : {}),
-      },
+      }, session, { withWalkIn: true }),
       orderBy: q ? { name: "asc" } : { createdAt: "desc" },
       select: { id: true, name: true, phone: true },
       take,

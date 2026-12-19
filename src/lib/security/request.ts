@@ -1,4 +1,5 @@
 import { cookies, headers } from "next/headers";
+import { clientIpFromHeaders, trustedHops } from "./ip";
 
 export const DEVICE_COOKIE = "oneshop_device";
 /** Qurilma cookie'si 2 yil yashaydi - brauzer tozalanguncha */
@@ -14,11 +15,12 @@ export function validDeviceKey(value: unknown): value is string {
   return typeof value === "string" && /^[A-Za-z0-9_-]{20,64}$/.test(value);
 }
 
-/** Railway proksisi ortida mijoz IP - x-forwarded-for'dagi birinchi qiymat */
+/**
+ * Proksi ortida mijoz IP (lib/security/ip.ts): TRUSTED_PROXY_HOPS berilsa -
+ * ro'yxat oxiridan, aks holda birinchi ommaviy manzil (ichki IP o'tkazib yuboriladi).
+ */
 export function ipFromHeaders(h: Headers): string | null {
-  const xff = h.get("x-forwarded-for");
-  const first = xff?.split(",")[0]?.trim();
-  return first || h.get("x-real-ip")?.trim() || null;
+  return clientIpFromHeaders(h, trustedHops());
 }
 
 /** Route handler / server komponentlar uchun. Hech qachon xato otmaydi. */

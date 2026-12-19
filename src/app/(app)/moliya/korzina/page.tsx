@@ -49,7 +49,7 @@ export default async function TrashPage({ searchParams }: { searchParams: Promis
         count={allTrash}
         filteredCount={total}
         filters={{ q: sp.q, dir: sp.dir, from: sp.from, to: sp.to }}
-        canManage={hasPermission(session, "finance.manage")}
+        canManage={hasPermission(session, "finance.delete_permanent")}
       />
       <ListToolbar
         searchPlaceholder="Raqam, kontragent, izoh, hisob, summa..."
@@ -77,7 +77,7 @@ export default async function TrashPage({ searchParams }: { searchParams: Promis
           <TrashTable
             rows={viewRows}
             canWrite={hasPermission(session, "finance.write")}
-            canManage={hasPermission(session, "finance.manage")}
+            canManage={hasPermission(session, "finance.delete_permanent")}
           />
         )}
         <Pagination page={pageNum} totalPages={Math.max(1, Math.ceil(total / PAGE_SIZE))} totalCount={total} pageSize={PAGE_SIZE} buildHref={keep} />

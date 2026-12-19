@@ -196,6 +196,7 @@ export default async function AccountLedgerPage({
           isActive={account.isActive}
           canWrite={canWrite}
           canManage={canManage}
+          canAdjust={hasPermission(session, "finance.adjust")}
         />
       </div>
 

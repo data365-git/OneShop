@@ -22,3 +22,18 @@ export async function requireSecurityAdmin(): Promise<SessionUser> {
 export function canManageSecurity(s: SessionUser | null): boolean {
   return !!s && isFullAccess(s.permissions);
 }
+
+/**
+ * Xavfsizlik jurnalini (kim, qachon, qayerdan kirdi) ko'rish: rahbar yoki
+ * "Tarixni ko'rish" (history.view) ruxsati berilgan xodim. Faqat o'qish -
+ * qurilma bloklash va sozlamalar baribir faqat rahbarga.
+ */
+export function canViewJournal(s: SessionUser | null): boolean {
+  return !!s && (isFullAccess(s.permissions) || s.permissions.includes("history.view"));
+}
+
+export async function requireJournalViewer(): Promise<SessionUser> {
+  const s = await requireApiSession();
+  if (!canViewJournal(s)) throw new ApiError("Ruxsat yo'q", 403, "FORBIDDEN");
+  return s;
+}

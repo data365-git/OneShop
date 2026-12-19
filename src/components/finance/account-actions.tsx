@@ -18,6 +18,7 @@ export default function AccountActions({
   isActive,
   canWrite,
   canManage,
+  canAdjust = canManage,
 }: {
   options: FinanceOptions;
   accountId: string;
@@ -27,6 +28,8 @@ export default function AccountActions({
   isActive: boolean;
   canWrite: boolean;
   canManage: boolean;
+  /** `finance.adjust` - balansni to'g'rilash (standart: canManage) */
+  canAdjust?: boolean;
 }) {
   const [kind, setKind] = useState<PaymentKind | null>(null);
   const [adjusting, setAdjusting] = useState(false);
@@ -49,7 +52,7 @@ export default function AccountActions({
             )}
           </>
         )}
-        {canManage && (
+        {canAdjust && (
           <button type="button" className="btn-soft" onClick={() => setAdjusting(true)}>
             <Scale size={15} aria-hidden /> Balansni to&apos;g&apos;rilash
           </button>

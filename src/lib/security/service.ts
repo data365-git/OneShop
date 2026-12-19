@@ -42,7 +42,8 @@ import {
 
 const MINUTE = 60_000;
 /** Faqat Telegram bot orqali ishlaydigan rollar - web'ga kirmaydi, ro'yxatda ko'rsatilmaydi */
-const TELEGRAM_ONLY_ROLES: Role[] = ["TAMINOTCHI", "MIJOZ", "HAYDOVCHI"];
+// HAYDOVCHI web-kuryer sifatida ham kiradi (delivery.read) - xavfsizlik ro'yxatida ko'rinadi
+const TELEGRAM_ONLY_ROLES: Role[] = ["TAMINOTCHI", "MIJOZ"];
 const STEP_TTL_MS = 15 * MINUTE;
 const LINK_TTL_MS = 10 * MINUTE;
 const LINK_LIMIT = 6;

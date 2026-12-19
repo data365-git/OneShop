@@ -21,7 +21,7 @@ async function load(id: string) {
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireApiPermission("settings.write");
+    const session = await requireApiPermission("stages.manage");
     const { id } = await params;
     const body = Patch.parse(await req.json());
     const stage = await load(id);
@@ -66,7 +66,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
 export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireApiPermission("settings.write");
+    const session = await requireApiPermission("stages.manage");
     const { id } = await params;
     const stage = await load(id);
     if (stage.isSystem) {

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
 import { Reader, type CityResponse } from "mmdb-lib";
+import { isPrivateIp } from "./ip";
 
 /**
  * IP -> country (and city with GEOIP_EDITION=city). Database: DB-IP Lite
@@ -20,23 +21,7 @@ export interface GeoPlace {
 
 const MAX_AGE_MS = 35 * 24 * 60 * 60 * 1000;
 
-export function isPrivateIp(ip: string): boolean {
-  const v4 = ip.startsWith("::ffff:") ? ip.slice(7) : ip;
-  if (/^\d+\.\d+\.\d+\.\d+$/.test(v4)) {
-    const [a = 0, b = 0] = v4.split(".").map(Number);
-    return (
-      a === 10 ||
-      a === 127 ||
-      (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168) ||
-      (a === 100 && b >= 64 && b <= 127) ||
-      (a === 169 && b === 254) ||
-      a === 0
-    );
-  }
-  const lower = ip.toLowerCase();
-  return lower === "::1" || lower.startsWith("fc") || lower.startsWith("fd") || lower.startsWith("fe80");
-}
+export { isPrivateIp };
 
 function downloadUrls(edition: string, now: Date): string[] {
   return [0, 1].map((back) => {

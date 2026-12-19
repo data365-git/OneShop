@@ -1,3 +1,4 @@
+import { clientScope } from "@/lib/client-scope";
 import { redirect } from "next/navigation";
 import { CRM_ENABLED } from "@/lib/features";
 import type { Prisma } from "@prisma/client";
@@ -34,6 +35,7 @@ export default async function CrmPage({
 
   const where: Prisma.CounterpartyWhereInput = {
     type: "CLIENT",
+    ...clientScope(session),
     deletedAt: null,
     clientProfile: { is: { funnel: "LEAD", ...(sp.source ? { source: sp.source } : {}) } },
     ...(sp.q

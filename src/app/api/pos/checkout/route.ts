@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { assertMinPrices } from "@/lib/product-prices";
 import { ApiError, handleError, jsonOk, requireApiPermission } from "@/lib/api";
+import { assertClientVisible } from "@/lib/client-scope";
 import { generateOrderNumber } from "@/lib/utils";
 import { txTypeFor } from "@/lib/finance-core";
 import { consumeForOrder, shortageText } from "@/lib/stock";
@@ -144,6 +145,7 @@ export async function POST(req: Request) {
         where: { id: body.clientId, deletedAt: null },
       });
       if (!client) throw new ApiError("Mijoz topilmadi", 404, "CLIENT_NOT_FOUND");
+      await assertClientVisible(session, client.id);
 
       // Qarzga sotish - faqat aniq mijozga (Walk-in noma'lum, qarzni undirib bo'lmaydi)
       if (debt > 0) {

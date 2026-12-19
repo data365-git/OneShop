@@ -2,6 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getSession, hasPermission } from "@/lib/auth";
+import { isClientScoped } from "@/lib/client-scope";
+import OwnerPanel from "./owner-panel";
 import { EFFECTIVE_PAYMENT_WHERE, tashkentToday } from "@/lib/finance-core";
 import { latestUsdRate } from "@/lib/finance";
 import { clientDebt, formatDebt, hasDebt, type DebtByCurrency } from "@/lib/debts";
@@ -38,6 +40,17 @@ export default async function ClientDetailPage({
   if (!client || client.type !== "CLIENT") notFound();
 
   const session = await getSession();
+  // Sotuvchi/menejer boshqa (yoki egasiz) mijoz kartochkasini ID bilan ham ocha olmaydi
+  if (isClientScoped(session) && client.ownerId !== session?.id) notFound();
+  const canAssign = hasPermission(session, "clients.assign");
+  const owners = canAssign
+    ? await prisma.user.findMany({
+        where: { isActive: true, role: { in: ["SOTUVCHI", "SELLER", "MANAGER", "ADMIN", "RAHBAR", "SUPER_ADMIN"] } },
+        select: { id: true, name: true },
+        orderBy: { name: "asc" },
+      })
+    : [];
+  const ownerName = client.ownerId ? (await prisma.user.findUnique({ where: { id: client.ownerId }, select: { name: true } }))?.name ?? null : null;
   const canWrite = hasPermission(session, "counterparties.write") || hasPermission(session, "clients.write");
   const canCredit = hasPermission(session, "clients.write");
   const archived = !!client.deletedAt;
@@ -166,6 +179,8 @@ export default async function ClientDetailPage({
               ) : null
             }
           />
+
+          <OwnerPanel clientId={client.id} ownerId={client.ownerId} ownerName={ownerName} owners={owners} canAssign={canAssign && !archived} />
 
           <CreditLimitPanel
             clientId={client.id}

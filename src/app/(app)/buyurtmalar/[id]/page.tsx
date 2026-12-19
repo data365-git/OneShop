@@ -47,7 +47,6 @@ export default async function OrderDetailPage({
         items: { include: { catalogProduct: true } },
         additionalItems: true,
         payments: { orderBy: { date: "desc" } },
-        statusHistory: { orderBy: { changedAt: "desc" } },
       },
     }),
     prisma.employee.findMany({
@@ -57,6 +56,11 @@ export default async function OrderDetailPage({
     }),
   ]);
   if (!order) notFound();
+  // Holat tarixi - faqat "Tarixni ko'rish" ruxsati bilan (rahbar va u ishongan odam)
+  const canHistory = hasPermission(session, "history.view");
+  const statusHistory = canHistory
+    ? await prisma.orderStatusHistory.findMany({ where: { orderId: order.id }, orderBy: { changedAt: "desc" } })
+    : [];
 
   const drivers = driverEmployees.map((e) => ({
     id: e.counterpartyId,
@@ -449,11 +453,11 @@ export default async function OrderDetailPage({
   const historyCard = (
     <section className="panel">
       <h2 className="px-5 py-3 border-b border-border font-bold text-[15px]">Holat tarixi</h2>
-      {order.statusHistory.length === 0 ? (
+      {statusHistory.length === 0 ? (
         <p className="px-5 py-4 text-[13px] text-ink-soft">Tarix yo&apos;q</p>
       ) : (
         <ol className="px-5 py-3 space-y-3 text-[13px]">
-          {order.statusHistory.map((h, i) => (
+          {statusHistory.map((h, i) => (
             <li key={h.id} className="flex items-start gap-3">
               <span className={cn("w-2 h-2 rounded-full mt-1.5 shrink-0", i === 0 ? "bg-primary" : "bg-slate-300")} />
               <div className="flex-1 min-w-0 flex items-center justify-between gap-2">
@@ -528,7 +532,7 @@ export default async function OrderDetailPage({
         <div className="space-y-4 min-w-0">
           {infoCard}
           {logistics}
-          {historyCard}
+          {canHistory && historyCard}
         </div>
       </div>
     </div>

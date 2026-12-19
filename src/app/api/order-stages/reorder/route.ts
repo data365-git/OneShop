@@ -9,7 +9,7 @@ const Body = z.object({ ids: z.array(z.string().min(1)).min(2).max(100) });
 
 export async function POST(req: Request) {
   try {
-    const session = await requireApiPermission("settings.write");
+    const session = await requireApiPermission("stages.manage");
     const { ids } = Body.parse(await req.json());
     if (new Set(ids).size !== ids.length) return jsonErr("Bosqichlar takrorlanmasin", 422);
     const rows = await prisma.orderStage.findMany({ where: { id: { in: ids } }, select: { id: true, sortOrder: true } });

@@ -31,6 +31,7 @@ import {
   Contact,
   CalendarCheck,
   Banknote,
+  Truck,
 } from "lucide-react";
 
 export interface NavItem {
@@ -54,6 +55,7 @@ export const NAV_GROUPS: NavGroup[] = [
     title: "Savdo",
     items: [
       { label: "Bosh sahifa", href: "/", icon: Home },
+      { label: "Mening yetkazishlarim", href: "/yetkazishlar", icon: Truck },
       { label: "Buyurtmalar", href: "/buyurtmalar", icon: ShoppingCart },
       { label: "Kassa (POS)", href: "/pos", icon: Receipt },
       {
@@ -169,6 +171,7 @@ const PAGE_LABELS: Record<string, string> = {
   "/xabarnomalar": "Bildirishnomalar",
   "/xodimlar/davomat": "Davomat",
   "/xodimlar/oylik": "Oylik",
+  "/yetkazishlar": "Mening yetkazishlarim",
 };
 
 /** Kartochka (ichki sahifa) belgisi - sahifa o'z nomini bersa almashtiriladi (BreadcrumbLabel) */
