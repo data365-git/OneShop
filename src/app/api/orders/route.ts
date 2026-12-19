@@ -1,10 +1,21 @@
+import { assertStockAvailable } from "@/lib/stock-guard";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { handleError, jsonErr, jsonOk, requireApiPermission } from "@/lib/api";
+import { ApiError, handleError, jsonErr, jsonOk, requireApiPermission } from "@/lib/api";
 import { generateOrderNumber } from "@/lib/utils";
-import { sendGroupMessage, escape } from "@/lib/telegram";
+import { notifyGroup, escape } from "@/lib/telegram";
+import { computeTotals } from "./calc";
+import {
+  assertCreditLimit,
+  findOrderByIdemKey,
+  isUniqueViolation,
+  sellerOf,
+  sellerScope,
+} from "./helpers";
 
 const CreateOrder = z.object({
+  /** Ixtiyoriy: mijoz yaratgan kalit - qayta yuborilsa ikkinchi buyurtma yaratilmaydi */
+  idempotencyKey: z.string().regex(/^[A-Za-z0-9]{12,64}$/).optional(),
   clientId: z.string().min(1),
   type: z.enum(["RETAIL", "WHOLESALE", "MANUFACTURING", "POS"]),
   priority: z
@@ -22,6 +33,8 @@ const CreateOrder = z.object({
   paymentType: z.enum(["FULL", "PARTIAL", "DEFERRED"]).default("DEFERRED"),
   depositAmount: z.number().min(0).optional(),
   paymentAccountId: z.string().optional(),
+  // Sotuvchi (xodim kontragent id). Berilmasa - buyurtmani yaratgan xodim.
+  sellerEmployeeId: z.string().optional(),
   note: z.string().optional(),
   // Yetkazish (logistika) — endi buyurtma yaratilayotgan paytdayoq
   // kiritilishi mumkin, keyin alohida qo'shish shart emas.
@@ -36,8 +49,10 @@ const CreateOrder = z.object({
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .optional(),
-  // Qo'shimcha xarajatlar (Bojxona, Logistika, Montaj...) — narxga
-  // qo'shilmaydi, Moliyada alohida xarajat sifatida yoziladi.
+  // Qo'shimcha xarajatlar (Bojxona, Logistika, Montaj...) - narxga
+  // qo'shilmaydi va Moliyaga AVTOMATIK yozilmaydi (ma'lumot uchun). Pulni
+  // Moliyaga buyurtma sahifasidagi "Xarajatni Moliyaga yozish" tugmasi bilan
+  // kiritiladi.
   additionalItems: z
     .array(z.object({ name: z.string().min(1), amount: z.number().min(0) }))
     .optional(),
@@ -56,13 +71,14 @@ const CreateOrder = z.object({
 
 export async function GET(req: Request) {
   try {
-    await requireApiPermission("orders.read");
+    const session = await requireApiPermission("orders.read");
     const { searchParams } = new URL(req.url);
     const clientId = searchParams.get("clientId") ?? undefined;
     const openOnly = searchParams.get("open") === "1";
 
     const orders = await prisma.order.findMany({
       where: {
+        ...sellerScope(session),
         ...(clientId ? { clientId } : {}),
         ...(openOnly ? { status: { not: "CANCELLED" } } : {}),
       },
@@ -86,23 +102,19 @@ export async function POST(req: Request) {
     const session = await requireApiPermission("orders.write");
     const body = CreateOrder.parse(await req.json());
 
-    const subtotal = body.items.reduce(
-      (s, it) => s + it.quantity * it.unitPrice,
-      0
-    );
-    const rawDiscount =
-      body.discountPercent > 0
-        ? (subtotal * body.discountPercent) / 100
-        : body.discountAmount;
-    // Chegirma mahsulotlar summasidan katta bo'lmasin — aks holda "Jami"
-    // manfiy chiqib, aslida qarzdor mijozga biz qarzdor bo'lib qolamiz.
-    const discount = Math.min(rawDiscount, subtotal);
-    const afterDiscount = subtotal - discount;
-    const tax =
-      body.taxRate > 0
-        ? (afterDiscount * body.taxRate) / 100
-        : body.taxAmount;
-    const total = afterDiscount + tax;
+    const prefix = body.type === "MANUFACTURING" ? "MF" : body.type === "POS" ? "PS" : "BZ";
+    if (body.idempotencyKey) {
+      const existing = await findOrderByIdemKey(prisma, prefix, body.idempotencyKey);
+      if (existing) return jsonOk({ order: existing, duplicate: true });
+    }
+
+    const { discount, taxRateStored, total } = computeTotals({
+      items: body.items,
+      discountPercent: body.discountPercent,
+      discountAmount: body.discountAmount,
+      taxRate: body.taxRate,
+      taxAmount: body.taxAmount,
+    });
 
     const paidNow =
       body.paymentType === "FULL"
@@ -146,71 +158,81 @@ export async function POST(req: Request) {
           ? "YANGI_SOROV"
           : "BUYURTMA_OLINDI";
 
-    const order = await prisma.$transaction(async (tx) => {
+    let order;
+    try {
+      order = await createOrder();
+    } catch (err) {
+      // Bir vaqtda kelgan ikkinchi so'rov: raqam band - birinchisi yaratilgan
+      if (body.idempotencyKey && isUniqueViolation(err)) {
+        const existing = await findOrderByIdemKey(prisma, prefix, body.idempotencyKey);
+        if (existing) return jsonOk({ order: existing, duplicate: true });
+      }
+      throw err;
+    }
+
+    async function createOrder() {
+    return prisma.$transaction(async (tx) => {
       let paymentAccount = null as Awaited<ReturnType<typeof tx.account.findUnique>>;
       if (paidNow > 0) {
         paymentAccount = await tx.account.findUnique({
           where: { id: body.paymentAccountId },
         });
-        if (!paymentAccount) throw new Error("Hisob topilmadi");
+        if (!paymentAccount || !paymentAccount.isActive) {
+          throw new ApiError("Hisob topilmadi yoki faol emas", 422);
+        }
         if (paymentAccount.currency !== body.orderCurrency) {
-          throw new Error(
-            `Hisob valyutasi mos emas (${paymentAccount.currency} - buyurtma ${body.orderCurrency}da)`
+          throw new ApiError(
+            `Hisob valyutasi mos emas (${paymentAccount.currency} - buyurtma ${body.orderCurrency}da)`,
+            422
           );
         }
       }
 
-      const client = await tx.counterparty.findUnique({
-        where: { id: body.clientId },
-        include: { clientProfile: true },
+      const client = await tx.counterparty.findFirst({
+        where: { id: body.clientId, deletedAt: null },
       });
+      if (!client) throw new ApiError("Mijoz topilmadi", 422, "CLIENT_NOT_FOUND");
 
-      // Kredit limit tekshirish
-      if (
-        client?.clientProfile?.creditLimitEnabled &&
-        client.clientProfile.creditLimit != null
-      ) {
-        // Umumiy hozirgi qarz (yakunlanmagan buyurtmalar bo'yicha)
-        const outstanding = await tx.order.aggregate({
-          where: {
-            clientId: client.id,
-            status: { not: "CANCELLED" },
-          },
-          _sum: { agreedAmount: true, paidAmount: true },
-        });
-        const currentDebt =
-          (outstanding._sum.agreedAmount ?? 0) - (outstanding._sum.paidAmount ?? 0);
-        const projected = currentDebt + total;
-        if (projected > client.clientProfile.creditLimit) {
-          throw new Error(
-            `Kredit limit oshib ketdi: joriy qarz ${currentDebt.toLocaleString(
-              "ru-RU"
-            )} + yangi ${total.toLocaleString(
-              "ru-RU"
-            )} = ${projected.toLocaleString(
-              "ru-RU"
-            )} so'm. Ruxsat: ${client.clientProfile.creditLimit.toLocaleString(
-              "ru-RU"
-            )} so'm`
-          );
-        }
+      const productIds = [...new Set(body.items.map((it) => it.catalogProductId))];
+      const products = await tx.catalogProduct.findMany({
+        where: { id: { in: productIds } },
+        select: { id: true, unitType: true },
+      });
+      // Buyurtma qatori mahsulotning o'z birligida yoziladi (kg, m2...) -
+      // avval hamma qator "dona" bo'lib qolardi
+      const unitOf = new Map(products.map((p) => [p.id, p.unitType]));
+      if (products.length !== productIds.length) {
+        throw new ApiError("Mahsulotlardan biri katalogda topilmadi (o'chirilgan bo'lishi mumkin)", 422);
       }
+
+      // Sotuv omborda bor miqdordan ko'p bo'lolmaydi (ishlab chiqarish bundan mustasno)
+      if (body.type !== "MANUFACTURING") {
+        await assertStockAvailable(
+          tx,
+          body.items.map((it) => ({ catalogProductId: it.catalogProductId, qty: it.quantity, name: it.productName }))
+        );
+      }
+
+      // Kredit limit: qarz valyuta bo'yicha hisoblanadi (lib/debts), so'mga o'giriladi
+      await assertCreditLimit(tx, client.id, Math.max(0, total - paidNow), body.orderCurrency);
+
+      const sellerId = body.sellerEmployeeId ?? (await sellerOf(tx, session.id));
       const created = await tx.order.create({
         data: {
-          orderNumber: generateOrderNumber(
-            body.type === "MANUFACTURING" ? "MF" : body.type === "POS" ? "PS" : "BZ"
-          ),
+          orderNumber: generateOrderNumber(prefix),
+          idempotencyKey: body.idempotencyKey ?? null,
           type: body.type,
           status: initialStatus,
           priority: body.priority,
           orderCurrency: body.orderCurrency,
           exchangeRateSnapshot: exchangeRate,
-          taxRate: body.taxRate,
+          taxRate: taxRateStored,
           discountPercent: body.discountPercent,
           discountAmount: discount,
-          clientId: client?.id,
-          clientNameSnapshot: client?.name,
-          clientPhoneSnapshot: client?.phone,
+          clientId: client.id,
+          clientNameSnapshot: client.name,
+          clientPhoneSnapshot: client.phone,
+          sellerEmployeeId: sellerId,
           agreedAmount: total,
           estimatedAmount: total,
           paidAmount: paidNow,
@@ -231,6 +253,7 @@ export async function POST(req: Request) {
               catalogProductId: it.catalogProductId,
               productNameSnapshot: it.productName,
               quantity: it.quantity,
+              unitType: unitOf.get(it.catalogProductId),
               unitPrice: it.unitPrice,
               currency: body.orderCurrency,
               recipeId: it.recipeId,
@@ -265,8 +288,8 @@ export async function POST(req: Request) {
             sourceId: created.id,
             sourceLabel: created.orderNumber,
             orderId: created.id,
-            counterpartyId: client?.id,
-            counterpartyNameSnapshot: client?.name,
+            counterpartyId: client.id,
+            counterpartyNameSnapshot: client.name,
             description:
               body.paymentType === "FULL"
                 ? `To'liq to'lov - ${created.orderNumber}`
@@ -290,14 +313,15 @@ export async function POST(req: Request) {
       });
       return created;
     });
+    }
 
     if (order.priority === "VIP") {
-      await sendGroupMessage(
+      notifyGroup(
         `👑 <b>VIP buyurtma!</b>\n` +
           `📦 ${escape(order.orderNumber)}\n` +
           `👤 ${escape(order.clientNameSnapshot ?? "-")} - ${escape(order.clientPhoneSnapshot ?? "-")}\n` +
           `💰 ${(order.agreedAmount ?? 0).toLocaleString("ru-RU")} ${order.orderCurrency}`
-      ).catch(() => {});
+      );
     }
 
     return jsonOk({ order });

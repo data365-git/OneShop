@@ -48,7 +48,7 @@ export default function MyTelegramCard() {
         <div className="flex-1 min-w-[200px]">
           <p className="text-[15px] font-bold">Telegram (kirish kodlari)</p>
           <p className="text-[12px] text-ink-soft">
-            {status.required ? "Tizimga kirishda kod @mardonbek_2fa_bot orqali keladi." : "Hozir sizdan kod so'ralmaydi, lekin oldindan ulab qo'yish mumkin."}
+            {status.required ? "Tizimga kirishda kod Telegram bot orqali keladi." : "Hozir sizdan kod so'ralmaydi, lekin oldindan ulab qo'yish mumkin."}
           </p>
         </div>
         {status.linked ? (

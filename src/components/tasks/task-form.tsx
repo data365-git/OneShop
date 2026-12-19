@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Bug } from "lucide-react";
 import DatePicker from "@/components/date-picker";
-import { Overlay } from "@/components/finance/modals";
+import Modal from "@/components/modal";
+import { toast } from "@/components/toast";
 import { Field, inputClass, postJson } from "@/components/finance/ui";
 import { DEPARTMENT_LABEL, PRIORITY_LABEL, TASK_PRIORITIES, type TaskDepartment, type TaskPriority } from "@/lib/tasks-core";
 import type { PersonRef } from "@/lib/tasks";
@@ -39,7 +40,8 @@ export default function TaskForm({
   preset?: TaskPreset;
   me: string;
   onClose: () => void;
-  onCreated: (task: TaskView) => void;
+  /** again=true: "Qo'shish va yana" - oyna ochiq qoladi */
+  onCreated: (task: TaskView, again: boolean) => void;
 }) {
   const firstDept = preset?.department && departments.includes(preset.department) ? preset.department : departments[0] ?? "general";
   const [title, setTitle] = useState("");
@@ -53,16 +55,22 @@ export default function TaskForm({
   const [links, setLinks] = useState<TaskLinks>({ order: preset?.order ?? null, counterparty: preset?.counterparty ?? null });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [again, setAgain] = useState(false);
+  const busyRef = useRef(false);
+  const titleId = useId();
+  const titleRef = useRef<HTMLInputElement>(null);
 
   const deptStatuses = statusesForDept(statuses, department);
   const validStatus = deptStatuses.some((s) => s.id === statusId) ? statusId : "";
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submit = async () => {
+    if (busyRef.current) return;
     if (!title.trim()) {
       setError("Vazifa nomini yozing");
+      titleRef.current?.focus();
       return;
     }
+    busyRef.current = true;
     setBusy(true);
     setError("");
     try {
@@ -78,34 +86,70 @@ export default function TaskForm({
         orderId: links.order?.id ?? null,
         counterpartyId: links.counterparty?.id ?? null,
       });
-      onCreated(r.task);
+      toast.success(`Vazifa qo'shildi: #${r.task.number}`);
+      onCreated(r.task, again);
+      if (again) {
+        // Keyingisini yozish uchun: faqat nom va izoh tozalanadi
+        setTitle("");
+        setDescription("");
+        titleRef.current?.focus();
+        busyRef.current = false;
+        setBusy(false);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Xatolik");
+      busyRef.current = false;
       setBusy(false);
     }
   };
 
   return (
-    <Overlay
+    <Modal
+      open
       title="Yangi vazifa"
+      size="lg"
       onClose={onClose}
-      size="max-w-2xl"
+      onSubmit={submit}
+      busy={busy}
+      dirty={title.trim() !== "" || description.trim() !== ""}
       footer={
-        <div className="flex items-center justify-end gap-2">
-          {error && <p className="mr-auto text-sm text-danger">{error}</p>}
-          <button type="button" onClick={onClose} className="btn-soft">
+        <>
+          {error && (
+            <p role="alert" className="mr-auto self-center text-sm text-danger">
+              {error}
+            </p>
+          )}
+          <label className="inline-flex items-center gap-2 text-[13px] text-ink-soft cursor-pointer mr-auto sm:mr-0 sm:self-center">
+            <input type="checkbox" checked={again} onChange={(e) => setAgain(e.target.checked)} className="accent-primary size-4" />
+            Qo&apos;shib, yana bittasini
+          </label>
+          <button type="button" onClick={onClose} disabled={busy} className="btn-soft">
             Bekor qilish
           </button>
-          <button type="submit" form="task-form" disabled={busy} className="btn-primary">
-            {busy ? "Saqlanmoqda..." : "Qo'shish"}
+          <button type="submit" disabled={busy} aria-busy={busy} className="btn-primary">
+            Qo&apos;shish
           </button>
-        </div>
+        </>
       }
     >
-      <form id="task-form" onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
-        <Field label="Nomi" className="sm:col-span-2">
-          <input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} maxLength={300} className={inputClass} placeholder="Masalan: B-1024 uchun o'lcham olish" />
-        </Field>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="sm:col-span-2">
+          <label htmlFor={titleId} className="block text-[11px] font-bold text-ink-soft mb-1">
+            Nomi <span className="text-danger" aria-hidden>*</span>
+          </label>
+          <input
+            id={titleId}
+            ref={titleRef}
+            autoFocus
+            required
+            aria-required="true"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            maxLength={300}
+            className={inputClass}
+            placeholder="Masalan: B-1024 uchun o'lcham olish"
+          />
+        </div>
         <Field label="Izoh" className="sm:col-span-2">
           <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={3} className={inputClass} placeholder="Batafsil (ixtiyoriy)" />
         </Field>
@@ -159,7 +203,7 @@ export default function TaskForm({
         <Field label="Bog'lash (buyurtma, mijoz, ta'minotchi)" className="sm:col-span-2">
           <LinkPicker value={links} onChange={setLinks} />
         </Field>
-      </form>
-    </Overlay>
+      </div>
+    </Modal>
   );
 }

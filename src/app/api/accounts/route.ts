@@ -56,7 +56,7 @@ export async function POST(req: Request) {
     await prisma.log.create({
       data: {
         userId: session.id,
-        screen: "/sozlamalar",
+        screen: "/moliya/hisoblar",
         action: "CREATE",
         description: `Hisob yaratildi: ${account.name}`,
       },

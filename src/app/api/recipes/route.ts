@@ -1,30 +1,54 @@
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { handleError, jsonOk, requireApiPermission } from "@/lib/api";
+import { handleError, jsonErr, jsonOk, requireApiPermission } from "@/lib/api";
+import { checkIngredients } from "./check";
+
+const Unit = z.enum(["DONA", "METR", "M2", "MM", "KG", "LITR"]);
 
 const Create = z.object({
   catalogProductId: z.string().min(1),
-  variantName: z.string().min(1).default("Standart"),
+  variantName: z.string().trim().min(1).default("Standart"),
   outputQty: z.number().positive().default(1),
-  outputUnit: z.enum(["DONA", "METR", "M2", "MM", "KG", "LITR"]).default("DONA"),
-  laborCost: z.number().nullable().optional(),
+  outputUnit: Unit.default("DONA"),
+  laborCost: z.number().min(0).nullable().optional(),
   note: z.string().optional(),
+  isActive: z.boolean().default(true),
   ingredients: z
     .array(
       z.object({
         materialProductId: z.string().min(1),
         quantity: z.number().positive(),
-        unit: z.enum(["DONA", "METR", "M2", "MM", "KG", "LITR"]),
+        unit: Unit,
         wastePercent: z.number().min(0).max(100).default(0),
       })
     )
-    .min(1),
+    .min(1, "Kamida bitta xomashyo qo'shing"),
 });
 
 export async function POST(req: Request) {
   try {
     const session = await requireApiPermission("warehouse.write");
     const body = Create.parse(await req.json());
+
+    const product = await prisma.catalogProduct.findUnique({
+      where: { id: body.catalogProductId },
+      select: { id: true },
+    });
+    if (!product) return jsonErr("Mahsulot topilmadi", 404, "NOT_FOUND");
+    const bad = await checkIngredients(body.catalogProductId, body.ingredients);
+    if (bad) return jsonErr(bad, 422, "VALIDATION");
+
+    const dup = await prisma.recipe.findUnique({
+      where: {
+        catalogProductId_variantName: {
+          catalogProductId: body.catalogProductId,
+          variantName: body.variantName,
+        },
+      },
+      select: { id: true },
+    });
+    if (dup) return jsonErr(`"${body.variantName}" nomli variant allaqachon bor`, 409, "DUPLICATE");
+
     const recipe = await prisma.recipe.create({
       data: {
         catalogProductId: body.catalogProductId,
@@ -33,6 +57,7 @@ export async function POST(req: Request) {
         outputUnit: body.outputUnit,
         laborCost: body.laborCost ?? null,
         note: body.note,
+        isActive: body.isActive,
         ingredients: {
           create: body.ingredients,
         },

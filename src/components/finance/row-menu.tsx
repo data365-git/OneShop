@@ -28,7 +28,22 @@ export default function RowMenu({ items, label }: { items: RowMenuItem[]; label:
       const t = e.target as Node;
       if (!menu.current?.contains(t) && !btn.current?.contains(t)) setOpen(false);
     };
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    const items = () => Array.from(menu.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? []);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+        btn.current?.focus();
+      } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        const list = items();
+        if (list.length === 0) return;
+        e.preventDefault();
+        const i = list.indexOf(document.activeElement as HTMLButtonElement);
+        const next = e.key === "ArrowDown" ? (i + 1) % list.length : (i - 1 + list.length) % list.length;
+        list[i < 0 && e.key === "ArrowUp" ? list.length - 1 : next].focus();
+      }
+    };
+    // Menyu ochilganda birinchi bandga o'tadi
+    requestAnimationFrame(() => items()[0]?.focus());
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);
     return () => {
@@ -48,10 +63,11 @@ export default function RowMenu({ items, label }: { items: RowMenuItem[]; label:
         onClick={() => setOpen((o) => !o)}
         aria-label={`Amallar: ${label}`}
         aria-expanded={open}
+        aria-haspopup="menu"
         title="Boshqa amallar"
-        className={cn("p-1.5 rounded-lg text-ink-soft hover:bg-slate-100 hover:text-ink", open && "bg-slate-100 text-ink")}
+        className={cn("w-8 h-8 grid place-items-center rounded-lg text-ink-soft hover:bg-panel-2 hover:text-ink", open && "bg-panel-2 text-ink")}
       >
-        <MoreHorizontal size={16} />
+        <MoreHorizontal size={16} aria-hidden />
       </button>
       {open && (
         <div
@@ -68,6 +84,7 @@ export default function RowMenu({ items, label }: { items: RowMenuItem[]; label:
               disabled={i.disabled}
               onClick={() => {
                 setOpen(false);
+                btn.current?.focus();
                 i.onClick();
               }}
               className={cn(

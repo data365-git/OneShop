@@ -19,7 +19,8 @@ interface Props {
   className?: string;
 }
 
-const DURATION = 900;
+// Qisqa: raqam kun davomida ko'p marta ko'riladi, foydalanuvchi uni darhol o'qiy olishi kerak
+const DURATION = 350;
 
 // 40 000 000 → "40 mln", 1 500 000 000 → "1,5 mlrd"
 export function compactNumber(n: number): string {
@@ -53,7 +54,10 @@ export default function AnimatedNumber({
   className,
 }: Props) {
   const [display, setDisplay] = useState(value);
-  const fromRef = useRef(0); // birinchi mount'da 0 dan boshlanadi
+  // Birinchi ko'rinishda yakuniy qiymat darhol chiqadi (0 dan sanalmaydi):
+  // sahifa ochilganda pul summasi bir soniya noto'g'ri ko'rinib turmasin.
+  // Animatsiya faqat qiymat keyin o'zgarganda (masalan saqlashdan so'ng) ishlaydi.
+  const fromRef = useRef(value);
 
   useEffect(() => {
     const from = fromRef.current;

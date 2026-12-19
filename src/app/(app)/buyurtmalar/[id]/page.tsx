@@ -11,6 +11,12 @@ import {
 } from "@/lib/labels";
 import Link from "next/link";
 import { FileText, FlaskConical, Phone, User } from "lucide-react";
+import { loadFinanceOptions } from "@/lib/finance-options";
+import { transactionNumber } from "@/lib/finance-core";
+import OrderPaymentButton from "@/components/finance/order-payment-button";
+import { sellerScope } from "@/app/api/orders/helpers";
+import { remaining as remainingOf } from "@/app/api/orders/calc";
+import { OrderActions, ExpenseToFinance } from "./order-actions";
 import { cn, formatPhone } from "@/lib/utils";
 import StageStepper from "./stage-stepper";
 import LogisticsPanel from "./logistics-panel";
@@ -25,18 +31,14 @@ export const dynamic = "force-dynamic";
 
 export default async function OrderDetailPage({
   params,
-  searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ variant?: string; tab?: string }>;
 }) {
   const { id } = await params;
-  const sp = await searchParams;
-  const variant = sp.variant === "2" ? 2 : sp.variant === "3" ? 3 : 1;
   const session = await getSession();
   const [order, driverEmployees] = await Promise.all([
-    prisma.order.findUnique({
-      where: { id },
+    prisma.order.findFirst({
+      where: { id, ...sellerScope(session) },
       include: {
         client: true,
         seller: true,
@@ -79,6 +81,11 @@ export default async function OrderDetailPage({
       : order.discountAmount;
   const afterDiscount = itemsSubtotal - discountAmount;
   const taxAmount = (afterDiscount * order.taxRate) / 100;
+  const canWrite = !!session && hasPermission(session, "orders.write");
+  const canFinance = !!session && hasPermission(session, "finance.write");
+  const financeOptions = canFinance ? await loadFinanceOptions() : null;
+  const remaining = remainingOf(order.agreedAmount, order.paidAmount);
+  const cancelled = order.status === "CANCELLED";
 
   // Retsept (BOM) bo'yicha xomashyo holati - faqat ishlab chiqarish
   // buyurtmalari uchun.  Advisory ko'rsatuv, hech narsani o'zgartirmaydi
@@ -92,16 +99,33 @@ export default async function OrderDetailPage({
   const clientName = order.client?.name ?? order.clientNameSnapshot ?? "-";
   const clientPhone = order.client?.phone ?? order.clientPhoneSnapshot ?? null;
   const canTasks = !!session && hasPermission(session, "tasks.read");
-  const base = `/buyurtmalar/${order.id}`;
 
-  // ---- Bloklar (uchala variantda ham bir xil, faqat joylashuvi farq qiladi) ----
+  // ---- Bloklar ----
 
   const info: [string, React.ReactNode][] = [
     ["Turi", orderTypeLabel[order.type]],
     ["Kanal", order.channel ? orderChannelLabel[order.channel] : "-"],
     ["To'lov usuli", order.paymentType ? paymentTypeLabel[order.paymentType] : "-"],
-    ["Sotuvchi", order.seller?.name ?? "-"],
-    ["Menejer", order.assignedEmployee?.name ?? "-"],
+    [
+      "Sotuvchi",
+      order.seller ? (
+        <Link href={`/xodimlar/${order.seller.id}`} className="hover:text-primary">
+          {order.seller.name}
+        </Link>
+      ) : (
+        "-"
+      ),
+    ],
+    [
+      "Menejer",
+      order.assignedEmployee ? (
+        <Link href={`/xodimlar/${order.assignedEmployee.id}`} className="hover:text-primary">
+          {order.assignedEmployee.name}
+        </Link>
+      ) : (
+        "-"
+      ),
+    ],
     ["Yaratilgan", formatDateTime(order.createdAt)],
   ];
 
@@ -149,7 +173,7 @@ export default async function OrderDetailPage({
 
   const infoCard = (
     <section className="panel">
-      <h3 className="px-5 py-3 border-b border-border font-bold text-[15px]">Ma&apos;lumot</h3>
+      <h2 className="px-5 py-3 border-b border-border font-bold text-[15px]">Ma&apos;lumot</h2>
       <dl className="px-5 py-3 text-[13px] divide-y divide-border">
         {info.map(([k, v]) => (
           <div key={k} className="flex justify-between gap-3 py-2">
@@ -167,18 +191,6 @@ export default async function OrderDetailPage({
     </section>
   );
 
-  // Ma'lumot - gorizontal (3-variant uchun)
-  const infoGrid = (
-    <dl className="grid grid-cols-2 md:grid-cols-3 gap-x-6 gap-y-3 text-[13px]">
-      {info.map(([k, v]) => (
-        <div key={k} className="min-w-0">
-          <dt className="text-[11px] font-bold uppercase tracking-wider text-ink-soft">{k}</dt>
-          <dd className="font-semibold truncate">{v}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-
   const totalRow = (label: React.ReactNode, value: React.ReactNode, cls?: string) => (
     <div className={cn("flex justify-between gap-3 py-1.5", cls)}>
       <span>{label}</span>
@@ -189,9 +201,9 @@ export default async function OrderDetailPage({
   // Mahsulotlar + qo'shimcha xarajatlar + jami - bitta kartada
   const productsCard = (
     <section className="panel overflow-hidden">
-      <h3 className="px-5 py-3 border-b border-border font-bold text-[15px] flex items-center justify-between">
+      <h2 className="px-5 py-3 border-b border-border font-bold text-[15px] flex items-center justify-between">
         Mahsulotlar <span className="chip bg-slate-100 text-slate-700">{order.items.length} ta</span>
-      </h3>
+      </h2>
       <div className="overflow-x-auto">
         <table className="w-full text-[13px]">
           <thead>
@@ -205,7 +217,15 @@ export default async function OrderDetailPage({
           <tbody className="divide-y divide-border">
             {order.items.map((it) => (
               <tr key={it.id}>
-                <td className="px-5 py-2.5 font-semibold min-w-[140px]">{it.productNameSnapshot}</td>
+                <td className="px-5 py-2.5 font-semibold min-w-[140px]">
+                  {it.catalogProduct ? (
+                    <Link href={`/katalog/${it.catalogProductId}`} className="hover:text-primary">
+                      {it.productNameSnapshot}
+                    </Link>
+                  ) : (
+                    it.productNameSnapshot
+                  )}
+                </td>
                 <td className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap">
                   {it.quantity} {unitTypeLabel[it.unitType as keyof typeof unitTypeLabel] ?? it.unitType.toLowerCase()}
                 </td>
@@ -236,9 +256,14 @@ export default async function OrderDetailPage({
             `Chegirma${order.discountPercent > 0 ? ` (${order.discountPercent}%)` : ""}`,
             <span className="text-success">-{formatMoney(discountAmount, cur)}</span>
           )}
-        {order.taxRate > 0 && totalRow(`QQS ${order.taxRate}%`, formatMoney(taxAmount, cur))}
-        {additionalTotal > 0 && totalRow("Qo'shimcha xarajatlar", formatMoney(additionalTotal, cur))}
+        {order.taxRate > 0 &&
+          totalRow(`QQS ${Number(order.taxRate.toFixed(2))}%`, formatMoney(taxAmount, cur))}
         {totalRow("Jami", formatMoney(order.agreedAmount ?? 0, cur), "pt-2 mt-1 border-t border-border text-ink font-extrabold text-[15px]")}
+        {additionalTotal > 0 && (
+          <p className="text-[11px] text-right mt-2">
+            Qo&apos;shimcha xarajatlar (Jamiga kirmaydi, ma&apos;lumot uchun): {formatMoney(additionalTotal, cur)}
+          </p>
+        )}
         {order.exchangeRateSnapshot && (
           <p className="text-[11px] text-right mt-1">
             Kurs: 1 {cur} = {order.exchangeRateSnapshot} UZS
@@ -250,9 +275,9 @@ export default async function OrderDetailPage({
 
   const materialsCard = materialReqs.length > 0 && (
     <section className="panel overflow-hidden">
-      <h3 className="px-5 py-3 border-b border-border font-bold text-[15px] flex items-center gap-2">
+      <h2 className="px-5 py-3 border-b border-border font-bold text-[15px] flex items-center gap-2">
         <FlaskConical size={16} className="text-primary" /> Xomashyo holati (retsept bo&apos;yicha)
-      </h3>
+      </h2>
       <table className="w-full text-[13px]">
         <thead>
           <tr className="text-[11px] tracking-wider font-bold text-ink-soft uppercase border-b border-border bg-panel-2">
@@ -291,30 +316,104 @@ export default async function OrderDetailPage({
 
   const paymentsCard = (
     <section className="panel overflow-hidden">
-      <h3 className="px-5 py-3 border-b border-border font-bold text-[15px] flex items-center justify-between">
-        To&apos;lovlar
-        <span className="text-[13px] font-semibold text-ink-soft tabular-nums">
-          {order.payments.length > 0 && `${order.payments.length} ta`}
+      <h2 className="px-5 py-3 border-b border-border font-bold text-[15px] flex items-center justify-between gap-3">
+        <span className="flex items-center gap-2">
+          To&apos;lovlar
+          {order.payments.length > 0 && (
+            <span className="text-[13px] font-semibold text-ink-soft tabular-nums">{order.payments.length} ta</span>
+          )}
         </span>
-      </h3>
+        {canFinance && financeOptions && !cancelled && remaining > 0 && (
+          <OrderPaymentButton
+            options={financeOptions}
+            orderId={order.id}
+            orderNumber={order.orderNumber}
+            clientId={order.clientId}
+            clientName={order.client?.name ?? order.clientNameSnapshot ?? null}
+            remaining={remaining}
+            currency={order.orderCurrency}
+            label="To'lov qabul qilish"
+          />
+        )}
+      </h2>
       {order.payments.length === 0 ? (
         <p className="px-5 py-4 text-[13px] text-ink-soft">To&apos;lov hali yo&apos;q</p>
       ) : (
         <ul className="divide-y divide-border">
-          {order.payments.map((p) => (
-            <li key={p.id} className="px-5 py-2.5 flex items-center justify-between gap-3 text-[13px]">
-              <div className="min-w-0">
-                <p className="font-semibold">{paymentTxLabel[p.type]}</p>
-                <p className="text-xs text-ink-soft tabular-nums">{formatDateTime(p.date)}</p>
-              </div>
-              <p className={cn("font-bold tabular-nums whitespace-nowrap", p.type.endsWith("_OUT") ? "text-danger" : "text-success")}>
-                {p.type.endsWith("_OUT") ? "-" : "+"}
-                {formatMoney(p.amount, p.currency)}
-              </p>
-            </li>
-          ))}
+          {order.payments.map((p) => {
+            const trashed = !!p.deletedAt || !!p.voidedAt;
+            return (
+              <li key={p.id} className={cn("px-5 py-2.5 flex items-center justify-between gap-3 text-[13px]", trashed && "opacity-50")}>
+                <div className="min-w-0">
+                  <p className="font-semibold">
+                    <Link
+                      href={`/moliya/tranzaksiyalar?q=${encodeURIComponent(transactionNumber(p.seq))}`}
+                      className="hover:text-primary"
+                      title="Moliyada ochish"
+                    >
+                      {paymentTxLabel[p.type]}
+                    </Link>
+                    <span className="ml-2 text-xs font-normal text-ink-soft tabular-nums">{transactionNumber(p.seq)}</span>
+                    {trashed && <span className="ml-2 chip bg-slate-100 text-slate-600">Bekor qilingan</span>}
+                  </p>
+                  <p className="text-xs text-ink-soft tabular-nums">
+                    {formatDateTime(p.date)}
+                    {p.description ? ` - ${p.description}` : ""}
+                  </p>
+                </div>
+                <p className={cn("font-bold tabular-nums whitespace-nowrap", p.type.endsWith("_OUT") ? "text-danger" : "text-success", trashed && "line-through")}>
+                  {p.type.endsWith("_OUT") ? "-" : "+"}
+                  {formatMoney(p.amount, p.currency)}
+                </p>
+              </li>
+            );
+          })}
         </ul>
       )}
+    </section>
+  );
+
+  // Buyurtma ma'lumotidagi xarajatlar (qo'shimcha xarajat, yetkazish) Moliyaga
+  // o'zi yozilmaydi - kerak bo'lsa shu yerdan "Chiqim" sifatida kiritiladi
+  const expenseItems: { label: string; amount: number; description: string }[] = [];
+  if (additionalTotal > 0)
+    expenseItems.push({
+      label: "Qo'shimcha xarajatlarni Moliyaga yozish",
+      amount: additionalTotal,
+      description: `${order.orderNumber}: ${order.additionalItems.map((a) => a.name).join(", ")}`,
+    });
+  if ((order.deliveryCost ?? 0) > 0)
+    expenseItems.push({
+      label: "Yetkazish xarajatini Moliyaga yozish",
+      amount: order.deliveryCost ?? 0,
+      description: `${order.orderNumber}: yetkazish xarajati`,
+    });
+  const expensesCard = expenseItems.length > 0 && (
+    <section className="panel p-5">
+      <h2 className="font-bold text-[15px] mb-1">Xarajatlar - ma&apos;lumot uchun</h2>
+      <p className="text-xs text-ink-soft mb-3">
+        Qo&apos;shimcha xarajat va yetkazish narxi buyurtmada faqat yozib qo&apos;yiladi, Moliyaga avtomatik
+        tushmaydi. Haqiqatda pul to&apos;langan bo&apos;lsa, quyidagi tugma bilan chiqim sifatida yozing.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {canFinance && financeOptions ? (
+          expenseItems.map((e) => (
+            <ExpenseToFinance
+              key={e.label}
+              options={financeOptions}
+              label={`${e.label} (${formatMoney(e.amount, cur)})`}
+              amount={e.amount}
+              description={e.description}
+            />
+          ))
+        ) : (
+          expenseItems.map((e) => (
+            <span key={e.label} className="chip bg-slate-100 text-slate-700 tabular-nums">
+              {e.label.split(" ")[0]}: {formatMoney(e.amount, cur)}
+            </span>
+          ))
+        )}
+      </div>
     </section>
   );
 
@@ -348,7 +447,7 @@ export default async function OrderDetailPage({
 
   const historyCard = (
     <section className="panel">
-      <h3 className="px-5 py-3 border-b border-border font-bold text-[15px]">Holat tarixi</h3>
+      <h2 className="px-5 py-3 border-b border-border font-bold text-[15px]">Holat tarixi</h2>
       {order.statusHistory.length === 0 ? (
         <p className="px-5 py-4 text-[13px] text-ink-soft">Tarix yo&apos;q</p>
       ) : (
@@ -357,7 +456,10 @@ export default async function OrderDetailPage({
             <li key={h.id} className="flex items-start gap-3">
               <span className={cn("w-2 h-2 rounded-full mt-1.5 shrink-0", i === 0 ? "bg-primary" : "bg-slate-300")} />
               <div className="flex-1 min-w-0 flex items-center justify-between gap-2">
-                <span className={cn("font-semibold", i > 0 && "text-ink-soft")}>{orderStatusLabel[h.toStatus]}</span>
+                <span className={cn("font-semibold min-w-0", i > 0 && "text-ink-soft")}>
+                  {orderStatusLabel[h.toStatus]}
+                  {h.reason && <span className="block text-xs font-normal text-ink-soft truncate" title={h.reason}>{h.reason}</span>}
+                </span>
                 <span className="text-xs text-ink-soft tabular-nums whitespace-nowrap">{formatDateTime(h.changedAt)}</span>
               </div>
             </li>
@@ -369,134 +471,63 @@ export default async function OrderDetailPage({
 
   const nakladnoy = (
     <a
-      href={`/api/orders/${order.id}/nakladnoy`}
+      href={`/api/orders/${order.id}/nakladnoy?autoprint=1`}
       target="_blank"
       rel="noopener noreferrer"
       className="btn-soft h-8 px-3 text-xs"
-      title="Nakladnoy chiqarish (PDF)"
+      title="Nakladnoyni chop etish (yangi oynada ochiladi)"
     >
-      <FileText size={14} /> Nakladnoy
+      <FileText size={14} aria-hidden /> Nakladnoy
     </a>
-  );
-
-  // Vaqtincha: uch xil joylashuvni solishtirish uchun almashtirgich
-  const variantSwitch = (
-    <div className="flex items-center gap-1 rounded-xl border border-border bg-panel p-1" title="Joylashuv varianti">
-      {[1, 2, 3].map((v) => (
-        <Link
-          key={v}
-          href={v === 1 ? base : `${base}?variant=${v}`}
-          className={cn(
-            "px-2.5 py-1 rounded-lg text-xs font-bold",
-            variant === v ? "bg-[#0f172a] text-white dark:bg-slate-800 dark:text-[#0f172a]" : "text-ink-soft hover:bg-slate-100"
-          )}
-        >
-          Variant {v}
-        </Link>
-      ))}
-    </div>
   );
 
   const header = (
     <>
-      <PageHeader title={`Buyurtma ${order.orderNumber}`} subtitle={formatDateTime(order.createdAt)} back="/buyurtmalar" actions={variantSwitch} />
-      <StageStepper orderId={order.id} currentStatus={order.status} type={order.type} actions={nakladnoy} />
+      <PageHeader
+        title={`Buyurtma ${order.orderNumber}`}
+        subtitle={formatDateTime(order.createdAt)}
+        back="/buyurtmalar"
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            {nakladnoy}
+            <OrderActions
+              orderId={order.id}
+              orderNumber={order.orderNumber}
+              cancelled={cancelled}
+              canWrite={canWrite}
+              paidAmount={order.paidAmount}
+            />
+          </div>
+        }
+      />
+      <StageStepper
+        orderId={order.id}
+        orderNumber={order.orderNumber}
+        currentStatus={order.status}
+        type={order.type}
+        paidAmount={order.paidAmount}
+        currency={order.orderCurrency}
+        canWrite={canWrite}
+      />
     </>
   );
 
-  // 1-variant: chapda ish qismi (mahsulotlar, to'lovlar), o'ngda ma'lumot ustuni
-  if (variant === 1) {
-    return (
-      <div>
-        {header}
-        {summary}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
-          <div className="lg:col-span-2 space-y-4 min-w-0">
-            {productsCard}
-            {materialsCard}
-            {paymentsCard}
-            {tasks}
-          </div>
-          <div className="space-y-4 min-w-0">
-            {infoCard}
-            {logistics}
-            {historyCard}
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  // 2-variant: xulosa qatori + tablar (bir vaqtda bitta bo'lim)
-  if (variant === 2) {
-    const tabs = [
-      { key: "umumiy", label: "Mahsulotlar" },
-      { key: "tolov", label: `To'lovlar (${order.payments.length})` },
-      { key: "yetkazish", label: "Yetkazish" },
-      ...(canTasks ? [{ key: "vazifa", label: "Vazifalar" }] : []),
-      { key: "tarix", label: "Tarix" },
-    ];
-    const tab = tabs.some((t) => t.key === sp.tab) ? sp.tab! : "umumiy";
-    return (
-      <div>
-        {header}
-        {summary}
-        <div className="flex items-center gap-1 mb-4 overflow-x-auto">
-          {tabs.map((t) => (
-            <Link
-              key={t.key}
-              href={`${base}?variant=2${t.key === "umumiy" ? "" : `&tab=${t.key}`}`}
-              scroll={false}
-              className={cn(
-                "px-3 py-1.5 rounded-lg text-[13px] font-semibold whitespace-nowrap transition-colors",
-                tab === t.key ? "bg-[#0f172a] text-white dark:bg-slate-800 dark:text-[#0f172a]" : "text-slate-600 hover:text-ink hover:bg-slate-100"
-              )}
-            >
-              {t.label}
-            </Link>
-          ))}
-        </div>
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
-          <div className="lg:col-span-2 space-y-4 min-w-0">
-            {tab === "umumiy" && (
-              <>
-                {productsCard}
-                {materialsCard}
-              </>
-            )}
-            {tab === "tolov" && paymentsCard}
-            {tab === "yetkazish" && logistics}
-            {tab === "vazifa" && tasks}
-            {tab === "tarix" && historyCard}
-          </div>
-          <div className="min-w-0">{infoCard}</div>
-        </div>
-      </div>
-    );
-  }
-
-  // 3-variant: hujjat ko'rinishi - bitta ustun, yuqorida mijoz va ma'lumot
+  // Chapda ish qismi (mahsulotlar, to'lovlar), o'ngda ma'lumot ustuni
   return (
-    <div className="max-w-5xl mx-auto">
+    <div>
       {header}
-      <section className="panel p-5 mb-4 space-y-4">
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 items-center pb-4 border-b border-border">
-          <div className="col-span-2 md:col-span-1">{clientBlock}</div>
-          {money("Jami", order.agreedAmount ?? 0)}
-          {money("To'langan", order.paidAmount, "success")}
-          {money("Qoldiq", debt, debt > 0 ? "danger" : "success")}
-        </div>
-        {infoGrid}
-      </section>
-      <div className="space-y-4">
-        {productsCard}
-        {materialsCard}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+      {summary}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
+        <div className="lg:col-span-2 space-y-4 min-w-0">
+          {productsCard}
+          {materialsCard}
           {paymentsCard}
-          {logistics}
+          {expensesCard}
+          {tasks}
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
-          {tasks || <div className="hidden md:block" />}
+        <div className="space-y-4 min-w-0">
+          {infoCard}
+          {logistics}
           {historyCard}
         </div>
       </div>

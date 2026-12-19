@@ -6,12 +6,15 @@
 //  3. O'zini bloklab yoki o'z boshqaruv huquqini olib tashlab bo'lmaydi.
 import { randomInt } from "node:crypto";
 import { z } from "zod";
-import type { Prisma, Role } from "@prisma/client";
+import type { Currency, Prisma, Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { unlinkIfPhoneChanged } from "@/lib/bot/identity";
 import { ApiError } from "@/lib/api";
 import { defaultPermissionsForRole, hashPassword, revokeUserSessions, type SessionUser } from "@/lib/auth";
 import { generateTemporaryPassword, isWorkDayValid, normalizeTelegram, sortWorkSchedule } from "@/lib/staff-core";
 import { canonicalRole, isFullAccess } from "@/lib/permissions-core";
+import { applyPaymentChange, ensureSystemCategory, latestUsdRate } from "@/lib/finance";
+import { round2, tashkentDateTime, tashkentToday, toTashkentParts, txTypeFor, usdAmountFor } from "@/lib/finance-core";
 
 export const ALL_ROLES: Role[] = [
   "SUPER_ADMIN", "ADMIN", "MANAGER", "USER", "RAHBAR", "SOTUVCHI", "SEX_MUDIRI",
@@ -232,6 +235,14 @@ export async function updateEmployee(id: string, body: z.infer<typeof employeePa
       },
     }),
   ]);
+  // Telefon almashdi: eski raqam egasining botdagi kirishi yopiladi
+  if (body.phone !== undefined || body.phone2 !== undefined) {
+    const { phone, phone2 } = emp.counterparty;
+    await unlinkIfPhoneChanged(emp.counterparty, {
+      phone: body.phone === undefined ? phone : (body.phone ?? null),
+      phone2: body.phone2 === undefined ? phone2 : (body.phone2 ?? null),
+    });
+  }
   // Ism o'zgarsa - bog'langan akkauntdagi ism ham
   if (body.name && emp.userId) await prisma.user.update({ where: { id: emp.userId }, data: { name: body.name } });
   await log(actor.id, "UPDATE", `Xodim: ${body.name ?? emp.counterparty.name}`);
@@ -266,4 +277,251 @@ export async function linkAccount(id: string, userId: string | null, actor: Sess
   }
   await prisma.employee.update({ where: { counterpartyId: id }, data: { userId } });
   await log(actor.id, "UPDATE", `${emp.counterparty.name}: akkaunt ${userId ? "bog'landi" : "uzildi"}`);
+}
+
+// ── Xodim yaratish / o'chirish ─────────────────────────────────
+
+export const employeeCreateBody = z.object({
+  name: z.string().trim().min(1, "Ismi kerak").max(200),
+  phone: nullableText(30),
+  position: nullableText(100),
+  carNumber: nullableText(20),
+  baseSalary: z.number().min(0).max(1e12).optional(),
+  salaryCurrency: z.enum(["UZS", "USD", "EUR", "RUB"]).optional(),
+  startDate: dateOnly.nullable().optional(),
+});
+
+/** Kontragent (turi: xodim) + xodim profili - bitta tranzaksiyada */
+export async function createEmployee(body: z.infer<typeof employeeCreateBody>, actor: SessionUser) {
+  const party = await prisma.counterparty.create({
+    data: {
+      type: "EMPLOYEE",
+      name: body.name,
+      phone: body.phone ?? null,
+      employee: {
+        create: {
+          position: body.position ?? null,
+          carNumber: body.carNumber ?? null,
+          baseSalary: body.baseSalary ?? 0,
+          salaryCurrency: body.salaryCurrency ?? "UZS",
+          startDate: toDate(body.startDate) ?? null,
+        },
+      },
+    },
+  });
+  await log(actor.id, "CREATE", `Xodim qo'shildi: ${party.name}`);
+  return party;
+}
+
+/**
+ * Xodimni o'chirish - faqat xatoga qo'shilgan (hech qanday tarixi yo'q)
+ * yozuv uchun: oylik, davomat, buyurtma, to'lov yoki akkaunt bo'lsa -
+ * "Ishdan bo'shatish" kerak (tarix saqlanadi). Yozuv yashiriladi (deletedAt).
+ */
+export async function deleteEmployee(id: string, actor: SessionUser) {
+  const emp = await prisma.employee.findUnique({ where: { counterpartyId: id }, include: { counterparty: true } });
+  if (!emp || emp.counterparty.deletedAt) throw new ApiError("Xodim topilmadi", 404);
+  if (emp.userId === actor.id) throw new ApiError("O'zingizni o'chira olmaysiz", 422, "SELF_LOCKOUT");
+  const [payroll, attendance, orders, payments] = await Promise.all([
+    prisma.payrollAccrual.count({ where: { employeeId: id } }),
+    prisma.attendance.count({ where: { employeeId: id } }),
+    prisma.order.count({ where: { OR: [{ sellerEmployeeId: id }, { assignedEmployeeId: id }, { deliveryPaidToId: id }] } }),
+    prisma.payment.count({ where: { counterpartyId: id, deletedAt: null } }),
+  ]);
+  const why: string[] = [];
+  if (emp.userId) why.push("tizim akkaunti bog'langan");
+  if (payroll) why.push(`${payroll} ta oylik yozuvi`);
+  if (attendance) why.push(`${attendance} ta davomat yozuvi`);
+  if (orders) why.push(`${orders} ta buyurtma`);
+  if (payments) why.push(`${payments} ta moliya operatsiyasi`);
+  if (why.length) {
+    throw new ApiError(`O'chirib bo'lmaydi: ${why.join(", ")}. Tarix saqlanishi uchun "Ishdan bo'shatish"ni bosing.`, 409, "HAS_HISTORY");
+  }
+  await prisma.counterparty.update({ where: { id }, data: { deletedAt: new Date() } });
+  await log(actor.id, "DELETE", `Xodim o'chirildi: ${emp.counterparty.name}`);
+}
+
+// ── Oylik to'lovlari ───────────────────────────────────────────
+// Har bir to'lov - bitta PayrollAccrual qatori va unga `sourceId` orqali
+// bog'langan moliya operatsiyasi (Payment, sourceType PAYROLL). Pul harakati
+// (hisob balansi) faqat moliya yordamchisi `applyPaymentChange` orqali,
+// o'chirish - moliya korzinasiga (tiklash mumkin) o'tkazish orqali.
+
+export const PAYROLL_CATEGORY = "Oyliklar";
+
+export const payrollBody = z.object({
+  employeeId: z.string().min(1),
+  accountId: z.string().min(1),
+  amount: z.number().positive().max(1e12),
+  period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Oy YYYY-MM ko'rinishida bo'lishi kerak"),
+  /** To'lov sanasi (YYYY-MM-DD); bo'sh - hozir */
+  date: dateOnly.nullable().optional(),
+  note: z.string().trim().max(300).optional(),
+});
+export type PayrollBody = z.infer<typeof payrollBody>;
+
+function payrollMoment(date: string | null | undefined): Date {
+  const today = tashkentToday();
+  if (!date || date === today) return new Date();
+  if (date > today) throw new ApiError("To'lov sanasi kelajakda bo'lishi mumkin emas", 422, "FUTURE_DATE");
+  return tashkentDateTime(date, "12:00");
+}
+
+function currencyWarning(accountCurrency: string, salaryCurrency: string): string | undefined {
+  return accountCurrency === salaryCurrency
+    ? undefined
+    : `Diqqat: hisob valyutasi (${accountCurrency}) xodim oyligi valyutasidan (${salaryCurrency}) farq qiladi - to'lov ${accountCurrency}da yozildi.`;
+}
+
+type PayrollTx = Prisma.TransactionClient;
+
+/** Oylik yozuviga bog'langan, o'chirilmagan operatsiya (eski yozuvlar uchun - xodim+summa bo'yicha moslash) */
+export async function findPayrollPayment(tx: PayrollTx, accrual: { id: string; employeeId: string; amount: number }) {
+  const linked = await tx.payment.findFirst({ where: { sourceType: "PAYROLL", sourceId: accrual.id, deletedAt: null, purgedAt: null } });
+  if (linked) return linked;
+  const orphan = await tx.payment.findFirst({
+    where: { sourceType: "PAYROLL", sourceId: null, counterpartyId: accrual.employeeId, amount: accrual.amount, deletedAt: null, purgedAt: null },
+  });
+  if (orphan) await tx.payment.update({ where: { id: orphan.id }, data: { sourceId: accrual.id } });
+  return orphan;
+}
+
+async function loadPayee(employeeId: string) {
+  const employee = await prisma.employee.findUnique({
+    where: { counterpartyId: employeeId },
+    include: { counterparty: { select: { name: true, status: true, deletedAt: true } } },
+  });
+  if (!employee || employee.counterparty.deletedAt) throw new ApiError("Xodim topilmadi", 404);
+  return employee;
+}
+
+async function loadAccount(accountId: string) {
+  const account = await prisma.account.findUnique({ where: { id: accountId } });
+  if (!account) throw new ApiError("Hisob topilmadi", 404);
+  if (!account.isActive) throw new ApiError("Arxivdagi hisobdan to'lab bo'lmaydi", 409, "ACCOUNT_ARCHIVED");
+  return account;
+}
+
+export async function createPayroll(body: PayrollBody, actor: SessionUser) {
+  const employee = await loadPayee(body.employeeId);
+  if (employee.counterparty.status === "inactive") {
+    throw new ApiError("Ishdan ketgan xodimga oylik to'lab bo'lmaydi - avval uni ishga qaytaring", 409, "EMPLOYEE_INACTIVE");
+  }
+  const account = await loadAccount(body.accountId);
+  const when = payrollMoment(body.date);
+  const rate = account.currency === "USD" ? null : await latestUsdRate(account.currency);
+  const note = body.note?.trim() || undefined;
+
+  const accrual = await prisma.$transaction(async (tx) => {
+    const cat = await ensureSystemCategory(tx, PAYROLL_CATEGORY, "expense");
+    const payment = await tx.payment.create({
+      data: {
+        date: when,
+        type: txTypeFor(account.type, "OUT"),
+        paymentMethod: account.type === "CASH" ? "CASH" : "BANK",
+        accountId: account.id,
+        amount: round2(body.amount),
+        currency: account.currency,
+        exchangeRateSnapshot: rate,
+        usdAmount: usdAmountFor(body.amount, account.currency, rate),
+        counterpartyId: employee.counterpartyId,
+        counterpartyNameSnapshot: employee.counterparty.name,
+        categoryId: cat.id,
+        description: note || `Oylik - ${body.period}`,
+        sourceType: "PAYROLL",
+        createdById: actor.id,
+      },
+    });
+    // Hisobda mablag' yetmasa - 422 INSUFFICIENT_FUNDS, hammasi bekor bo'ladi
+    await applyPaymentChange(tx, null, payment);
+    const created = await tx.payrollAccrual.create({
+      data: { employeeId: employee.counterpartyId, period: body.period, amount: round2(body.amount), currency: account.currency, note },
+    });
+    await tx.payment.update({ where: { id: payment.id }, data: { sourceId: created.id } });
+    return created;
+  });
+  await log(actor.id, "CREATE", `Oylik to'landi: ${employee.counterparty.name} - ${body.amount} ${account.currency} (${body.period})`, "/xodimlar/oylik");
+  return { accrual, warning: currencyWarning(account.currency, employee.salaryCurrency) };
+}
+
+export const payrollUpdateBody = payrollBody.partial({ accountId: true });
+
+export async function updatePayroll(id: string, body: z.infer<typeof payrollUpdateBody>, actor: SessionUser) {
+  const accrual = await prisma.payrollAccrual.findUnique({ where: { id } });
+  if (!accrual) throw new ApiError("Yozuv topilmadi", 404);
+  const employee = await loadPayee(body.employeeId);
+  const chosen = body.accountId ? await loadAccount(body.accountId) : null;
+  const note = body.note?.trim() || undefined;
+
+  const result = await prisma.$transaction(async (tx) => {
+    const before = await findPayrollPayment(tx, accrual);
+    // Bog'liq operatsiya topilsa - u ham, hisob balansi ham yangilanadi.
+    // Topilmasa (eski/qo'lda yozuv) - faqat yozuvning o'zi to'g'irlanadi.
+    let currency = accrual.currency as string;
+    if (before) {
+      const account = chosen ?? (before.accountId ? await tx.account.findUnique({ where: { id: before.accountId } }) : null);
+      if (!account) throw new ApiError("Hisobni tanlang", 422, "ACCOUNT_REQUIRED");
+      const rate = account.currency === "USD" ? null : await latestUsdRate(account.currency);
+      const after = await tx.payment.update({
+        where: { id: before.id },
+        data: {
+          ...(body.date && body.date !== toTashkentParts(before.date).date ? { date: payrollMoment(body.date) } : {}),
+          type: txTypeFor(account.type, "OUT"),
+          paymentMethod: account.type === "CASH" ? "CASH" : "BANK",
+          accountId: account.id,
+          amount: round2(body.amount),
+          currency: account.currency,
+          exchangeRateSnapshot: rate,
+          usdAmount: usdAmountFor(body.amount, account.currency, rate),
+          counterpartyId: employee.counterpartyId,
+          counterpartyNameSnapshot: employee.counterparty.name,
+          description: note || `Oylik - ${body.period}`,
+        },
+      });
+      await applyPaymentChange(tx, before, after);
+      currency = account.currency;
+    } else if (chosen) {
+      currency = chosen.currency;
+    }
+    await tx.payrollAccrual.update({
+      where: { id },
+      data: { employeeId: employee.counterpartyId, period: body.period, amount: round2(body.amount), currency: currency as Currency, note: note ?? null },
+    });
+    return { hadPayment: !!before, currency };
+  });
+  await log(actor.id, "UPDATE", `Oylik to'g'irlandi: ${employee.counterparty.name} - ${body.amount} ${result.currency} (${body.period})`, "/xodimlar/oylik");
+  const warning = result.hadPayment
+    ? currencyWarning(result.currency, employee.salaryCurrency)
+    : "Bu yozuv bog'liq tranzaksiyasiz edi - yozuv to'g'irlandi, lekin hech qanday hisob balansi o'zgartirilmadi.";
+  return { warning };
+}
+
+/** O'chirish: moliya operatsiyasi korzinaga tushadi (pul hisobga qaytadi), oylik yozuvi olib tashlanadi */
+export async function deletePayroll(id: string, actor: SessionUser) {
+  const accrual = await prisma.payrollAccrual.findUnique({
+    where: { id },
+    include: { employee: { include: { counterparty: { select: { name: true } } } } },
+  });
+  if (!accrual) throw new ApiError("Yozuv topilmadi", 404);
+  await prisma.$transaction(async (tx) => {
+    const before = await findPayrollPayment(tx, accrual);
+    if (before) {
+      const after = await tx.payment.update({
+        where: { id: before.id },
+        data: {
+          deletedAt: new Date(),
+          deletedById: actor.id,
+          deletedReason: `Oylik yozuvi o'chirildi: ${accrual.employee.counterparty.name} (${accrual.period})`,
+        },
+      });
+      await applyPaymentChange(tx, before, after, { allowNegative: true });
+    }
+    await tx.payrollAccrual.delete({ where: { id } });
+  });
+  await log(
+    actor.id,
+    "DELETE",
+    `Oylik yozuvi o'chirildi: ${accrual.employee.counterparty.name} - ${accrual.amount} ${accrual.currency} (${accrual.period}), operatsiya korzinaga o'tdi, pul hisobga qaytarildi`,
+    "/xodimlar/oylik"
+  );
 }

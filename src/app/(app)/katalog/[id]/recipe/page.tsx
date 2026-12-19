@@ -1,8 +1,9 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import PageHeader from "@/components/page-header";
-import { ArrowLeft } from "lucide-react";
+import { BreadcrumbLabel } from "@/components/breadcrumbs";
+import { getSession, hasPermission } from "@/lib/auth";
+import { unitTypeLabel } from "@/lib/labels";
 import RecipeEditor from "./editor";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +14,8 @@ export default async function ProductRecipePage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const [product, recipes, materials] = await Promise.all([
+  const session = await getSession();
+  const [product, recipes, materials, rateSetting] = await Promise.all([
     prisma.catalogProduct.findUnique({ where: { id } }),
     prisma.recipe.findMany({
       where: { catalogProductId: id },
@@ -38,21 +40,27 @@ export default async function ProductRecipePage({
         unitType: true,
         baseCost: true,
         baseCostCurrency: true,
+        isSellable: true,
       },
     }),
+    prisma.setting.findUnique({ where: { key: "exchange_rate_usd" } }),
   ]);
   if (!product) notFound();
 
   return (
     <div>
+      <BreadcrumbLabel label={product.name} />
       <PageHeader
-        back="/katalog"
+        back={`/katalog/${product.id}`}
         title={`Retsept - ${product.name}`}
-        subtitle={`SKU: ${product.sku} • Har 1 ${product.unitType.toLowerCase()} uchun qancha xomashyo`}
+        subtitle={`SKU: ${product.sku} - bitta ${unitTypeLabel[product.unitType]} uchun xomashyo sarfi`}
       />
 
       <RecipeEditor
         productId={product.id}
+        productName={product.name}
+        canWrite={hasPermission(session, "warehouse.write")}
+        usdRate={(rateSetting?.value as { rate?: number } | null)?.rate ?? null}
         recipes={recipes.map((r) => ({
           id: r.id,
           variantName: r.variantName,
@@ -80,6 +88,7 @@ export default async function ProductRecipePage({
           unit: m.unitType,
           cost: m.baseCost ?? 0,
           costCurrency: m.baseCostCurrency,
+          isSellable: m.isSellable,
         }))}
       />
     </div>

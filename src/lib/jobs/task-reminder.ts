@@ -4,7 +4,7 @@
 // rejalashtiruvchi har kuni 09:00 dan keyin chaqiradi.
 import { prisma } from "@/lib/prisma";
 import { fmtDate } from "@/lib/date-format";
-import { sendGroupMessage, escape } from "@/lib/telegram";
+import { notifyGroup, escape } from "@/lib/telegram";
 import { tashkentToday } from "@/lib/finance-core";
 
 export async function runTaskReminderJob(today = tashkentToday()): Promise<{ reminded: number }> {
@@ -38,6 +38,6 @@ export async function runTaskReminderJob(today = tashkentToday()): Promise<{ rem
     await prisma.task.update({ where: { id: t.id }, data: { remindedForDue: t.dueDate } });
     lines.push(`• #${t.number} ${escape(t.title)} - ${escape(t.assignee?.name ?? "")} (${overdue ? `muddat ${fmtDate(iso)}` : "bugun"})`);
   }
-  await sendGroupMessage(`📋 <b>Vazifalar muddati</b>\n\n${lines.slice(0, 30).join("\n")}`).catch(() => {});
+  notifyGroup(`📋 <b>Vazifalar muddati</b>\n\n${lines.slice(0, 30).join("\n")}`);
   return { reminded: pending.length };
 }

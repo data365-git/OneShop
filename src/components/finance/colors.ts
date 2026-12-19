@@ -14,3 +14,17 @@ export const COLOR_DOT: Record<string, string> = {
   orange: "bg-orange-500",
   amber: "bg-amber-500",
 };
+
+/** Rang nomlari (o'zbekcha): tanlagich tugmalarida sarlavha va ekran o'quvchi uchun */
+export const COLOR_LABEL: Record<string, string> = {
+  slate: "Kulrang",
+  emerald: "Zumrad yashil",
+  teal: "Yashil-moviy",
+  sky: "Osmon rang",
+  indigo: "To'q ko'k",
+  violet: "Binafsha",
+  pink: "Pushti",
+  rose: "Qizil-pushti",
+  orange: "To'q sariq",
+  amber: "Sariq",
+};

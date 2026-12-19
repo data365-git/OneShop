@@ -52,12 +52,22 @@ export async function DELETE(req: Request, { params }: Ctx) {
     const cat = await prisma.transactionCategory.findUnique({ where: { id } });
     if (!cat) return jsonErr("Kategoriya topilmadi", 404);
     if (cat.isSystem) return jsonErr("Bu tizim kategoriyasi - o'chirilmaydi", 409, "SYSTEM");
-    const used =
-      (await prisma.payment.count({ where: { categoryId: id } })) +
-      (await prisma.recurringPayment.count({ where: { categoryId: id } }));
+    const [payments, recurring, budgetLines, planned] = await Promise.all([
+      prisma.payment.count({ where: { categoryId: id } }),
+      prisma.recurringPayment.count({ where: { categoryId: id } }),
+      prisma.budgetLine.findMany({ where: { categoryIds: { has: id } }, select: { id: true, categoryIds: true } }),
+      prisma.plannedPayment.count({ where: { categoryId: id, deletedAt: null } }),
+    ]);
+    const used = payments + recurring + budgetLines.length + planned;
     if (used > 0 && !reassignTo) {
+      const parts = [
+        payments ? `${payments} ta operatsiya` : "",
+        recurring ? `${recurring} ta takroriy to'lov` : "",
+        budgetLines.length ? `byudjetning ${budgetLines.length} ta satri` : "",
+        planned ? `${planned} ta rejalangan to'lov` : "",
+      ].filter(Boolean);
       return jsonErr(
-        `Bu kategoriyada ${used} ta yozuv bor. Arxivlang yoki yozuvlarini boshqa kategoriyaga ko'chirib o'chiring.`,
+        `Bu kategoriya ishlatilmoqda: ${parts.join(", ")}. Arxivlang yoki ularni boshqa kategoriyaga ko'chirib o'chiring.`,
         409,
         "IN_USE",
         { count: used }
@@ -73,6 +83,12 @@ export async function DELETE(req: Request, { params }: Ctx) {
       if (reassignTo) {
         await tx.payment.updateMany({ where: { categoryId: id }, data: { categoryId: reassignTo, subcategoryId: null } });
         await tx.recurringPayment.updateMany({ where: { categoryId: id }, data: { categoryId: reassignTo } });
+        await tx.plannedPayment.updateMany({ where: { categoryId: id }, data: { categoryId: reassignTo } });
+        // Byudjet satrlari yangi kategoriyani kuzatsin - reja va haqiqat mos kelaversin
+        for (const line of budgetLines) {
+          const next = [...new Set(line.categoryIds.map((c) => (c === id ? reassignTo : c)))];
+          await tx.budgetLine.update({ where: { id: line.id }, data: { categoryIds: next } });
+        }
       }
       await tx.payment.updateMany({ where: { categoryId: id }, data: { subcategoryId: null } });
       await tx.transactionCategory.delete({ where: { id } });

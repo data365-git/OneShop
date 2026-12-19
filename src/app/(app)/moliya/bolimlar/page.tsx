@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { prisma } from "@/lib/prisma";
 import PageHeader from "@/components/page-header";
+import { getSession, hasPermission } from "@/lib/auth";
 import DepartmentsManager from "@/components/finance/departments-manager";
 import { ColorDot } from "@/components/finance/ui";
 import { formatMoney } from "@/lib/utils";
@@ -14,6 +15,7 @@ export const dynamic = "force-dynamic";
 // Bo'limlar: ro'yxat va bo'limlar bo'yicha hisobot (kirim, chiqim, farq)
 export default async function DepartmentsPage({ searchParams }: { searchParams: Promise<{ period?: string }> }) {
   const sp = await searchParams;
+  const session = await getSession();
   const period: Period = (PERIODS as readonly string[]).includes(sp.period ?? "") ? (sp.period as Period) : "this_month";
   const [from, to] = periodRange(period, tashkentToday());
   const [departments, usage, sums] = await Promise.all([
@@ -43,12 +45,25 @@ export default async function DepartmentsPage({ searchParams }: { searchParams: 
   );
   const colorOf = new Map(departments.map((d) => [d.name, d.color]));
 
+  // Hamma bo'limlar bo'yicha valyutadagi jami
+  const grandMap = new Map<string, { in: number; out: number }>();
+  for (const byCurrency of report.values()) {
+    for (const [c, t] of byCurrency) {
+      const g = grandMap.get(c) ?? { in: 0, out: 0 };
+      g.in += t.in;
+      g.out += t.out;
+      grandMap.set(c, g);
+    }
+  }
+  const grand = [...grandMap.entries()];
+
   return (
     <div>
       <PageHeader title="Bo'limlar" subtitle="Xarajat va daromad markazlari" />
       <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-4 items-start">
         <section className="panel p-5">
           <DepartmentsManager
+            canWrite={hasPermission(session, "finance.write")}
             departments={departments.map((d) => ({
               id: d.id,
               name: d.name,
@@ -99,7 +114,24 @@ export default async function DepartmentsPage({ searchParams }: { searchParams: 
                     </tr>
                   );
                 })}
+                {report.size === 0 && (
+                  <tr>
+                    <td colSpan={4} className="px-5 py-6 text-center text-ink-soft">
+                      Bu davrda operatsiya yo&apos;q
+                    </td>
+                  </tr>
+                )}
               </tbody>
+              {report.size > 0 && (
+                <tfoot>
+                  <tr className="border-t-2 border-border bg-panel-2 align-top font-bold">
+                    <td className="px-5 py-2.5">Jami</td>
+                    <Cell values={grand.map(([c, t]) => [c, t.in])} tone="text-success" />
+                    <Cell values={grand.map(([c, t]) => [c, t.out])} tone="text-danger" />
+                    <Cell values={grand.map(([c, t]) => [c, t.in - t.out])} bold last />
+                  </tr>
+                </tfoot>
+              )}
             </table>
           </div>
         </section>

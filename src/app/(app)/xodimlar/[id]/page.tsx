@@ -22,7 +22,7 @@ import { prisma } from "@/lib/prisma";
 import StaffSecurity from "@/components/security/staff-security";
 import { canManageSecurity } from "@/lib/security/route-helpers";
 import { getSession, hasPermission } from "@/lib/auth";
-import { tashkentToday } from "@/lib/finance-core";
+import { tashkentToday, toTashkentParts, transactionNumber } from "@/lib/finance-core";
 import { getRoleLabels } from "@/lib/permissions";
 import { cn, formatMoney } from "@/lib/utils";
 import PageHeader from "@/components/page-header";
@@ -38,14 +38,18 @@ import {
   lateMinutes,
   WEEKDAY_NAME,
   weeklyHours,
+  payrollRemaining,
 } from "@/lib/staff-core";
 import {
   AccountPanel,
   CopyButton,
   EditEmployeeButton,
-  EmployeeStatusButton,
+  EmployeeMoreMenu,
   type EmployeeView,
 } from "@/components/staff/employee-actions";
+import { AddAttendanceButton, AttendanceRowActions } from "@/components/staff/attendance-admin";
+import PaySalaryButton from "../oylik/pay-salary-button";
+import { formatPhone } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
@@ -95,10 +99,11 @@ export default async function EmployeeProfilePage({ params }: { params: Promise<
   const canEdit = hasPermission(session, "employees.write");
   const canAccounts = hasPermission(session, "settings.write");
   const canPayroll = hasPermission(session, "payroll.read");
+  const canPay = hasPermission(session, "payroll.write");
   const canTasks = hasPermission(session, "tasks.read");
   const schedule = parseWorkSchedule(emp.workSchedule);
 
-  const [attendance, recentAttendance, payroll, tasks, freeUsers, logins, roleLabel] = await Promise.all([
+  const [attendance, recentAttendance, payroll, tasks, freeUsers, logins, roleLabel, accounts, history] = await Promise.all([
     prisma.attendance.findMany({ where: { employeeId: id, clockIn: { gte: monthStart } }, select: { clockIn: true, clockOut: true, totalHours: true } }),
     prisma.attendance.findMany({ where: { employeeId: id }, orderBy: { clockIn: "desc" }, take: 7 }),
     canPayroll
@@ -123,17 +128,24 @@ export default async function EmployeeProfilePage({ params }: { params: Promise<
       ? prisma.session.findMany({ where: { userId: emp.userId }, orderBy: { createdAt: "desc" }, take: 5 })
       : Promise.resolve([]),
     getRoleLabels(),
+    canPay ? prisma.account.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true, currency: true } }) : Promise.resolve([]),
+    // O'chirish mumkinmi: tarix bormi
+    Promise.all([
+      prisma.payrollAccrual.count({ where: { employeeId: id } }),
+      prisma.attendance.count({ where: { employeeId: id } }),
+      prisma.order.count({ where: { OR: [{ sellerEmployeeId: id }, { assignedEmployeeId: id }, { deliveryPaidToId: id }] } }),
+    ]).then(([a, b, c]) => a + b + c),
   ]);
+  const payPayments = payroll.length
+    ? await prisma.payment.findMany({
+        where: { sourceType: "PAYROLL", sourceId: { in: payroll.map((p) => p.id) }, deletedAt: null },
+        select: { id: true, seq: true, sourceId: true, date: true },
+      })
+    : [];
+  const payOf = new Map(payPayments.map((p) => [p.sourceId, p]));
+  const thisMonthPayroll = payrollRemaining(emp.baseSalary, emp.salaryCurrency, payroll.filter((p) => p.period === month));
 
   const att = attendanceSummary(attendance, schedule);
-  const payByPeriod = new Map<string, { amount: number; currency: string }[]>();
-  for (const p of payroll) {
-    const list = payByPeriod.get(p.period) ?? [];
-    list.push({ amount: p.amount, currency: p.currency });
-    payByPeriod.set(p.period, list);
-  }
-  const periods = [...payByPeriod.entries()].slice(0, 6);
-
   const c = emp.counterparty;
   const active = c.status !== "inactive";
   const birth = emp.birthDate?.toISOString().slice(0, 10) ?? null;
@@ -173,13 +185,22 @@ export default async function EmployeeProfilePage({ params }: { params: Promise<
             <span
               className={cn(
                 "chip",
-                active ? "bg-emerald-50 text-emerald-700 dark:text-emerald-300" : "bg-slate-100 text-slate-600 dark:text-slate-300"
+                active ? "bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:border-emerald-500/30" : "bg-slate-100 text-slate-700 dark:text-slate-300"
               )}
             >
               {active ? "Ishlayapti" : "Ishdan ketgan"}
             </span>
+            {canPay && active && (
+              <PaySalaryButton
+                employees={[{ id, name: c.name, position: emp.position, salaryCurrency: emp.salaryCurrency }]}
+                accounts={accounts}
+                variant="soft"
+                label="To'lash"
+                prefill={{ employeeId: id, period: month, amount: thisMonthPayroll.remaining > 0 ? thisMonthPayroll.remaining : undefined }}
+              />
+            )}
             {canEdit && <EditEmployeeButton employee={view} />}
-            {canEdit && <EmployeeStatusButton id={id} name={c.name} active={active} isSelf={isSelf} />}
+            {canEdit && <EmployeeMoreMenu id={id} name={c.name} active={active} isSelf={isSelf} hasHistory={history > 0 || !!emp.userId} />}
           </div>
         }
       />
@@ -192,12 +213,12 @@ export default async function EmployeeProfilePage({ params }: { params: Promise<
           <Box icon={<Phone size={12} />} label="Telefon" action={c.phone && <CopyButton value={c.phone} label="Telefonni nusxalash" />}>
             {c.phone ? (
               <a href={`tel:${c.phone.replace(/[\s()-]/g, "")}`} className="hover:text-primary hover:underline">
-                {c.phone}
+                {formatPhone(c.phone)}
               </a>
             ) : (
               notSet
             )}
-            {c.phone2 && <span className="block text-xs text-ink-soft font-normal">{c.phone2}</span>}
+            {c.phone2 && <span className="block text-xs text-ink-soft font-normal">{formatPhone(c.phone2)}</span>}
           </Box>
           <Box icon={<Send size={12} />} label="Telegram">
             {c.telegram ? (
@@ -291,6 +312,7 @@ export default async function EmployeeProfilePage({ params }: { params: Promise<
             canManage={canAccounts}
             isSelf={isSelf}
             freeUsers={freeUsers}
+            employeeActive={active}
             roleLabels={roleLabel}
             account={
               emp.user
@@ -330,10 +352,13 @@ export default async function EmployeeProfilePage({ params }: { params: Promise<
         <section className="panel p-5 lg:col-span-2">
           <div className="flex items-center gap-2 mb-3">
             <Clock size={17} className="text-primary" />
-            <h2 className="font-bold">Davomat - shu oy</h2>
-            <Link href={`/xodimlar/davomad?q=${encodeURIComponent(c.name)}`} className="ml-auto text-xs text-primary hover:underline">
-              Barchasi
-            </Link>
+            <h2 className="font-bold">Davomat - so&apos;nggi yozuvlar</h2>
+            <span className="ml-auto flex items-center gap-3">
+              {canEdit && <AddAttendanceButton compact today={today} employeeId={id} employeeName={c.name} />}
+              <Link href={`/xodimlar/davomat?q=${encodeURIComponent(c.name)}`} className="text-xs text-primary hover:underline">
+                Barchasi
+              </Link>
+            </span>
           </div>
           <div className="grid grid-cols-3 gap-3 mb-4">
             <div className="rounded-xl border border-border px-3 py-2">
@@ -366,12 +391,20 @@ export default async function EmployeeProfilePage({ params }: { params: Promise<
                         {fmtDate(inC.date)} <span className="text-xs text-ink-soft">{WEEKDAY_NAME[inC.weekday]}</span>
                       </td>
                       <td className="py-1.5 tabular-nums">
-                        {inC.time} - {a.clockOut ? tashkentClock(a.clockOut).time : "..."}
+                        {inC.time} - {a.clockOut ? tashkentClock(a.clockOut).time : "…"}
                       </td>
                       <td className="py-1.5 text-right">
-                        {late > 0 && <span className="chip bg-rose-50 text-rose-700 dark:text-rose-300 mr-2">{late} daq. kech</span>}
+                        {late > 0 && <span className="chip bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:border-rose-500/30 mr-2">{late} daq. kech</span>}
                         <span className="tabular-nums">{a.clockOut ? fmtDuration(hoursToMinutes(a.totalHours)) : "ishda"}</span>
                       </td>
+                      {canEdit && (
+                        <td className="py-1.5 pl-2 w-20">
+                          <AttendanceRowActions
+                            today={today}
+                            draft={{ id: a.id, employeeId: id, employeeName: c.name, date: inC.date, clockIn: inC.time, clockOut: a.clockOut ? tashkentClock(a.clockOut).time : null }}
+                          />
+                        </td>
+                      )}
                     </tr>
                   );
                 })}
@@ -386,26 +419,48 @@ export default async function EmployeeProfilePage({ params }: { params: Promise<
               <div className="flex items-center gap-2 mb-3">
                 <Wallet size={17} className="text-primary" />
                 <h2 className="font-bold">Oyliklar</h2>
-                <Link href={`/xodimlar/oylik?q=${encodeURIComponent(c.name)}`} className="ml-auto text-xs text-primary hover:underline">
+                <Link href={`/xodimlar/oylik?xodim=${encodeURIComponent(id)}`} className="ml-auto text-xs text-primary hover:underline">
                   Barchasi
                 </Link>
               </div>
-              {periods.length === 0 ? (
+              <div className="rounded-xl border border-border px-3 py-2.5 mb-3 text-[13px] space-y-1">
+                <div className="text-[11px] font-medium text-ink-soft">{fmtMonth(month)}</div>
+                <div className="flex justify-between">
+                  <span className="text-ink-soft">Oylik</span>
+                  <span className="font-semibold tabular-nums">{emp.baseSalary > 0 ? formatMoney(emp.baseSalary, emp.salaryCurrency) : "belgilanmagan"}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-ink-soft">To&apos;langan</span>
+                  <span className="font-semibold text-success tabular-nums">{formatMoney(thisMonthPayroll.paid, emp.salaryCurrency)}</span>
+                </div>
+                {emp.baseSalary > 0 && (
+                  <div className="flex justify-between pt-1 border-t border-border">
+                    <span className="font-bold">Qoldiq</span>
+                    <span className={cn("font-bold tabular-nums", thisMonthPayroll.remaining > 0 ? "text-danger" : "text-success")}>
+                      {thisMonthPayroll.remaining > 0 ? formatMoney(thisMonthPayroll.remaining, emp.salaryCurrency) : "To'liq to'langan"}
+                    </span>
+                  </div>
+                )}
+              </div>
+              {payroll.length === 0 ? (
                 <p className="text-sm text-ink-soft">Hali to&apos;lanmagan</p>
               ) : (
-                <ul className="space-y-1.5">
-                  {periods.map(([period, list]) => (
-                    <li key={period} className="flex items-center justify-between text-sm">
-                      <span className="text-ink-soft">{fmtMonth(period)}</span>
-                      <span className="font-semibold whitespace-nowrap">
-                        {list.map((p, i) => (
-                          <span key={i} className="block text-right">
-                            {formatMoney(p.amount, p.currency)}
+                <ul className="space-y-1">
+                  {payroll.slice(0, 8).map((p) => {
+                    const pay = payOf.get(p.id);
+                    const href = pay ? `/moliya/tranzaksiyalar?q=${transactionNumber(pay.seq)}&open=${pay.id}` : `/xodimlar/oylik?xodim=${encodeURIComponent(id)}&oy=${p.period}`;
+                    return (
+                      <li key={p.id}>
+                        <Link href={href} className="flex items-center justify-between gap-2 text-sm rounded-lg px-1.5 py-1 hover:bg-panel-2">
+                          <span className="text-ink-soft">
+                            {fmtMonth(p.period)}
+                            <span className="block text-[11px]">{fmtDate(toTashkentParts(pay?.date ?? p.createdAt).date)}{p.note ? ` - ${p.note}` : ""}</span>
                           </span>
-                        ))}
-                      </span>
-                    </li>
-                  ))}
+                          <span className="font-semibold whitespace-nowrap tabular-nums">{formatMoney(p.amount, p.currency)}</span>
+                        </Link>
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
             </section>

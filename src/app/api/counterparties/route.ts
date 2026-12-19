@@ -1,9 +1,11 @@
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { handleError, jsonOk, requireApiPermission } from "@/lib/api";
+import { authorizePartyWrite } from "./guard";
+import { duplicatePhoneResponse, findPhoneDuplicate } from "./phone-check";
 
 const Create = z.object({
-  name: z.string().min(1),
+  name: z.string().trim().min(1, "Ismi kiritilishi shart"),
   type: z.enum(["CLIENT", "SUPPLIER", "EMPLOYEE", "FOUNDER", "LENDER", "OTHER"]),
   phone: z.string().optional(),
   phone2: z.string().optional(),
@@ -37,8 +39,12 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
-    const session = await requireApiPermission("counterparties.write");
     const body = Create.parse(await req.json());
+    // Mijoz - clients.write, xodim - employees.write ham yetadi
+    const session = await authorizePartyWrite(body.type);
+
+    const dup = await findPhoneDuplicate(body.phone, body.type);
+    if (dup) return duplicatePhoneResponse(dup, body.type);
 
     const party = await prisma.counterparty.create({
       data: {
@@ -50,12 +56,9 @@ export async function POST(req: Request) {
         telegram: body.telegram || null,
         address: body.address || null,
         inn: body.inn || null,
-        ...(body.type === "CLIENT" && body.customerKind
-          ? {
-              clientProfile: {
-                create: { customerKind: body.customerKind },
-              },
-            }
+        // Mijozda profil har doim bo'ladi (kredit limit, turi uchun)
+        ...(body.type === "CLIENT"
+          ? { clientProfile: { create: { customerKind: body.customerKind ?? "RETAIL" } } }
           : {}),
         ...(body.type === "SUPPLIER"
           ? { supplierProfile: { create: {} } }
@@ -76,7 +79,7 @@ export async function POST(req: Request) {
     await prisma.log.create({
       data: {
         userId: session.id,
-        screen: "/kontragentlar",
+        screen: body.type === "CLIENT" ? "/mijozlar" : "/kontragentlar",
         action: "CREATE",
         description: `${body.type}: ${body.name}`,
       },

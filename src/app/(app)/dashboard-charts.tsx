@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { formatMoney } from "@/lib/utils";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { cn, formatMoney } from "@/lib/utils";
 import AnimatedNumber, { compactNumber as compact } from "@/components/animated-number";
 
 // ─────────────────────────────────────────────────────────────────────
@@ -15,6 +17,8 @@ export interface CashflowPoint {
   label: string; // "Sen"
   income: number;
   expense: number;
+  /** Ustun bosilganda ochiladigan sahifa (shu oy tranzaksiyalari) */
+  href?: string;
 }
 
 const H = 260;
@@ -32,8 +36,11 @@ function niceMax(v: number): { max: number; step: number } {
   return { max: step * 4, step };
 }
 
-export function CashflowChart({ data }: { data: CashflowPoint[] }) {
+export function CashflowChart({ data, allHref }: { data: CashflowPoint[]; allHref?: string }) {
+  const router = useRouter();
   const [hover, setHover] = useState<number | null>(null);
+  // Telefonda birinchi bosish - tooltip, ikkinchisi - oy tranzaksiyalariga o'tish
+  const pointerType = useRef<string>("mouse");
   const [grown, setGrown] = useState(false);
   // viewBox kengligi = haqiqiy piksel kengligi, shunda 11px yozuv har
   // ekranda 11px bo'lib qoladi (qotib qolgan 720 kenglikda telefonda ~5px edi)
@@ -76,7 +83,13 @@ export function CashflowChart({ data }: { data: CashflowPoint[] }) {
         <div>
           <h2 className="font-bold text-ink">Pul oqimi</h2>
           <p className="text-xs text-ink-soft mt-0.5">
-            {`Oxirgi ${data.length} oy · so'mdagi tranzaksiyalar`}
+            {`Oxirgi ${data.length} oy · faqat so'mdagi kirim/chiqim, ko'chirishlarsiz`}
+            {allHref && (
+              <>
+                {" · "}
+                <Link href={allHref} className="text-primary font-semibold">Tranzaksiyalar</Link>
+              </>
+            )}
           </p>
         </div>
         <div className="flex items-center gap-4 text-xs text-ink-soft">
@@ -95,8 +108,8 @@ export function CashflowChart({ data }: { data: CashflowPoint[] }) {
         <svg
           viewBox={`0 0 ${W} ${H}`}
           className="block w-full h-auto overflow-visible"
-          role="img"
-          aria-label={`Pul oqimi: jami kirim ${formatMoney(totalIn)}, jami chiqim ${formatMoney(totalOut)}`}
+          role="group"
+          aria-label={`Pul oqimi: jami kirim ${formatMoney(totalIn)}, jami chiqim ${formatMoney(totalOut)}. Oylarni Tab bilan ko'ring`}
         >
           {/* Gorizontal to'r va Y o'qi yozuvlari */}
           {ticks.map((t) => (
@@ -177,8 +190,30 @@ export function CashflowChart({ data }: { data: CashflowPoint[] }) {
                   width={slot}
                   height={H}
                   fill="transparent"
+                  className={cn("outline-none", d.href && "cursor-pointer")}
+                  tabIndex={0}
+                  role={d.href ? "link" : "img"}
+                  aria-label={`${d.label} ${d.month.slice(0, 4)}: kirim ${formatMoney(d.income)}, chiqim ${formatMoney(d.expense)}`}
                   onMouseEnter={() => setHover(i)}
-                  onClick={() => setHover(i)}
+                  onFocus={() => setHover(i)}
+                  onBlur={() => setHover((h) => (h === i ? null : h))}
+                  onPointerDown={(e) => {
+                    pointerType.current = e.pointerType;
+                  }}
+                  onKeyDown={(e) => {
+                    if ((e.key === "Enter" || e.key === " ") && d.href) {
+                      e.preventDefault();
+                      router.push(d.href);
+                    }
+                  }}
+                  onClick={() => {
+                    if (pointerType.current !== "mouse" && hover !== i) {
+                      setHover(i);
+                      return;
+                    }
+                    setHover(i);
+                    if (d.href) router.push(d.href);
+                  }}
                 />
               </g>
             );
@@ -206,6 +241,7 @@ export function CashflowChart({ data }: { data: CashflowPoint[] }) {
                 {formatMoney(h.income - h.expense)}
               </span>
             </div>
+            {h.href && <p className="text-primary font-semibold mt-2">Shu oy tranzaksiyalarini ochish</p>}
           </div>
         )}
       </div>
@@ -245,11 +281,14 @@ export function CollectionGauge({
   orders,
   agreed,
   paid,
+  href,
 }: {
   percent: number;
   orders: number;
   agreed: number;
   paid: number;
+  /** Qarzdorliklar sahifasiga havola */
+  href?: string;
 }) {
   const [shown, setShown] = useState(0);
 
@@ -328,6 +367,11 @@ export function CollectionGauge({
           </p>
         </div>
       </div>
+      {href && (
+        <Link href={href} className="text-xs text-primary font-semibold mt-3 self-end">
+          Qarzdorliklarni ko&apos;rish
+        </Link>
+      )}
     </div>
   );
 }

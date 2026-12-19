@@ -24,6 +24,9 @@ export async function POST(req: Request) {
       if (!c) return jsonErr("Kategoriya topilmadi", 404);
       if (c.type !== body.type) return jsonErr("Kategoriya turi to'lov turiga mos emas", 422);
     }
+    if (body.status === "PAID") {
+      return jsonErr("Yangi reja \"to'langan\" holatida yaratilmaydi - avval reja qiling, keyin to'lovni kiriting", 422, "PLANNED_NEEDS_PAYMENT");
+    }
     const item = await prisma.plannedPayment.create({
       data: {
         type: body.type,
@@ -34,7 +37,7 @@ export async function POST(req: Request) {
         categoryId: body.categoryId || null,
         note: body.note || null,
         status: body.status ?? "PLANNED",
-        paidAt: body.status === "PAID" ? new Date() : null,
+        paidAt: null,
         createdById: session.id,
       },
     });

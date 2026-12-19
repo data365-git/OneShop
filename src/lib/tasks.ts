@@ -656,3 +656,35 @@ export async function searchLinks(q: string, actor: SessionUser): Promise<LinkOp
   return out;
 }
 
+
+// ── Bosh sahifa: mening vazifalarim ────────────────────────────
+
+export interface MyTaskSummary {
+  open: number;
+  overdue: number;
+  next: { id: string; number: number; title: string; dueDate: string | null; overdue: boolean }[];
+}
+
+/** Menga biriktirilgan ochiq vazifalar soni, muddati o'tganlari va eng yaqin beshtasi */
+export async function myTaskSummary(actor: SessionUser, today = tashkentToday()): Promise<MyTaskSummary> {
+  const date = new Date(`${today}T00:00:00.000Z`);
+  const base = { assigneeId: actor.id, deletedAt: null, parentTaskId: null, status: { isDone: false } } satisfies Prisma.TaskWhereInput;
+  const [open, overdue, rows] = await Promise.all([
+    prisma.task.count({ where: base }),
+    prisma.task.count({ where: { ...base, dueDate: { lt: date } } }),
+    prisma.task.findMany({
+      where: base,
+      orderBy: [{ dueDate: { sort: "asc", nulls: "last" } }, { number: "asc" }],
+      take: 5,
+      select: { id: true, number: true, title: true, dueDate: true },
+    }),
+  ]);
+  return {
+    open,
+    overdue,
+    next: rows.map((r) => {
+      const due = day(r.dueDate);
+      return { id: r.id, number: r.number, title: r.title, dueDate: due, overdue: due !== null && due < today };
+    }),
+  };
+}

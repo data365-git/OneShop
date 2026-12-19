@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { newVersionAvailable } from "@/lib/app-update";
 import { useRouter, useSearchParams } from "next/navigation";
-import { LogIn, Send } from "lucide-react";
+import { Eye, EyeOff, Loader2, LogIn, Send } from "lucide-react";
 import type { LoginState } from "./login-state";
 
 function DemoRow({
@@ -57,6 +57,9 @@ function LinkWaiter({ onCode, onExpired }: { onCode: () => void; onExpired: () =
 }
 
 const inputCls = "w-full px-4 py-2.5 rounded-xl border border-border bg-panel";
+// Demo hisoblar (parollari bilan) faqat ishlab chiqish muhitida ko'rinadi
+const SHOW_DEMO = process.env.NODE_ENV !== "production";
+const RESEND_SECONDS = 30;
 const linkBtn = "text-xs text-ink-soft hover:text-ink underline-offset-2 hover:underline disabled:opacity-50";
 
 export default function LoginClient({ initial }: { initial: LoginState }) {
@@ -69,6 +72,16 @@ export default function LoginClient({ initial }: { initial: LoginState }) {
   const [code, setCode] = useState("");
   const [loading, setLoading] = useState(false);
   const [linkExpired, setLinkExpired] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  // «Kodni qayta yuborish» - 30 s dan keyin
+  const [resendIn, setResendIn] = useState(initial.stage === "code" ? RESEND_SECONDS : 0);
+  const passwordRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (resendIn <= 0) return;
+    const t = setTimeout(() => setResendIn((s) => Math.max(0, s - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [resendIn]);
 
   async function send(payload: Record<string, string>) {
     setLoading(true);
@@ -81,6 +94,7 @@ export default function LoginClient({ initial }: { initial: LoginState }) {
       const data = (await res.json()) as { ok: boolean; data?: LoginState; error?: { message?: string } };
       if (!data.ok || !data.data) {
         setSt((s) => ({ ...s, error: data.error?.message ?? "Kirish amalga oshmadi", info: undefined }));
+        if (payload.step === "password") requestAnimationFrame(() => passwordRef.current?.focus());
         return;
       }
       const nextState = data.data;
@@ -95,7 +109,12 @@ export default function LoginClient({ initial }: { initial: LoginState }) {
         return;
       }
       if (nextState.stage !== "code") setCode("");
-      if (nextState.stage === "password") setPassword("");
+      if (nextState.stage === "code" && (payload.step === "password" || payload.step === "resend")) setResendIn(RESEND_SECONDS);
+      if (nextState.stage === "password") {
+        setPassword("");
+        // Noto'g'ri parol: fokus parol maydoniga qaytadi
+        if (nextState.error) requestAnimationFrame(() => passwordRef.current?.focus());
+      }
       setLinkExpired(false);
       setSt(nextState);
     } catch {
@@ -136,7 +155,7 @@ export default function LoginClient({ initial }: { initial: LoginState }) {
   );
 
   return (
-    <div className="min-h-screen grid place-items-center p-6 bg-bg">
+    <div className="min-h-dvh grid place-items-center p-6 bg-bg">
       <div className="w-full max-w-md panel p-8">
         <div className="text-center mb-6">
           <div className="inline-flex w-14 h-14 rounded-2xl bg-primary text-white items-center justify-center mb-3">
@@ -167,7 +186,12 @@ export default function LoginClient({ initial }: { initial: LoginState }) {
                 placeholder="______"
                 autoFocus
                 value={code}
-                onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                onChange={(e) => {
+                  const next = e.target.value.replace(/\D/g, "").slice(0, 6);
+                  setCode(next);
+                  // 6-raqam kiritilishi bilan o'zi tasdiqlanadi
+                  if (next.length === 6 && !loading) void send({ step: "code", code: next });
+                }}
                 className={`${inputCls} text-center font-mono text-lg tracking-[0.4em]`}
               />
             </div>
@@ -176,22 +200,24 @@ export default function LoginClient({ initial }: { initial: LoginState }) {
             <button
               type="submit"
               disabled={loading || code.length !== 6}
-              className="w-full py-2.5 rounded-xl bg-primary text-white font-semibold hover:bg-primary-dark disabled:opacity-50"
+              aria-busy={loading || undefined}
+              className="w-full py-2.5 rounded-xl bg-primary text-white font-semibold hover:bg-primary-dark disabled:opacity-50 inline-flex items-center justify-center gap-2"
             >
-              {loading ? "Tekshirilmoqda..." : "Tasdiqlash"}
+              {loading && <Loader2 size={16} className="animate-spin" aria-hidden />}
+              {loading ? "Tekshirilmoqda" : "Tasdiqlash"}
             </button>
             <div className="flex items-center justify-between">
               {cancel}
               <button
                 type="button"
-                disabled={loading}
+                disabled={loading || resendIn > 0}
                 onClick={() => {
                   setCode("");
                   void send({ step: "resend" });
                 }}
                 className={linkBtn}
               >
-                Kodni qayta yuborish
+                {resendIn > 0 ? `Qayta yuborish (${resendIn} s)` : "Kodni qayta yuborish"}
               </button>
             </div>
           </form>
@@ -229,10 +255,17 @@ export default function LoginClient({ initial }: { initial: LoginState }) {
           <>
             <form key="password" onSubmit={onPassword} className="space-y-4" data-login-stage="password">
               <div>
-                <label className="block text-sm font-medium text-ink mb-1.5">Foydalanuvchi nomi</label>
+                <label htmlFor="login-username" className="block text-sm font-medium text-ink mb-1.5">
+                  Foydalanuvchi nomi
+                </label>
                 <input
+                  id="login-username"
+                  name="username"
                   type="text"
                   autoComplete="username"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
                   autoFocus
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
@@ -242,16 +275,36 @@ export default function LoginClient({ initial }: { initial: LoginState }) {
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-ink mb-1.5">Parol</label>
-                <input
-                  type="password"
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className={inputCls}
-                  placeholder="••••••••"
-                  required
-                />
+                <label htmlFor="login-password" className="block text-sm font-medium text-ink mb-1.5">
+                  Parol
+                </label>
+                <div className="relative">
+                  <input
+                    ref={passwordRef}
+                    id="login-password"
+                    name="password"
+                    type={showPassword ? "text" : "password"}
+                    autoComplete="current-password"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className={`${inputCls} pr-12`}
+                    placeholder="••••••••"
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? "Parolni yashirish" : "Parolni ko'rsatish"}
+                    aria-pressed={showPassword}
+                    title={showPassword ? "Parolni yashirish" : "Parolni ko'rsatish"}
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 w-9 h-9 grid place-items-center rounded-lg text-ink-soft hover:text-ink hover:bg-panel-2"
+                  >
+                    {showPassword ? <EyeOff size={17} aria-hidden /> : <Eye size={17} aria-hidden />}
+                  </button>
+                </div>
               </div>
 
               {errorBox}
@@ -259,15 +312,18 @@ export default function LoginClient({ initial }: { initial: LoginState }) {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full py-2.5 rounded-xl bg-primary text-white font-semibold hover:bg-primary-dark disabled:opacity-50"
+                aria-busy={loading || undefined}
+                className="w-full py-2.5 rounded-xl bg-primary text-white font-semibold hover:bg-primary-dark disabled:opacity-50 inline-flex items-center justify-center gap-2"
               >
-                {loading ? "Kirish..." : "Kirish"}
+                {loading && <Loader2 size={16} className="animate-spin" aria-hidden />}
+                {loading ? "Kirilmoqda" : "Kirish"}
               </button>
             </form>
 
+            {SHOW_DEMO && (
             <details className="mt-6 text-xs text-ink-soft">
               <summary className="cursor-pointer text-center font-semibold hover:text-primary">Demo hisoblar (bosib ko&apos;ring)</summary>
-              <div className="mt-3 space-y-1 font-mono text-[11px] bg-gray-50 rounded-xl p-3">
+              <div className="mt-3 space-y-1 font-mono text-[11px] bg-panel-2 rounded-xl p-3">
                 <DemoRow login="admin" pw="admin123" role="Bosh administrator" onPick={(u, p) => { setUsername(u); setPassword(p); }} />
                 <DemoRow login="rahbar" pw="rahbar123" role="Rahbar (egasi)" onPick={(u, p) => { setUsername(u); setPassword(p); }} />
                 <DemoRow login="sotuvchi" pw="sotuvchi123" role="Sotuvchi / Menejer" onPick={(u, p) => { setUsername(u); setPassword(p); }} />
@@ -279,6 +335,7 @@ export default function LoginClient({ initial }: { initial: LoginState }) {
                 Ta&apos;minotchi / Mijoz / Haydovchi rollari - Telegram bot orqali (@oneshop_erp_bot)
               </p>
             </details>
+            )}
           </>
         )}
       </div>

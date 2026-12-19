@@ -62,6 +62,15 @@ const MULT: Record<string, number> = {
 };
 const HUNDRED = new Set(["yuz", "sto", "sot"]);
 
+/** "mingga" -> "ming", "milliondan" -> "million": ko'paytiruvchiga qo'shilgan kelishik kesiladi. */
+function multBase(t: string): string {
+  const m = /^(ming|million|milyon|millon|mln|milliard|milyard|mlrd)(ga|dan|ni|da|ning|lik)$/.exec(t);
+  return m ? m[1] : t;
+}
+
+/** Telefon raqami (998901234567) summa emas. */
+const PHONE_TOKEN = /^998\d{9}$/;
+
 const CURRENCY_WORDS: [Cur, RegExp][] = [
   ["USD", /(^|\s)(dollar\w*|usd|baks\w*|dollr\w*|doller\w*|dolar\w*|\$)(\s|$)|\$/],
   ["EUR", /(^|\s)(yevro\w*|evro\w*|euro\w*|eur)(\s|$)|€/],
@@ -120,7 +129,11 @@ export function findAmountPhrases(text: string): Phrase[] {
 
   for (let i = 0; i < toks.length; i++) {
     const t = toks[i].replace(/^[.,]+|[.,]+$/g, "");
-    const clean = t.replace("$", "");
+    const clean = multBase(t.replace("$", ""));
+    if (PHONE_TOKEN.test(clean)) {
+      flush(i);
+      continue;
+    }
     const dec = /^\d+([.,]\d+)?$/.test(clean) ? Number(clean.replace(",", ".")) : NaN;
     // "500k", "2mln", "1.5mln"
     const glued = /^(\d+(?:[.,]\d+)?)(k|mln|mlrd|ming)$/.exec(clean);
@@ -165,6 +178,8 @@ export function findAmountPhrases(text: string): Phrase[] {
       total += (cur || 1) * MULT[clean];
       cur = 0;
       seenAny = true;
+      // "200 mingdan 1 million" - "har biri 200 ming", keyingi songa qo'shilmaydi
+      if (clean !== t.replace("$", "")) flush(i + 1);
       continue;
     }
     if (clean === "va" && started) continue;
@@ -194,13 +209,18 @@ export function detectAmount(text: string): number | null {
 const OUT_RES: RegExp[] = [
   /\bchiqim\w*/, /\bxarajat\w*/, /\btoladim\b/, /\btolov qildim\b/, /\btolab berdim\b/, /\bberdim\b/, /\bberdik\b/,
   /\bsarfladim\b/, /\bxarid\w*/, /\bchiqdi\b/, /\bolib chiqdim\b/, /\brasxod\w*/, /\boplatil\b/, /\bzaplatil\b/,
-  /\bvidal\b/, /\btolandi\b/, /\botkazdim\b/, /\byubordim\b/, /\btolab qoydim\b/,
+  /\bvidal\b/, /\bzaplatili\b/, /\boplatili\b/, /\btoladik\b/, /\bketdi\b/, /\bqaytardi[mk]\b/, /\bquydi[mk]\b/, /\btolandi\b/, /\botkazdim\b/, /\byubordim\b/, /\btolab qoydim\b/,
 ];
 const IN_RES: RegExp[] = [
   /\bkirim\w*/, /\btushdi\b/, /\btushum\w*/, /\boldim\b/, /\boldik\b/, /\bqabul qildi[mk]\b/, /\bolindi\b/,
-  /\bdaromad\w*/, /\bkirdi\b/, /\bkeldi\b/, /\bprixod\w*/, /\bpoluchil\b/, /\bpostupil\b/, /\bberdi\b/,
-  /\btolab berdi\b/, /\btolov qildi\b/,
+  /\bdaromad\w*/, /\bkirdi\b/, /\bkeldi\b/, /\bprixod\w*/, /\bpoluchil\b/, /\bpostupil[oai]?\b/, /\bpoluchili\b/, /\bberdi\b/,
+  /\btolab berdi\b/, /\btolov qildi\b/, /\btoladi\b/, /\bqaytdi\b/, /\bqaytardi\b/,
 ];
+
+// "oldim" ikki ma'noli: "300 ming oldim" - pul oldim (kirim), "non oldim 12 ming" - sotib oldim (chiqim).
+// Oldidagi so'z pul/summa bo'lsagina kirim deb hisoblaymiz, aks holda taxmin qilmaymiz (tugma bilan so'raladi).
+const MONEY_BEFORE_OLDIM =
+  /(?:\b(?:ming|million|milyon|mln|milliard|yuz|som|sum|dollar|usd|yevro|evro|rubl?|pul|pulni|qarz|qarzni|naqd|avans|tolov|tolovni|foyda)|[\d$€₽]) old(?:im|ik)\b/;
 
 /** Matndan kirim/chiqim; aniqlanmasa null (tugmalar bilan so'raladi). */
 export function detectKind(text: string): Kind | null {
@@ -209,8 +229,11 @@ export function detectKind(text: string): Kind | null {
   if (/^(kirim|prixod|daromad)\b/.test(n)) return "IN";
   // "sotib oldim" - chiqim; qolgan "oldim" - kirim
   const sotib = (n.match(/\bsotib old(im|ik)\b/g) ?? []).length;
-  const stripped = n.replace(/\bsotib old(im|ik)\b/g, " ");
-  const out = sotib + OUT_RES.filter((re) => re.test(stripped)).length;
+  let stripped = n.replace(/\bsotib old(im|ik)\b/g, " ");
+  if (!MONEY_BEFORE_OLDIM.test(stripped)) stripped = stripped.replace(/\bold(im|ik)\b/g, " ");
+  // "25 mingga suv oldim", "besh dollarga oldik" - narxga sotib olingan
+  const bought = /\b(ming|million|milyon|mln|som|sum|dollar|yevro|evro)(ga)\b.*\bold(im|ik)\b/.test(n) ? 1 : 0;
+  const out = sotib + bought + OUT_RES.filter((re) => re.test(stripped)).length;
   const inn = IN_RES.filter((re) => re.test(stripped)).length;
   if (out > inn) return "OUT";
   if (inn > out) return "IN";
@@ -225,22 +248,62 @@ function addDays(iso: string, delta: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-/** "kecha", "bugun", "05.12" (yil bo'lmasa joriy) -> YYYY-MM-DD; ko'rsatilmasa null. */
+const MONTHS: [RegExp, number][] = [
+  [/^yanvar/, 1], [/^fevral/, 2], [/^mart(?!a)/, 3], [/^aprel/, 4], [/^(may|maya|mayda)$/, 5], [/^iyun/, 6],
+  [/^iyul/, 7], [/^avgust/, 8], [/^sent[yi]?abr/, 9], [/^okt[yi]?abr/, 10], [/^noyabr/, 11], [/^dekabr/, 12],
+];
+// So'z to'liq mos kelishi shart: "Jumaboy", "Jumayev" - ism, "Dushanbaga" - shahar, hafta kuni emas.
+// "Juma akaga" ham ism, shuning uchun "juma" o'zi kuni/da bilan yoki "o'tgan juma" ko'rinishida olinadi.
+const day = (uz: string, ru: string) => new RegExp(`\\b(?:${uz})(?:da|gi)?\\b(?! (?:aka|opa|uka|ota|bobo))|\\b(?:${ru})\\b`);
+const WEEKDAYS: [RegExp, number][] = [
+  [day("yakshanba", "voskresenye"), 0], [day("dushanba", "ponedelnik"), 1], [day("seshanba", "vtornik"), 2], [day("chorshanba", "sreda|sredu"), 3],
+  [day("payshanba", "chetverg"), 4], [day("juma(?=da|gi| kun)|(?<=otgan )juma", "pyatnitsa|pyatnitsu"), 5], [day("shanba", "subbota|subbotu"), 6],
+];
+// Raqamdan keyin shu so'z kelsa - bu sana emas, miqdor: "1.5 million", "1.10 mln", "12.05 kg"
+const QTY_AFTER = /^\s*(ming|million|milyon|millon|mln|mlrd|milliard|milyard|tys|k\b|som|so'm|so‘m|soʻm|sum|dollar|usd|\$|evro|yevro|euro|€|rub|kg|kilo|tonna|metr|m2|m²|m\b|dona|litr|ta\b|foiz|%|млн|млрд|тыс|миллион|сум|сўм|доллар|кг)/i;
+
+function validIso(y: number, m: number, d: number): string | null {
+  const iso = `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  const back = new Date(`${iso}T12:00:00Z`);
+  return !Number.isNaN(back.getTime()) && back.toISOString().slice(0, 10) === iso ? iso : null;
+}
+
+/** "kecha", "bugun", "3 kun oldin", "dushanba", "15 dekabr", "05.12" -> YYYY-MM-DD; ko'rsatilmasa null. */
 export function detectDate(text: string, todayIso: string): string | null {
   const n = norm(text);
   if (/\b(avvalgi kun|ikki kun oldin|oldingi kun)\b/.test(n)) return addDays(todayIso, -2);
   if (/\b(kecha|vchera|kechagi)\b/.test(n)) return addDays(todayIso, -1);
   if (/\b(bugun|segodnya)\b/.test(n)) return todayIso;
-  const m = /\b(\d{1,2})[./](\d{1,2})(?:[./](\d{2,4}))?\b/.exec(text);
-  if (m) {
-    const dd = Number(m[1]);
-    const mm = Number(m[2]);
-    let yy = m[3] ? Number(m[3]) : Number(todayIso.slice(0, 4));
+  const ago = /\b(\d{1,2}|bir|ikki|uch|tort|besh|olti|yetti) kun (oldin|avval)\b/.exec(n);
+  if (ago) {
+    const k = /^\d/.test(ago[1]) ? Number(ago[1]) : (WORD_UNITS[ago[1]] ?? 0);
+    if (k > 0 && k <= 31) return addDays(todayIso, -k);
+  }
+  const year = Number(todayIso.slice(0, 4));
+  // "15 dekabr" (kelajakda chiqsa - o'tgan yil)
+  const toks = n.split(" ");
+  for (let i = 0; i + 1 < toks.length; i++) {
+    if (!/^\d{1,2}$/.test(toks[i])) continue;
+    const mon = MONTHS.find(([re]) => re.test(toks[i + 1]))?.[1];
+    if (!mon) continue;
+    const iso = validIso(year, mon, Number(toks[i]));
+    if (iso) return iso <= todayIso ? iso : validIso(year - 1, mon, Number(toks[i]));
+  }
+  // "05.12", "05.12.2026". Yilsiz yozuvda oy ikki raqamli bo'lishi shart: "1.5 million" sana emas.
+  for (const m of text.matchAll(/(?<![\d.,/])(\d{1,2})[./](\d{1,2})(?:[./](\d{4}|\d{2}))?(?![\d.,/]*\d)/g)) {
+    if (!m[3] && m[2].length !== 2) continue;
+    if (QTY_AFTER.test(text.slice(m.index + m[0].length))) continue;
+    let yy = m[3] ? Number(m[3]) : year;
     if (yy < 100) yy += 2000;
-    if (dd >= 1 && dd <= 31 && mm >= 1 && mm <= 12) {
-      const iso = `${yy}-${String(mm).padStart(2, "0")}-${String(dd).padStart(2, "0")}`;
-      if (iso <= todayIso) return iso;
-    }
+    const iso = validIso(yy, Number(m[2]), Number(m[1]));
+    if (iso && iso <= todayIso) return iso;
+  }
+  // "dushanba kuni", "o'tgan juma" - eng yaqin o'tgan shu kun (bugun bo'lsa - "o'tgan" bo'lmasa bugun)
+  const wd = WEEKDAYS.find(([re]) => re.test(n))?.[1];
+  if (wd !== undefined) {
+    const cur = new Date(`${todayIso}T12:00:00Z`).getUTCDay();
+    const back = (cur - wd + 7) % 7;
+    return addDays(todayIso, -(back === 0 && /\b(otgan|proshl)/.test(n) ? 7 : back));
   }
   return null;
 }
@@ -414,7 +477,13 @@ export interface Draft {
   lists: { a: Cand[]; c: Cand[]; p: Cand[] };
   /** noaniq bo'lgan maydonlar uchun nomzodlar bor-yo'qligi */
   notes: string[];
+  /** Bot keyingi xabarda shu maydon qiymatini kutmoqda */
+  wait?: DraftInput | null;
+  /** Qoralama turgan xabar - javobdan keyin o'sha yangilanadi */
+  msg?: number | null;
 }
+
+export type DraftInput = "amount" | "party" | "note";
 
 const HINT_CASH = /\b(kassa\w*|naqd\w*|nalichn\w*|nal)\b/;
 const HINT_BANK = /\b(bank\w*|karta\w*|hisob raqam\w*|perechislen\w*|schet\w*|terminal\w*)\b/;
@@ -556,7 +625,7 @@ const KIND_LABEL: Record<Kind, string> = { IN: "Kirim", OUT: "Chiqim" };
 
 export function fmtMoney(n: number, cur: string): string {
   const s = Number.isInteger(n) ? n.toLocaleString("ru-RU") : n.toLocaleString("ru-RU", { maximumFractionDigits: 2 });
-  return `${s} ${cur}`.replace(/\u00a0/g, " ");
+  return `${s} ${cur === "UZS" ? "so'm" : cur}`.replace(/\u00a0/g, " ");
 }
 
 function dateLabel(date: string | null, todayIso: string): string {
@@ -595,7 +664,7 @@ export function draftText(d: Draft, todayIso: string): string {
   return lines.join("\n");
 }
 
-export type Button = { text: string; callback_data: string };
+export type Button = { text: string; callback_data: string; style?: "primary" | "success" | "danger" };
 
 /** Callback ma'lumoti: Telegram chegarasi 64 bayt. */
 export const cb = {
@@ -606,43 +675,76 @@ export const cb = {
   pick: (id: string, f: "a" | "c" | "p", i: number) => `fd:${id}:s:${f}:${i}`,
   clear: (id: string, f: "c" | "p") => `fd:${id}:x:${f}`,
   back: (id: string) => `fd:${id}:b`,
+  /** qiymatni yozib/aytib yuborish so'raladi */
+  edit: (id: string, f: DraftInput) => `fd:${id}:e:${f}`,
+  dates: (id: string) => `fd:${id}:D`,
+  date: (id: string, ago: number) => `fd:${id}:d:${ago}`,
 };
 
 export function draftKeyboard(id: string, d: Draft): { inline_keyboard: Button[][] } {
   const rows: Button[][] = [];
   if (!d.kind) {
     rows.push([
-      { text: "📥 Kirim", callback_data: cb.kind(id, "IN") },
-      { text: "📤 Chiqim", callback_data: cb.kind(id, "OUT") },
+      { text: "📥 Kirim", callback_data: cb.kind(id, "IN"), style: "primary" },
+      { text: "📤 Chiqim", callback_data: cb.kind(id, "OUT"), style: "primary" },
     ]);
   }
+  // Majburiy maydon yetishmasa - avval o'sha tanlanadi, "Tasdiqlash" hali chiqmaydi
+  if (d.kind && !d.accountId) rows.push([{ text: "🏦 Hisobni tanlash", callback_data: cb.list(id, "a"), style: "primary" }]);
+  const cancel: Button = { text: "❌ Bekor", callback_data: cb.no(id), style: "danger" };
+  rows.push(d.kind && d.accountId ? [{ text: "✅ Tasdiqlash", callback_data: cb.ok(id), style: "success" }, cancel] : [cancel]);
   rows.push([
-    { text: "✅ Tasdiqlash", callback_data: cb.ok(id) },
-    { text: "❌ Bekor", callback_data: cb.no(id) },
+    { text: "💰 Summa", callback_data: cb.edit(id, "amount") },
+    { text: "🏦 Hisob", callback_data: cb.list(id, "a") },
+    { text: "📅 Sana", callback_data: cb.dates(id) },
   ]);
-  const edit: Button[] = [{ text: "🏦 Hisob", callback_data: cb.list(id, "a") }];
-  if (d.lists.c.length) edit.push({ text: "📂 Kategoriya", callback_data: cb.list(id, "c") });
-  if (d.lists.p.length) edit.push({ text: "👤 Kontragent", callback_data: cb.list(id, "p") });
-  rows.push(edit);
+  rows.push([
+    ...(d.lists.c.length ? [{ text: "📂 Kategoriya", callback_data: cb.list(id, "c") }] : []),
+    { text: "👤 Kontragent", callback_data: d.lists.p.length ? cb.list(id, "p") : cb.edit(id, "party") },
+    { text: "🗒 Izoh", callback_data: cb.edit(id, "note") },
+  ]);
+  if (d.kind) {
+    const other: Kind = d.kind === "IN" ? "OUT" : "IN";
+    rows.push([{ text: `🔄 Bu ${other === "IN" ? "kirim" : "chiqim"} edi`, callback_data: cb.kind(id, other) }]);
+  }
   return { inline_keyboard: rows };
 }
+
+/** Sana: oxirgi 7 kun bir bosishda. Undan eskisi - xabarda aytiladi ("5 dekabr"). */
+export function dateKeyboard(id: string, todayIso: string): { inline_keyboard: Button[][] } {
+  const short = (iso: string) => iso.slice(8) + "." + iso.slice(5, 7);
+  const b = (ago: number): Button => {
+    const iso = addDays(todayIso, -ago);
+    return { text: ago === 0 ? "Bugun" : ago === 1 ? "Kecha" : short(iso), callback_data: cb.date(id, ago) };
+  };
+  return { inline_keyboard: [[b(0), b(1), b(2)], [b(3), b(4), b(5), b(6)], [{ text: "⬅️ Orqaga", callback_data: cb.back(id) }]] };
+}
+
+export { addDays, dateLabel };
 
 export function listKeyboard(id: string, f: "a" | "c" | "p", d: Draft): { inline_keyboard: Button[][] } {
   const rows: Button[][] = d.lists[f].map((c, i) => [{ text: c.label.slice(0, 60), callback_data: cb.pick(id, f, i) }]);
   const tail: Button[] = [{ text: "⬅️ Orqaga", callback_data: cb.back(id) }];
   if (f === "c" || f === "p") tail.unshift({ text: "🧹 Tozalash", callback_data: cb.clear(id, f) });
+  if (f === "p") rows.push([{ text: "🔎 Boshqa ism yozish", callback_data: cb.edit(id, "party") }]);
   rows.push(tail);
   return { inline_keyboard: rows };
 }
 
 export const LIST_TITLE = { a: "🏦 Hisobni tanlang", c: "📂 Kategoriyani tanlang", p: "👤 Kontragentni tanlang" } as const;
 
+export const INPUT_PROMPT: Record<DraftInput, string> = {
+  amount: "💰 To'g'ri summani yozing yoki ayting (masalan: <i>600 ming</i> yoki <i>150 dollar</i>).",
+  party: "👤 Kimga yoki kimdan? Ismini yozing yoki ayting.",
+  note: "🗒 Izohni yozing yoki ayting.",
+};
+
 export const HELP_TEXT =
   "🎙 <b>Kirim-chiqim yozish</b>\n\n" +
-  "Ovozli yoki matnli xabar yuboring, men qoralama tayyorlayman, siz tasdiqlaysiz.\n\n" +
+  "Ovozli yoki matnli xabar yuboring. Men qoralama tayyorlayman, siz tekshirib tasdiqlaysiz.\n\n" +
   "Namunalar:\n" +
   "• <i>Kassadan 500 ming so'm ta'minotchi Karimga to'ladim</i>\n" +
   "• <i>Chiqim 200000 transport</i>\n" +
   "• <i>Kecha mijozdan 3 million so'm kirim bo'ldi, bankka tushdi</i>\n" +
   "• <i>Dollar kassadan 150 dollar xarajat qildim</i>\n\n" +
-  "Tasdiqlamaguncha hech narsa yozilmaydi. Valyutani o'zgartirish uchun xabarni qayta yuboring.";
+  "Tasdiqlamaguncha hech narsa yozilmaydi. Summa, sana, hisob - hammasini qoralama tagidagi tugmalar bilan to'g'rilash mumkin.";

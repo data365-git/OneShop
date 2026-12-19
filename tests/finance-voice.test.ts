@@ -143,7 +143,7 @@ describe("qoralama", () => {
     expect(d.accountId).toBe("a-kassa");
     expect(d.counterpartyId).toBe("p-karim");
     expect(d.categoryId).toBe("c-xom");
-    expect(draftText(d, TODAY)).toContain("500 000 UZS");
+    expect(draftText(d, TODAY)).toContain("500 000 so'm");
   });
   it("AI'siz ham matndan topadi (qoidali)", () => {
     const d = buildDraft({ text: "chiqim 200000 transport", options, todayIso: TODAY });
@@ -270,7 +270,7 @@ describe("tasdiqlash oqimi", () => {
     expect(res.ok).toBe(true);
     if (res.ok) {
       expect(res.text).toContain("TR-123");
-      expect(res.text).toContain("4 500 000 UZS");
+      expect(res.text).toContain("4 500 000 so'm");
     }
     expect(create).toHaveBeenCalledTimes(1);
     expect(store.row.status).toBe("DONE");

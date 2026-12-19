@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Bug, Check, ExternalLink, History, Link2, Lock, MessageSquare, Plus, Send, Trash2, X } from "lucide-react";
+import { Bug, Check, ExternalLink, History, Link2, Lock, MessageSquare, Plus, RotateCcw, Send, Trash2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import DatePicker from "@/components/date-picker";
 import { useDialog } from "@/components/use-dialog";
+import { toast } from "@/components/toast";
+import { isTopLayer, lockScroll, useFocusTrap } from "@/components/use-focus-trap";
 import { Field, inputClass, postJson } from "@/components/finance/ui";
 import { DEPARTMENT_LABEL, PRIORITY_LABEL, TASK_PRIORITIES, type TaskDepartment, type TaskPriority } from "@/lib/tasks-core";
 import type { PersonRef, TaskEventView } from "@/lib/tasks";
@@ -70,7 +72,12 @@ export default function TaskSheet({
   const [subTitle, setSubTitle] = useState("");
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);
+  // Maydon o'zgarishi serverga ketayotgan paytlar soni
+  const [saving, setSaving] = useState(0);
+  const [savedFlash, setSavedFlash] = useState(false);
   const { confirm, Dialog } = useDialog();
+  const panelRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(panelRef, true, { initialFocus: "container" });
 
   const reload = () =>
     postJson<Detail>(`/api/vazifalar/${taskId}`, undefined, "GET")
@@ -91,28 +98,69 @@ export default function TaskSheet({
     };
   }, [taskId]);
 
+  // Yozilgan, lekin yuborilmagan matn bormi (izoh, kichik vazifa, tahrirdagi sarlavha / izoh)
+  const unsent =
+    comment.trim() !== "" ||
+    subTitle.trim() !== "" ||
+    (title !== null && title.trim() !== (detail?.task.title ?? "")) ||
+    (description !== null && description.trim() !== (detail?.task.description ?? ""));
+
+  const latest = useRef({ onClose, unsent, confirm });
+  useEffect(() => {
+    latest.current = { onClose, unsent, confirm };
+  });
+
+  const requestClose = async () => {
+    const cur = latest.current;
+    if (cur.unsent) {
+      const ok = await cur.confirm("Yozilgan matn yuborilmagan. Oyna yopilsa, u yo'qoladi.", {
+        title: "Oynani yopish",
+        confirmLabel: "Yopish",
+        cancelLabel: "Davom etish",
+      });
+      if (!ok) return;
+    }
+    cur.onClose();
+  };
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !(e.target instanceof HTMLTextAreaElement)) onClose();
+      // Ochiq ro'yxat (Select, DatePicker) yoki tasdiq oynasi bo'lsa - ular Esc'ni oladi
+      if (e.key !== "Escape" || e.defaultPrevented || !isTopLayer(panelRef.current)) return;
+      e.preventDefault();
+      void requestClose();
     };
     window.addEventListener("keydown", onKey);
-    document.body.style.overflow = "hidden";
+    const unlock = lockScroll();
     return () => {
       window.removeEventListener("keydown", onKey);
-      document.body.style.overflow = "";
+      unlock();
     };
-  }, [onClose]);
+    // requestClose faqat `latest` ref'dan o'qiydi
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  const patch = async (body: Record<string, unknown>, id = taskId) => {
+  const patch = async (body: Record<string, unknown>, id = taskId, okMessage?: string) => {
     setError("");
+    setSaving((n) => n + 1);
     try {
       const r = await postJson<{ task: TaskView }>(`/api/vazifalar/${id}`, body, "PATCH");
       onChanged(r.task);
       await reload();
+      setSavedFlash(true);
+      if (okMessage) toast.success(okMessage);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Xatolik");
+    } finally {
+      setSaving((n) => n - 1);
     }
   };
+
+  useEffect(() => {
+    if (!savedFlash) return;
+    const t = setTimeout(() => setSavedFlash(false), 1800);
+    return () => clearTimeout(t);
+  }, [savedFlash]);
 
   const task = detail?.task;
   const deptStatuses = task ? statusesForDept(statuses, task.department) : [];
@@ -125,7 +173,7 @@ export default function TaskSheet({
   const assignable = detail?.canAssign ? people : people.filter((p) => p.id === me || p.id === task?.assignee?.id);
 
   const addSubtask = async () => {
-    if (!task || !subTitle.trim()) return;
+    if (!task || !subTitle.trim() || busy) return;
     setBusy(true);
     try {
       const r = await postJson<{ task: TaskView }>("/api/vazifalar", {
@@ -139,6 +187,7 @@ export default function TaskSheet({
       await reload();
       const parent = await postJson<Detail>(`/api/vazifalar/${task.id}`, undefined, "GET");
       onChanged(parent.task);
+      toast.success("Kichik vazifa qo'shildi");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Xatolik");
     } finally {
@@ -157,13 +206,14 @@ export default function TaskSheet({
   };
 
   const sendComment = async () => {
-    if (!comment.trim()) return;
+    if (!comment.trim() || busy) return;
     setBusy(true);
     try {
       await postJson(`/api/vazifalar/${taskId}/comments`, { text: comment });
       setComment("");
       await reload();
       if (task) onChanged({ ...task, commentCount: task.commentCount + 1 });
+      toast.success("Izoh qo'shildi");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Xatolik");
     } finally {
@@ -174,10 +224,14 @@ export default function TaskSheet({
   const remove = async () => {
     if (!task) return;
     const subs = detail?.subtasks.length ?? 0;
-    const ok = await confirm(`#${task.number} "${task.title}" o'chirilsinmi?${subs ? ` Uning ${subs} ta kichik vazifasi ham o'chadi.` : ""}`);
+    const ok = await confirm(`#${task.number} "${task.title}" o'chirilsinmi?${subs ? ` Uning ${subs} ta kichik vazifasi ham o'chadi.` : ""}`, {
+      title: "Vazifani o'chirish",
+      confirmLabel: "O'chirish",
+    });
     if (!ok) return;
     try {
       await postJson(`/api/vazifalar/${task.id}`, undefined, "DELETE");
+      toast.success(`#${task.number} o'chirildi`);
       onDeleted(task.id);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Xatolik");
@@ -189,15 +243,21 @@ export default function TaskSheet({
 
   return (
     <>
-    <div className="fixed inset-0 z-50 flex items-end sm:items-stretch sm:justify-end bg-[#0f172a]/60 backdrop-blur-xs" onClick={onClose}>
+    <div
+      data-no-row-click
+      className="fixed inset-0 z-50 flex items-end sm:items-stretch sm:justify-end bg-scrim backdrop-blur-xs"
+      onMouseDown={(e) => e.target === e.currentTarget && void requestClose()}
+    >
       <div
+        ref={panelRef}
         role="dialog"
+        aria-modal="true"
         aria-label="Vazifa"
-        onClick={(e) => e.stopPropagation()}
-        className="bg-panel w-full sm:max-w-xl max-h-[92vh] sm:max-h-none sm:h-full rounded-t-3xl sm:rounded-none sm:rounded-l-3xl shadow-2xl flex flex-col animate-fadeIn"
+        tabIndex={-1}
+        className="bg-panel w-full sm:max-w-xl max-h-[92dvh] sm:max-h-none sm:h-full rounded-t-2xl sm:rounded-none sm:rounded-l-2xl shadow-2xl flex flex-col animate-fadeIn outline-none"
       >
         <div className="flex items-center gap-2 px-5 py-3 border-b border-border">
-          <span className="text-sm font-bold text-ink-soft">{task ? `#${task.number}` : "..."}</span>
+          <span className="text-sm font-bold text-ink-soft">{task ? `#${task.number}` : "…"}</span>
           {task && <StatusChip status={statuses.find((s) => s.id === task.statusId)} />}
           {task?.isBug && (
             <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-danger text-white">
@@ -205,20 +265,53 @@ export default function TaskSheet({
             </span>
           )}
           <div className="ml-auto flex items-center gap-1">
+            <span role="status" aria-live="polite" className="text-xs text-ink-soft mr-1 min-w-16 text-right">
+              {saving > 0 ? "Saqlanmoqda…" : savedFlash ? "Saqlandi" : ""}
+            </span>
+            {task && canWrite && (doneStatus || isDone(task)) && (
+              isDone(task) ? (
+                <button
+                  type="button"
+                  disabled={!openStatus || saving > 0}
+                  aria-busy={saving > 0}
+                  onClick={() => openStatus && patch({ statusId: openStatus.id }, taskId, "Vazifa qayta ochildi")}
+                  className="btn-soft text-sm inline-flex items-center gap-1.5"
+                >
+                  <RotateCcw size={14} aria-hidden /> Qayta ochish
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={saving > 0}
+                  aria-busy={saving > 0}
+                  onClick={() => doneStatus && patch({ statusId: doneStatus.id }, taskId, "Vazifa bajarildi")}
+                  className="btn-primary text-sm inline-flex items-center gap-1.5"
+                >
+                  <Check size={14} strokeWidth={3} aria-hidden /> Bajarildi
+                </button>
+              )
+            )}
             {detail?.canDelete && canWrite && (
-              <button onClick={remove} title="O'chirish" aria-label="O'chirish" className="p-2 rounded-lg text-ink-soft hover:text-danger hover:bg-danger/10">
-                <Trash2 size={17} />
+              <button type="button" onClick={remove} title="O'chirish" aria-label="O'chirish" className="size-9 grid place-items-center rounded-lg text-ink-soft hover:text-danger hover:bg-danger/10">
+                <Trash2 size={17} aria-hidden />
               </button>
             )}
-            <button onClick={onClose} aria-label="Yopish" className="p-2 rounded-lg text-ink-soft hover:bg-gray-100 dark:hover:bg-white/5">
-              <X size={18} />
+            <button type="button" onClick={() => void requestClose()} aria-label="Yopish" className="size-9 grid place-items-center rounded-lg text-ink-soft hover:bg-gray-100 dark:hover:bg-white/5">
+              <X size={18} aria-hidden />
             </button>
           </div>
         </div>
+        {error && (
+          <p role="alert" className="text-sm text-danger bg-danger/10 px-5 py-2 border-b border-danger/20 flex items-start gap-2">
+            <span className="flex-1">{error}</span>
+            <button type="button" onClick={() => setError("")} aria-label="Xabarni yopish" className="shrink-0">
+              <X size={14} aria-hidden />
+            </button>
+          </p>
+        )}
 
         <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
-          {error && <p className="text-sm text-danger bg-danger/10 rounded-xl px-3 py-2">{error}</p>}
-          {!task && !error && <p className="text-sm text-ink-soft">Yuklanmoqda...</p>}
+          {!task && !error && <p className="text-sm text-ink-soft">Yuklanmoqda…</p>}
           {task && (
             <>
               {!ro && !detail?.canEdit && (
@@ -309,7 +402,7 @@ export default function TaskSheet({
                     setDescription(null);
                   }}
                   rows={4}
-                  placeholder={locked ? "" : "Batafsil yozing..."}
+                  placeholder={locked ? "" : "Batafsil yozing…"}
                   className={cn(inputClass, "field-sizing-content min-h-24")}
                 />
               </Field>
@@ -366,8 +459,8 @@ export default function TaskSheet({
                       ))}
                     </NativeSelect>
                     {task.related && (
-                      <button onClick={() => onOpen(task.related!.id)} title="Ochish" className="p-2 rounded-lg text-primary hover:bg-primary/10 shrink-0">
-                        <Link2 size={16} />
+                      <button type="button" onClick={() => onOpen(task.related!.id)} title="Ochish" aria-label="Bog'liq vazifani ochish" className="size-9 grid place-items-center rounded-lg text-primary hover:bg-primary/10 shrink-0">
+                        <Link2 size={16} aria-hidden />
                       </button>
                     )}
                   </div>
@@ -415,11 +508,11 @@ export default function TaskSheet({
                             addSubtask();
                           }
                         }}
-                        placeholder="Kichik vazifa qo'shish..."
+                        placeholder="Kichik vazifa qo'shish…"
                         className={inputClass}
                       />
-                      <button onClick={addSubtask} disabled={busy || !subTitle.trim()} className="btn-soft shrink-0" aria-label="Qo'shish">
-                        <Plus size={16} />
+                      <button type="button" onClick={addSubtask} disabled={busy || !subTitle.trim()} aria-busy={busy} className="btn-soft shrink-0" aria-label="Kichik vazifa qo'shish">
+                        <Plus size={16} aria-hidden />
                       </button>
                     </div>
                   )}
@@ -473,11 +566,11 @@ export default function TaskSheet({
                 if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) sendComment();
               }}
               rows={1}
-              placeholder="Izoh yozing... (Ctrl+Enter)"
+              placeholder="Izoh yozing… (Ctrl+Enter)"
               className={cn(inputClass, "field-sizing-content max-h-32")}
             />
-            <button onClick={sendComment} disabled={busy || !comment.trim()} className="btn-primary shrink-0" aria-label="Yuborish">
-              <Send size={16} />
+            <button type="button" onClick={sendComment} disabled={busy || !comment.trim()} aria-busy={busy} className="btn-primary shrink-0" aria-label="Izohni yuborish">
+              <Send size={16} aria-hidden />
             </button>
           </div>
         )}

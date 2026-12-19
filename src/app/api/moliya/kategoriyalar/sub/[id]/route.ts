@@ -15,6 +15,16 @@ export async function PATCH(req: Request, { params }: Ctx) {
     const session = await requireApiPermission("finance.write");
     const { id } = await params;
     const body = Patch.parse(await req.json());
+    const cur = await prisma.transactionSubcategory.findUnique({ where: { id }, include: { category: { select: { isSystem: true } } } });
+    if (!cur) return jsonErr("Subkategoriya topilmadi", 404, "NOT_FOUND");
+    if (cur.category.isSystem) return jsonErr("Tizim kategoriyasining subkategoriyasi o'zgarmaydi", 409, "SYSTEM");
+    if (body.name && body.name.toLowerCase() !== cur.name.toLowerCase()) {
+      const dup = await prisma.transactionSubcategory.findFirst({
+        where: { categoryId: cur.categoryId, id: { not: id }, name: { equals: body.name, mode: "insensitive" } },
+        select: { id: true },
+      });
+      if (dup) return jsonErr(`"${body.name}" subkategoriyasi allaqachon bor`, 409, "TAKEN");
+    }
     const sub = await prisma.transactionSubcategory.update({
       where: { id },
       data: {

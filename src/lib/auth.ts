@@ -1,7 +1,7 @@
 import { SignJWT, jwtVerify } from "jose";
 import { cookies, headers } from "next/headers";
 import { cache } from "react";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { prisma } from "./prisma";
 import type { Role } from "@prisma/client";
@@ -41,6 +41,8 @@ export async function verifyPassword(pw: string, hash: string) {
 export async function signToken(user: SessionUser & { sv?: number }) {
   return await new SignJWT({ ...user })
     .setProtectedHeader({ alg: "HS256" })
+    // Bir soniyada ikki marta kirilsa ham tokenlar (va Session.jwtHash) har xil bo'lsin
+    .setJti(randomUUID())
     .setIssuedAt()
     .setExpirationTime(EXPIRES)
     .sign(SECRET);
@@ -156,7 +158,6 @@ export async function startSession(user: SessionUser, req?: Request): Promise<st
   void _s;
   const row = await prisma.user.findUnique({ where: { id: user.id }, select: { sessionVersion: true } });
   const token = await signToken({ ...claims, sv: row?.sessionVersion ?? 0 });
-  await setSessionCookie(token);
   const ip = req ? ipFromHeaders(req.headers) : null;
   const rawKey = (await cookies()).get(DEVICE_COOKIE)?.value;
   await prisma.$transaction([
@@ -171,6 +172,9 @@ export async function startSession(user: SessionUser, req?: Request): Promise<st
     }),
     prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } }),
   ]);
+  // Cookie faqat sessiya yozuvi yaratilgandan keyin: bazada xato bo'lsa,
+  // brauzerda «yarim kirgan» token qolmaydi
+  await setSessionCookie(token);
   return token;
 }
 

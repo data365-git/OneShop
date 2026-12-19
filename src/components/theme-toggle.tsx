@@ -37,7 +37,7 @@ export default function ThemeToggle({ className }: { className?: string }) {
       type="button"
       onClick={toggle}
       className={cn(
-        "relative w-[42px] h-[42px] rounded-xl border border-border bg-panel grid place-items-center text-ink-soft hover:text-ink hover:bg-panel-2 transition-colors overflow-hidden",
+        "relative w-[42px] h-[42px] rounded-xl border border-border bg-panel grid place-items-center text-ink-soft hover:text-ink hover:bg-panel-2 transition-colors",
         className
       )}
       aria-label={dark ? "Yorug' rejim" : "Qorong'i rejim"}
@@ -46,14 +46,14 @@ export default function ThemeToggle({ className }: { className?: string }) {
       <Sun
         size={18}
         className={cn(
-          "absolute transition-all duration-200",
+          "absolute transition-[rotate,scale,opacity] duration-200",
           dark ? "rotate-0 scale-100 opacity-100" : "-rotate-90 scale-0 opacity-0"
         )}
       />
       <Moon
         size={18}
         className={cn(
-          "absolute transition-all duration-200",
+          "absolute transition-[rotate,scale,opacity] duration-200",
           dark ? "rotate-90 scale-0 opacity-0" : "rotate-0 scale-100 opacity-100"
         )}
       />

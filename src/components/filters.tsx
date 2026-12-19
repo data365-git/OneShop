@@ -1,9 +1,10 @@
 "use client";
 
-import { ChevronDown, Search, SlidersHorizontal, X } from "lucide-react";
+import { ChevronDown, Loader2, Search, SlidersHorizontal, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import DatePicker from "./date-picker";
+import { hasOpenLayer } from "./use-focus-trap";
 
 // Filtr qurilish bloklari (docs/dizayn.md, «Filtrlar»): qidiruv + «Filtrlar»
 // tugmasi -> ochiladigan panel -> yopilganda faol filtrlar belgilari.
@@ -14,28 +15,56 @@ export const FILTER_INPUT =
 
 /** Sahifa tepasidagi qidiruv - filtr tugmasi yonida */
 export const FILTER_SEARCH =
-  "w-full h-10 pl-10 pr-3 rounded-xl border border-border bg-panel-2 text-[13px] font-medium text-ink placeholder:text-ink-soft focus:bg-panel focus:outline-none focus:ring-2 focus:ring-primary transition-colors";
+  "w-full h-10 pl-10 pr-10 rounded-xl border border-border bg-panel-2 text-[13px] font-medium text-ink placeholder:text-ink-soft focus:bg-panel focus:outline-none focus:ring-2 focus:ring-primary transition-colors";
 
 export function SearchBox({
   value,
   onChange,
   placeholder = "Qidirish...",
+  pending,
 }: {
   value: string;
   onChange: (v: string) => void;
   placeholder?: string;
+  /** Natija kutilmoqda - o'ng tomonda aylanuvchi belgi */
+  pending?: boolean;
 }) {
+  const inputRef = useRef<HTMLInputElement>(null);
   return (
     <div className="relative flex-1 min-w-0">
       <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-soft pointer-events-none" aria-hidden />
       <input
+        ref={inputRef}
         type="search"
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         aria-label={placeholder}
-        className={FILTER_SEARCH}
+        aria-busy={pending || undefined}
+        autoComplete="off"
+        spellCheck={false}
+        className={cn(FILTER_SEARCH, "[&::-webkit-search-cancel-button]:appearance-none")}
       />
+      <span className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center">
+        {pending ? (
+          <span className="w-8 h-8 grid place-items-center text-primary" role="status" aria-label="Qidirilmoqda">
+            <Loader2 size={16} className="animate-spin" aria-hidden />
+          </span>
+        ) : value ? (
+          <button
+            type="button"
+            onClick={() => {
+              onChange("");
+              inputRef.current?.focus();
+            }}
+            aria-label="Qidiruvni tozalash"
+            title="Tozalash"
+            className="w-8 h-8 grid place-items-center rounded-lg text-ink-soft hover:text-ink hover:bg-panel-2"
+          >
+            <X size={15} aria-hidden />
+          </button>
+        ) : null}
+      </span>
     </div>
   );
 }
@@ -137,14 +166,18 @@ export function FilterDropdown({
     const close = (e: PointerEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     };
+    // Esc faqat ro'yxatni yopadi (ota panel yoki oyna ochiq qoladi)
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      setOpen(false);
     };
     document.addEventListener("pointerdown", close);
-    document.addEventListener("keydown", onKey);
+    document.addEventListener("keydown", onKey, true);
     return () => {
       document.removeEventListener("pointerdown", close);
-      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("keydown", onKey, true);
     };
   }, [open]);
   const q = query.trim().toLowerCase();
@@ -260,12 +293,49 @@ export function FilterRange({
   value,
   onChange,
   unit,
+  debounceMs = 400,
 }: {
   label: string;
   value: FilterRangeValue;
   onChange: (next: FilterRangeValue) => void;
   unit?: string;
+  /** Har harfda emas, yozish to'xtagach yuboriladi (0 - darhol) */
+  debounceMs?: number;
 }) {
+  const [local, setLocal] = useState(value);
+  // Oxirgi yuborilgan qiymat: URL shu qiymat bilan qaytsa, shu orada
+  // yozilgan yangi raqamlar ustidan yozib yuborilmaydi
+  const [sent, setSent] = useState(value);
+  // Tashqaridan o'zgarsa (Tozalash, belgi olib tashlandi) - maydon ham
+  const [prev, setPrev] = useState(value);
+  if (prev.min !== value.min || prev.max !== value.max) {
+    setPrev(value);
+    if (value.min !== sent.min || value.max !== sent.max) {
+      setLocal(value);
+      setSent(value);
+    }
+  }
+  const onChangeRef = useRef(onChange);
+  useEffect(() => {
+    onChangeRef.current = onChange;
+  });
+  useEffect(() => {
+    if (debounceMs <= 0 || (local.min === sent.min && local.max === sent.max)) return;
+    const t = setTimeout(() => {
+      setSent(local);
+      onChangeRef.current(local);
+    }, debounceMs);
+    return () => clearTimeout(t);
+  }, [local, sent, debounceMs]);
+
+  function edit(next: FilterRangeValue) {
+    setLocal(next);
+    if (debounceMs <= 0) {
+      setSent(next);
+      onChange(next);
+    }
+  }
+
   return (
     <div role="group" aria-label={label} className="min-w-0">
       <span className="block text-[11px] font-bold text-ink-soft mb-1">
@@ -277,8 +347,8 @@ export function FilterRange({
           inputMode="decimal"
           placeholder="dan"
           aria-label={`${label}: dan`}
-          value={value.min}
-          onChange={(e) => onChange({ ...value, min: e.target.value })}
+          value={local.min}
+          onChange={(e) => edit({ ...local, min: e.target.value })}
           className={FILTER_INPUT}
         />
         <span className="text-ink-soft text-xs font-bold" aria-hidden>
@@ -288,8 +358,8 @@ export function FilterRange({
           inputMode="decimal"
           placeholder="gacha"
           aria-label={`${label}: gacha`}
-          value={value.max}
-          onChange={(e) => onChange({ ...value, max: e.target.value })}
+          value={local.max}
+          onChange={(e) => edit({ ...local, max: e.target.value })}
           className={FILTER_INPUT}
         />
       </div>
@@ -349,11 +419,11 @@ export function FilterDateRange({
     <div role="group" aria-label={label} className="min-w-0 sm:col-span-2">
       <span className="block text-[11px] font-bold text-ink-soft mb-1">{label}</span>
       <div className="flex flex-wrap items-center gap-2">
-        <DatePicker value={value.from} onChange={(v) => onChange({ ...value, from: v })} />
+        <DatePicker value={value.from} onChange={(v) => onChange({ ...value, from: v })} ariaLabel={`${label}: dan`} />
         <span className="text-ink-soft text-xs font-bold" aria-hidden>
           -
         </span>
-        <DatePicker value={value.to} onChange={(v) => onChange({ ...value, to: v })} />
+        <DatePicker value={value.to} onChange={(v) => onChange({ ...value, to: v })} ariaLabel={`${label}: gacha`} />
         {presets.map((p) => {
           const on = (() => {
             const d = datePreset(p.kind);
@@ -392,7 +462,8 @@ export function FilterPanel({
 }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      // Ichidagi ro'yxat yoki ustidagi oyna Esc'ni o'zi oladi
+      if (e.key === "Escape" && !e.defaultPrevented && !hasOpenLayer()) onClose();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
@@ -448,7 +519,7 @@ export function FilterChips({ chips, onReset }: { chips: FilterChip[]; onReset: 
             onClick={c.onRemove}
             aria-label={`Olib tashlash: ${c.label}`}
             title="Olib tashlash"
-            className="w-4 h-4 grid place-items-center rounded-full hover:bg-blue-100"
+            className="w-5 h-5 -my-1 grid place-items-center rounded-full hover:bg-blue-100"
           >
             <X size={11} strokeWidth={3} aria-hidden />
           </button>

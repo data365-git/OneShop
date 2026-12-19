@@ -1,10 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, ArrowDown, ArrowUp, Check, Copy, Pencil, Plus, Save, Trash2, X, ChevronDown, ChevronRight } from "lucide-react";
-import { cn, formatMoney } from "@/lib/utils";
+import { cn, formatDate, formatMoney } from "@/lib/utils";
+import { toast } from "@/components/toast";
 import { useDialog } from "@/components/use-dialog";
 import MoneyInput from "@/components/money-input";
 import { monthLabel, progressPct, type LineSource, type LineType } from "@/lib/forecast-core";
@@ -58,8 +59,10 @@ export default function BudgetEditor({
   canManage: boolean;
 }) {
   const router = useRouter();
-  const { confirm, alert, Dialog } = useDialog();
+  const { confirm, Dialog } = useDialog();
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+  const [initialSnap, setInitialSnap] = useState("");
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<{ name: string; note: string; currency: string; lines: DraftLine[] } | null>(null);
   const [typeFilter, setTypeFilter] = useState<"all" | LineType>("all");
@@ -74,22 +77,43 @@ export default function BudgetEditor({
   const idx = months.map((m, i) => ((!from || m >= from) && (!to || m <= to) ? i : -1)).filter((i) => i >= 0);
   const pick = (a: number[]) => idx.reduce((s, i) => s + (a[i] ?? 0), 0);
 
-  async function run(fn: () => Promise<unknown>, after?: (r: unknown) => void) {
+  async function run(fn: () => Promise<unknown>, after?: (r: unknown) => void, done?: string) {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
     try {
       const r = await fn();
       after?.(r);
+      if (done) toast.success(done);
       router.refresh();
     } catch (e) {
-      alert(e instanceof Error ? e.message : "Xatolik");
+      toast.error(e instanceof Error ? e.message : "Xatolik");
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }
 
+  const dirty = editing && !!draft && JSON.stringify(draft) !== initialSnap;
+  // Saqlanmagan o'zgarish bilan sahifadan chiqishdan oldin ogohlantirish
+  useEffect(() => {
+    if (!dirty) return;
+    const onUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+    };
+    window.addEventListener("beforeunload", onUnload);
+    return () => window.removeEventListener("beforeunload", onUnload);
+  }, [dirty]);
+
+  async function cancelEdit() {
+    if (dirty && !(await confirm("Saqlanmagan o'zgarishlar yo'qoladi. Bekor qilinsinmi?", { title: "Tahrirni bekor qilish", confirmLabel: "Bekor qilish", cancelLabel: "Davom etish" }))) return;
+    setEditing(false);
+    setDraft(null);
+  }
+
   function startEdit() {
     if (!budget) return;
-    setDraft({
+    const next = {
       name: budget.name,
       note: budget.note ?? "",
       currency: budget.currency,
@@ -103,21 +127,24 @@ export default function BudgetEditor({
         months: l.months,
         categoryIds: l.categoryIds,
       })),
-    });
+    };
+    setInitialSnap(JSON.stringify(next));
+    setDraft(next);
     setEditing(true);
   }
 
   async function create(copyFromId?: string) {
     await run(
       () => postJson<{ id: string }>("/api/moliya/byudjet", { year, copyFromId: copyFromId ?? null }),
-      (r) => router.push(`/moliya/byudjet?year=${year}&id=${(r as { id: string }).id}`)
+      (r) => router.push(`/moliya/byudjet?year=${year}&id=${(r as { id: string }).id}`),
+      copyFromId ? "Byudjet nusxasi ochildi" : "Yangi byudjet versiyasi yaratildi"
     );
   }
 
   async function save() {
     if (!budget || !draft) return;
     const bad = draft.lines.find((l) => !l.name.trim());
-    if (bad) return alert("Har bir moddaning nomi bo'lishi kerak");
+    if (bad) return void toast.error("Har bir moddaning nomi bo'lishi kerak");
     await run(
       () =>
         postJson(
@@ -141,7 +168,8 @@ export default function BudgetEditor({
       () => {
         setEditing(false);
         setDraft(null);
-      }
+      },
+      "Byudjet saqlandi"
     );
   }
 
@@ -178,9 +206,10 @@ export default function BudgetEditor({
             <Link
               key={y}
               href={`/moliya/byudjet?year=${y}`}
+              aria-current={y === year ? "page" : undefined}
               className={cn(
                 "px-3 py-1.5 inline-flex items-center rounded-lg text-[13px] font-semibold transition-colors",
-                y === year ? "bg-[#0f172a] text-white dark:bg-slate-800 dark:text-[#0f172a]" : "text-slate-600 hover:text-ink hover:bg-slate-100"
+                y === year ? "bg-ink text-panel" : "text-ink-soft hover:text-ink hover:bg-panel-2"
               )}
             >
               {y}
@@ -206,46 +235,49 @@ export default function BudgetEditor({
         {canWrite && !editing && (
           <>
             {budget?.status === "DRAFT" && (
-              <button onClick={startEdit} className="btn-soft">
-                <Pencil size={14} /> Tahrirlash
+              <button type="button" onClick={startEdit} className="btn-soft">
+                <Pencil size={14} aria-hidden /> Tahrirlash
               </button>
             )}
             {budget && budget.status !== "DRAFT" && (
-              <button onClick={() => create(budget.id)} disabled={busy} className="btn-soft" title="Tasdiqlangan versiya o'zgarmaydi - nusxasi ochiladi">
-                <Pencil size={14} /> Nusxada tahrirlash
+              <button type="button" onClick={() => create(budget.id)} disabled={busy} className="btn-soft" title="Tasdiqlangan versiya o'zgarmaydi - nusxasi ochiladi">
+                <Pencil size={14} aria-hidden /> Nusxada tahrirlash
               </button>
             )}
             {budget?.status === "DRAFT" && (
-              <button onClick={() => create(budget.id)} disabled={busy} className="btn-soft">
-                <Copy size={14} /> Nusxa
+              <button type="button" onClick={() => create(budget.id)} disabled={busy} className="btn-soft" title="Shu qoralamadan nusxa ochish">
+                <Copy size={14} aria-hidden /> Nusxa ochish
               </button>
             )}
-            <button onClick={() => create()} disabled={busy} className="btn-primary">
-              <Plus size={15} /> Yangi versiya
+            <button type="button" onClick={() => create()} disabled={busy} className={budget?.status === "DRAFT" && canManage ? "btn-soft" : "btn-primary"}>
+              <Plus size={15} aria-hidden /> Yangi versiya
             </button>
             {budget?.status === "DRAFT" && canManage && (
               <button
+                type="button"
                 disabled={busy}
                 onClick={async () => {
-                  if (!(await confirm(`"${budget.name}" tasdiqlansinmi? Shu yilning oldingi tasdiqlangan versiyasi arxivga o'tadi.`))) return;
-                  await run(() => postJson(`/api/moliya/byudjet/${budget.id}/approve`));
+                  if (!(await confirm(`"${budget.name}" tasdiqlansinmi? Shu yilning oldingi tasdiqlangan versiyasi arxivga o'tadi. Bu amalni qaytarib bo'lmaydi.`, { title: "Byudjetni tasdiqlash", confirmLabel: "Tasdiqlash", danger: false }))) return;
+                  await run(() => postJson(`/api/moliya/byudjet/${budget.id}/approve`), undefined, "Byudjet tasdiqlandi");
                 }}
                 className="btn-success"
               >
-                <Check size={15} /> Tasdiqlash
+                <Check size={15} aria-hidden /> Tasdiqlash
               </button>
             )}
             {budget?.status === "DRAFT" && (
               <button
+                type="button"
                 disabled={busy}
                 aria-label="Qoralamani o'chirish"
+                title="Qoralamani o'chirish"
                 onClick={async () => {
-                  if (!(await confirm(`"${budget.name}" qoralamasi o'chirilsinmi?`))) return;
-                  await run(() => postJson(`/api/moliya/byudjet/${budget.id}`, undefined, "DELETE"), () => router.push(`/moliya/byudjet?year=${year}`));
+                  if (!(await confirm(`"${budget.name}" qoralamasi o'chirilsinmi?`, { title: "Qoralamani o'chirish", confirmLabel: "O'chirish" }))) return;
+                  await run(() => postJson(`/api/moliya/byudjet/${budget.id}`, undefined, "DELETE"), () => router.push(`/moliya/byudjet?year=${year}`), "Qoralama o'chirildi");
                 }}
-                className="p-2 rounded-xl text-danger hover:bg-danger/5"
+                className="w-9 h-9 grid place-items-center rounded-xl text-danger hover:bg-danger/5"
               >
-                <Trash2 size={16} />
+                <Trash2 size={16} aria-hidden />
               </button>
             )}
           </>
@@ -259,8 +291,8 @@ export default function BudgetEditor({
             Yangi versiya oylik, takroriy to&apos;lovlar va har kategoriya bo&apos;yicha moddalar bilan ochiladi (so&apos;nggi 3 oyning o&apos;rtachasi).
           </p>
           {canWrite && (
-            <button onClick={() => create()} disabled={busy} className="btn-primary mx-auto">
-              <Plus size={15} /> Byudjet yaratish
+            <button type="button" onClick={() => create()} disabled={busy} className="btn-primary mx-auto">
+              <Plus size={15} aria-hidden /> Byudjet yaratish
             </button>
           )}
         </div>
@@ -271,10 +303,8 @@ export default function BudgetEditor({
           months={months}
           categories={categories}
           busy={busy}
-          onCancel={() => {
-            setEditing(false);
-            setDraft(null);
-          }}
+          dirty={dirty}
+          onCancel={cancelEdit}
           onSave={save}
         />
       ) : (
@@ -371,6 +401,7 @@ export default function BudgetEditor({
                         <tr className="border-b border-border hover:bg-panel-2">
                           <td className="px-4 py-2.5">
                             <button
+                              type="button"
                               onClick={() => setOpen((s) => {
                                 const n = new Set(s);
                                 if (n.has(l.id)) n.delete(l.id);
@@ -435,6 +466,24 @@ export default function BudgetEditor({
                     </tr>
                   )}
                 </tbody>
+                {lines.length > 0 && (
+                  <tfoot>
+                    {(["income", "expense"] as const).map((t) => {
+                      const ls = lines.filter((l) => l.type === t);
+                      if (ls.length === 0) return null;
+                      return (
+                        <tr key={t} className="border-t-2 border-border bg-panel-2 font-bold">
+                          <td className="px-4 py-2.5" colSpan={3}>
+                            Jami {t === "income" ? "kirim" : "chiqim"}
+                          </td>
+                          <MoneyCell v={ls.reduce((a, l) => a + pick(l.plan), 0)} cur={cur} cls="font-bold" />
+                          <MoneyCell v={ls.reduce((a, l) => a + pick(l.actual), 0)} cur={cur} cls={cn("font-bold", t === "income" ? "text-success" : "text-danger")} />
+                          <td />
+                        </tr>
+                      );
+                    })}
+                  </tfoot>
+                )}
               </table>
             </div>
           </section>
@@ -474,6 +523,21 @@ export default function BudgetEditor({
                     );
                   })}
                 </tbody>
+                <tfoot>
+                  <tr className="border-t-2 border-border bg-panel-2 font-bold">
+                    <td className="px-4 py-2.5">Jami</td>
+                    <MoneyCell v={idx.reduce((a, i) => a + budget.income.plan[i], 0)} cur={cur} cls="font-bold" />
+                    <MoneyCell v={idx.reduce((a, i) => a + budget.income.actual[i], 0)} cur={cur} cls="text-success font-bold" />
+                    <MoneyCell v={idx.reduce((a, i) => a + budget.expense.plan[i], 0)} cur={cur} cls="font-bold" />
+                    <MoneyCell v={idx.reduce((a, i) => a + budget.expense.actual[i], 0)} cur={cur} cls="text-danger font-bold" />
+                    <MoneyCell v={idx.reduce((a, i) => a + budget.expense.unlinked[i], 0)} cur={cur} cls="font-bold" />
+                    <MoneyCell
+                      v={idx.reduce((a, i) => a + budget.income.actual[i] - budget.expense.actual[i], 0)}
+                      cur={cur}
+                      cls="font-bold"
+                    />
+                  </tr>
+                </tfoot>
               </table>
             </div>
           </section>
@@ -481,7 +545,7 @@ export default function BudgetEditor({
             {budget.createdByName && <>Yaratgan: {budget.createdByName}. </>}
             {budget.approvedByName && budget.approvedAt && (
               <>
-                Tasdiqlagan: {budget.approvedByName}, {budget.approvedAt.slice(0, 10).split("-").reverse().join(".")}.
+                Tasdiqlagan: {budget.approvedByName}, {formatDate(budget.approvedAt)}.
               </>
             )}
           </p>
@@ -558,11 +622,13 @@ function LineEditor({
   months,
   categories,
   busy,
+  dirty,
   onCancel,
   onSave,
 }: {
+  dirty: boolean;
   draft: { name: string; note: string; currency: string; lines: DraftLine[] };
-  setDraft: (d: { name: string; note: string; currency: string; lines: DraftLine[] }) => void;
+  setDraft: React.Dispatch<React.SetStateAction<{ name: string; note: string; currency: string; lines: DraftLine[] } | null>>;
   months: string[];
   categories: FinanceCategoryOption[];
   busy: boolean;
@@ -635,24 +701,43 @@ function LineEditor({
                 <MoneyInput
                   value={l.monthlyAmount}
                   onChange={(v) => setLine(l.key, { monthlyAmount: v })}
+                  currency={draft.currency}
                   className={inputClass}
                   ariaLabel={`Oylik summa: ${l.name}`}
                   disabled={l.source === "RECURRING"}
                 />
               </Field>
               <div className="flex items-center gap-1 pb-1">
-                <button onClick={() => move(i, -1)} aria-label="Yuqoriga" className="p-1.5 rounded-lg hover:bg-gray-100 text-ink-soft">
-                  <ArrowUp size={14} />
+                <button type="button" onClick={() => move(i, -1)} title="Yuqoriga" aria-label="Yuqoriga" className="w-8 h-8 grid place-items-center rounded-lg hover:bg-panel-2 text-ink-soft">
+                  <ArrowUp size={14} aria-hidden />
                 </button>
-                <button onClick={() => move(i, 1)} aria-label="Pastga" className="p-1.5 rounded-lg hover:bg-gray-100 text-ink-soft">
-                  <ArrowDown size={14} />
+                <button type="button" onClick={() => move(i, 1)} title="Pastga" aria-label="Pastga" className="w-8 h-8 grid place-items-center rounded-lg hover:bg-panel-2 text-ink-soft">
+                  <ArrowDown size={14} aria-hidden />
                 </button>
                 <button
-                  onClick={() => setDraft({ ...draft, lines: draft.lines.filter((x) => x.key !== l.key) })}
-                  aria-label={`O'chirish: ${l.name}`}
-                  className="p-1.5 rounded-lg hover:bg-danger/5 text-danger"
+                  type="button"
+                  onClick={() => {
+                    // Olib tashlash darhol, lekin toastda "Qaytarish" bilan (o'sha joyiga qaytadi)
+                    const idx = draft.lines.findIndex((x) => x.key === l.key);
+                    const removed = l;
+                    setDraft({ ...draft, lines: draft.lines.filter((x) => x.key !== l.key) });
+                    toast.info(`"${l.name || "Modda"}" olib tashlandi`, {
+                      action: {
+                        label: "Qaytarish",
+                        onClick: () =>
+                          setDraft((d) =>
+                            d && !d.lines.some((x) => x.key === removed.key)
+                              ? { ...d, lines: [...d.lines.slice(0, idx), removed, ...d.lines.slice(idx)] }
+                              : d
+                          ),
+                      },
+                    });
+                  }}
+                  title="Moddani olib tashlash"
+                  aria-label={`O'chirish: ${l.name || "modda"}`}
+                  className="w-8 h-8 grid place-items-center rounded-lg hover:bg-danger/5 text-danger"
                 >
-                  <Trash2 size={14} />
+                  <Trash2 size={14} aria-hidden />
                 </button>
               </div>
             </div>
@@ -690,10 +775,11 @@ function LineEditor({
                   <span key={c} className="chip text-xs bg-gray-100 inline-flex items-center gap-1">
                     {catName.get(c) ?? "?"}
                     <button
+                      type="button"
                       onClick={() => setLine(l.key, { categoryIds: l.categoryIds.filter((x) => x !== c) })}
                       aria-label="Kategoriyani olib tashlash"
                     >
-                      <X size={12} />
+                      <X size={12} aria-hidden />
                     </button>
                   </span>
                 ))}
@@ -718,8 +804,9 @@ function LineEditor({
         ))}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="sticky bottom-0 z-10 -mx-1 px-1 py-3 bg-bg/90 backdrop-blur border-t border-border flex flex-wrap items-center gap-2">
         <button
+          type="button"
           onClick={() =>
             setDraft({
               ...draft,
@@ -731,17 +818,18 @@ function LineEditor({
           }
           className="btn-soft"
         >
-          <Plus size={14} /> Modda qo&apos;shish
+          <Plus size={14} aria-hidden /> Modda qo&apos;shish
         </button>
         <span className="text-xs text-ink-soft">
           Qo&apos;lda kiritilgan: kirim {formatMoney(total("income"), draft.currency)}, chiqim {formatMoney(total("expense"), draft.currency)} (yillik)
+          {dirty && <b className="text-warning"> · saqlanmagan o&apos;zgarish bor</b>}
         </span>
         <div className="flex-1" />
-        <button onClick={onCancel} className="btn-soft">
+        <button type="button" onClick={onCancel} disabled={busy} className="btn-soft">
           Bekor qilish
         </button>
-        <button onClick={onSave} disabled={busy} className="btn-primary">
-          <Save size={15} /> {busy ? "Saqlanmoqda..." : "Saqlash"}
+        <button type="button" onClick={onSave} disabled={busy} aria-busy={busy} className="btn-primary">
+          <Save size={15} aria-hidden /> Saqlash
         </button>
       </div>
     </div>

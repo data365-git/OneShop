@@ -1,138 +1,148 @@
+import { parsePageSize } from "@/lib/page-size";
 import Link from "next/link";
-import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import LinkPending from "@/components/link-pending";
 import { prisma } from "@/lib/prisma";
 import PageHeader from "@/components/page-header";
-import { getSession } from "@/lib/auth";
-import { cn, formatDateTime, relativeTime } from "@/lib/utils";
-import { Bell, CheckCheck } from "lucide-react";
+import ListToolbar from "@/components/list-toolbar";
+import Pagination from "@/components/pagination";
+import EmptyState from "@/components/empty-state";
+import { getSession, hasPermission } from "@/lib/auth";
+import { cn } from "@/lib/utils";
+import { isReadBy, notificationKey, readFor, stateInclude, unreadFor, visibleTo } from "@/lib/jobs/notify";
+import { Bell } from "lucide-react";
+import type { Prisma, NotificationType } from "@prisma/client";
+import NotificationList, { type NotificationRowData } from "./notification-list";
 
 export const dynamic = "force-dynamic";
 
-function visibleTo(userId: string) {
-  return { OR: [{ userId: null }, { userId }] };
-}
+const SORTS = [
+  { key: "new", label: "Yangisi avval" },
+  { key: "old", label: "Eskisi avval" },
+  { key: "unread", label: "O'qilmaganlar avval" },
+];
+const TYPES: { value: NotificationType; label: string }[] = [
+  { value: "DANGER", label: "Muhim (qizil)" },
+  { value: "WARNING", label: "Ogohlantirish" },
+  { value: "INFO", label: "Ma'lumot" },
+  { value: "SUCCESS", label: "Muvaffaqiyat" },
+];
 
-async function markAllRead() {
-  "use server";
-  const session = await getSession();
-  if (!session) return;
-  await prisma.notification.updateMany({
-    where: { ...visibleTo(session.id), readAt: null },
-    data: { readAt: new Date() },
-  });
-  revalidatePath("/", "layout");
-}
-
-async function openNotification(formData: FormData) {
-  "use server";
-  const session = await getSession();
-  if (!session) return;
-  const id = String(formData.get("id") ?? "");
-  const n = await prisma.notification.findFirst({ where: { id, ...visibleTo(session.id) } });
-  if (!n) return;
-  if (!n.readAt) await prisma.notification.update({ where: { id }, data: { readAt: new Date() } });
-  revalidatePath("/", "layout");
-  if (n.link) redirect(n.link);
-}
-
-const DOT: Record<string, string> = {
-  DANGER: "bg-danger",
-  WARNING: "bg-warning",
-  SUCCESS: "bg-success",
-  INFO: "bg-info",
-};
-
-export default async function NotificationsPage({ searchParams }: { searchParams: Promise<{ f?: string }> }) {
+export default async function NotificationsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ f?: string; q?: string; type?: string; sort?: string; size?: string; page?: string }>;
+}) {
   const sp = await searchParams;
   const session = await getSession();
-  const where = {
-    ...visibleTo(session?.id ?? "__none__"),
-    ...(sp.f === "unread" ? { readAt: null } : {}),
-  };
-  const [all, unread] = await Promise.all([
-    prisma.notification.findMany({ where, orderBy: { createdAt: "desc" }, take: 100 }),
-    prisma.notification.count({ where: { ...visibleTo(session?.id ?? "__none__"), readAt: null } }),
-  ]);
-  // Bir xil xabar (sarlavha + matn + havola) takror yozilgan bo'lsa - bittasi
-  const seen = new Set<string>();
-  const notifs = all
-    .filter((n) => {
-      const k = `${n.title}|${n.body ?? ""}|${n.link ?? ""}`;
-      if (seen.has(k)) return false;
-      seen.add(k);
-      return true;
-    })
-    .slice(0, 50);
+  const me = session?.id ?? "__none__";
+  const sort = SORTS.some((s) => s.key === sp.sort) ? sp.sort! : "new";
+  const size = parsePageSize(sp.size, [20, 50, 100], 20);
 
-  const tab = (key: string | undefined, label: string) => (
-    <Link
-      href={key ? `/xabarnomalar?f=${key}` : "/xabarnomalar"}
-      className={cn(
-        "px-3 py-1.5 rounded-lg text-[13px] font-semibold whitespace-nowrap transition-colors",
-        sp.f === key ? "bg-[#0f172a] text-white dark:bg-slate-800 dark:text-[#0f172a]" : "text-slate-600 hover:text-ink hover:bg-slate-100"
-      )}
-    >
-      {label}
-    </Link>
-  );
+  const where: Prisma.NotificationWhereInput = {
+    AND: [
+      visibleTo(me),
+      ...(sp.f === "unread" ? [unreadFor(me)] : sp.f === "read" ? [readFor(me)] : []),
+      ...(sp.type && TYPES.some((t) => t.value === sp.type) ? [{ type: sp.type as NotificationType }] : []),
+      ...(sp.q
+        ? [{ OR: [{ title: { contains: sp.q, mode: "insensitive" as const } }, { body: { contains: sp.q, mode: "insensitive" as const } }] }]
+        : []),
+    ],
+  };
+
+  const all = await prisma.notification.findMany({
+    where,
+    include: stateInclude(me),
+    orderBy: { createdAt: sort === "old" ? "asc" : "desc" },
+    take: 2000,
+  });
+  // Bir xil xabar (sarlavha + matn + havola) takror yozilgan bo'lsa - bittasi.
+  // Hisoblagich ham (yuqori paneldagi qo'ng'iroq) shu qoida bilan sanaydi.
+  const seen = new Set<string>();
+  let list = all.filter((n) => {
+    const k = notificationKey(n);
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+  if (sort === "unread") list = [...list.filter((n) => !isReadBy(n)), ...list.filter((n) => isReadBy(n))];
+
+  const unreadRows = await prisma.notification.findMany({
+    where: unreadFor(me),
+    select: { title: true, body: true, link: true },
+    take: 2000,
+  });
+  const unread = new Set(unreadRows.map(notificationKey)).size;
+
+  const totalPages = Math.max(1, Math.ceil(list.length / size));
+  const page = Math.min(Math.max(1, Number(sp.page) || 1), totalPages);
+  const pageRows: NotificationRowData[] = list.slice((page - 1) * size, page * size).map((n) => ({
+    id: n.id,
+    type: n.type,
+    title: n.title,
+    body: n.body,
+    link: n.link,
+    read: isReadBy(n),
+    createdAt: n.createdAt.toISOString(),
+    shared: !n.userId,
+  }));
+
+  const buildHref = (p: number) => {
+    const params = new URLSearchParams();
+    for (const [k, v] of Object.entries({ ...sp, page: p > 1 ? String(p) : undefined })) if (v) params.set(k, v);
+    const qs = params.toString();
+    return qs ? `/xabarnomalar?${qs}` : "/xabarnomalar";
+  };
+  const tab = (key: string | undefined, label: string) => {
+    const params = new URLSearchParams();
+    for (const [k, v] of Object.entries({ ...sp, f: key, page: undefined })) if (v) params.set(k, v);
+    const qs = params.toString();
+    return (
+      <Link
+        href={qs ? `/xabarnomalar?${qs}` : "/xabarnomalar"}
+        className={cn(
+          "px-3 py-1.5 min-h-8 inline-flex items-center rounded-lg text-[13px] font-semibold whitespace-nowrap transition-colors",
+          sp.f === key || (!sp.f && !key) ? "bg-inverse text-inverse-ink" : "text-slate-600 hover:text-ink hover:bg-slate-100"
+        )}
+        aria-current={sp.f === key || (!sp.f && !key) ? "page" : undefined}
+      >
+        <LinkPending>{label}</LinkPending>
+      </Link>
+    );
+  };
+  const filtersActive = !!(sp.q || sp.type || sp.f);
 
   return (
-    <div className="max-w-3xl">
-      <PageHeader
-        title="Bildirishnomalar"
-        subtitle={unread > 0 ? `${unread} ta o'qilmagan` : "Hammasi o'qilgan"}
-        actions={
-          unread > 0 ? (
-            <form action={markAllRead}>
-              <button type="submit" className="btn-soft">
-                <CheckCheck size={15} /> Hammasini o&apos;qilgan qilish
-              </button>
-            </form>
-          ) : null
-        }
+    <div className="max-w-4xl">
+      <PageHeader title="Bildirishnomalar" subtitle={unread > 0 ? `${unread} ta o'qilmagan` : "Hammasi o'qilgan"} />
+      <ListToolbar
+        searchPlaceholder="Sarlavha yoki matn bo'yicha qidirish…"
+        selects={[{ key: "type", label: "Turi", options: TYPES }]}
+        settings={{ pageKey: "xabarnomalar", title: "Bildirishnomalar", sorts: SORTS, defaultSort: "new", sizes: [20, 50, 100], defaultSize: 20, noColumns: true }}
       />
       <div className="flex items-center gap-1 mb-3">
         {tab(undefined, "Hammasi")}
         {tab("unread", `O'qilmagan${unread > 0 ? ` (${unread})` : ""}`)}
+        {tab("read", "O'qilgan")}
       </div>
       <div className="panel overflow-hidden">
-        {notifs.length === 0 ? (
-          <div className="p-12 text-center">
-            <div className="mx-auto w-12 h-12 rounded-xl bg-blue-50 text-blue-600 grid place-items-center mb-3">
-              <Bell size={20} />
-            </div>
-            <p className="font-semibold text-[15px]">Bildirishnoma yo&apos;q</p>
-          </div>
+        {pageRows.length === 0 ? (
+          filtersActive ? (
+            <EmptyState
+              icon={<Bell size={22} />}
+              title="Filtr bo'yicha hech narsa topilmadi"
+              action={
+                <Link href="/xabarnomalar" className="btn-soft">
+                  Filtrni tozalash
+                </Link>
+              }
+            />
+          ) : (
+            <EmptyState icon={<Bell size={22} />} title="Bildirishnoma yo'q" message="Yangi buyurtma, vazifa muddati, kam qoldiq va qarz eslatmalari shu yerda ko'rinadi." />
+          )
         ) : (
-          <ul className="divide-y divide-border">
-            {notifs.map((n) => (
-              <li key={n.id}>
-                <form action={openNotification}>
-                  <input type="hidden" name="id" value={n.id} />
-                  <button
-                    type="submit"
-                    className={cn(
-                      "w-full text-left px-5 py-3.5 flex items-start gap-3 hover:bg-panel-2 transition-colors",
-                      !n.readAt && "bg-blue-50/40"
-                    )}
-                  >
-                    <span className={cn("w-2 h-2 rounded-full mt-[7px] shrink-0", DOT[n.type] ?? "bg-info", n.readAt && "opacity-40")} />
-                    <span className="flex-1 min-w-0">
-                      <span className="flex items-start justify-between gap-3">
-                        <span className={cn("text-[13px]", n.readAt ? "font-semibold text-ink-soft" : "font-bold text-ink")}>{n.title}</span>
-                        <span className="text-xs text-ink-soft whitespace-nowrap tabular-nums" title={formatDateTime(n.createdAt)}>
-                          {relativeTime(n.createdAt)}
-                        </span>
-                      </span>
-                      {n.body && <span className="block text-[13px] text-ink-soft mt-0.5 whitespace-pre-line">{n.body}</span>}
-                    </span>
-                  </button>
-                </form>
-              </li>
-            ))}
-          </ul>
+          <NotificationList rows={pageRows} unread={unread} canDeleteShared={hasPermission(session, "settings.write")} />
         )}
+        <Pagination page={page} totalPages={totalPages} totalCount={list.length} pageSize={size} buildHref={buildHref} />
       </div>
     </div>
   );

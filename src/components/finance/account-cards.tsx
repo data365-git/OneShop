@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Wallet, Landmark, Moon, TrendingUp, TrendingDown } from "lucide-react";
+import { Wallet, Landmark, Moon, Minus, TrendingUp, TrendingDown } from "lucide-react";
 import { cn, formatMoney } from "@/lib/utils";
 import { accountTypeLabel } from "@/lib/labels";
 import { IDLE_DAYS } from "@/lib/finance-stats";
@@ -105,7 +105,7 @@ export default function AccountCards({
                       delta > 0 ? "text-success" : delta < 0 ? "text-danger" : "text-ink-soft"
                     )}
                   >
-                    {delta >= 0 ? <TrendingUp size={12} /> : <TrendingDown size={12} />}
+                    {delta > 0 ? <TrendingUp size={12} aria-hidden /> : delta < 0 ? <TrendingDown size={12} aria-hidden /> : <Minus size={12} aria-hidden />}
                     Bu oy: {signedMoney(delta, a.currency, true)}
                   </p>
                 </Link>

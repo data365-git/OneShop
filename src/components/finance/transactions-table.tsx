@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Edit2,
-  Trash2,
+  Archive,
   ReceiptText,
   Download,
   Paperclip,
@@ -14,13 +14,14 @@ import {
   Eye,
   X,
 } from "lucide-react";
-import { cn, formatMoney } from "@/lib/utils";
+import { cn, formatDate, formatMoney } from "@/lib/utils";
+import { toast } from "@/components/toast";
 import { downloadTransactionsCsv, useTxSelection } from "./tx-selection";
 import { useDialog } from "@/components/use-dialog";
 import { paymentMethodLabel, paymentSourceLabel } from "@/lib/labels";
 import type { FinanceOptions } from "@/lib/finance-options";
 import type { PaymentRow } from "@/lib/finance";
-import { DirBadge, StatusBadge, ColorDot, postJson } from "./ui";
+import { DirBadge, StatusBadge, ColorDot, EntityLink, CounterpartyLink, postJson } from "./ui";
 import { EditPaymentModal, BatchEditModal, ReceiptModal } from "./modals";
 import { usePageColumns } from "@/lib/page-settings";
 import { COLUMN_LABEL, TX_COLUMNS, type ColumnKey } from "@/lib/finance-columns";
@@ -49,6 +50,23 @@ export default function TransactionsTable({
   const [receipt, setReceipt] = useState<PaymentRow | null>(null);
   const [batchOpen, setBatchOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Korzinaga yuborilgandan keyin toastda qisqa vaqt "Qaytarish" taklif qilinadi
+  function offerUndo(ids: string[], label: string) {
+    toast.success(label, {
+      duration: 10000,
+      action: {
+        label: "Qaytarish",
+        onClick: () => {
+          void postJson("/api/moliya/tranzaksiya/restore-batch", { ids })
+            .then(() => {
+              toast.success(`${ids.length} ta operatsiya qaytarildi`);
+              router.refresh();
+            })
+            .catch((e) => toast.error(e instanceof Error ? e.message : "Qaytarib bo'lmadi"));
+        },
+      },
+    });
+  }
 
   useEffect(() => {
     if (!openId) return;
@@ -77,6 +95,16 @@ export default function TransactionsTable({
     return () => window.removeEventListener("keydown", onKey);
   }, [selected.length, editing, batchOpen, receipt]);
 
+  // "Holat" jadvalning o'ng chetida kesilib qolmasin: Summadan oldin ko'rsatiladi
+  const shownColumns = useMemo(() => {
+    const si = columns.indexOf("status");
+    const ai = columns.indexOf("amount");
+    if (si < 0 || ai < 0 || si < ai) return columns;
+    const next: ColumnKey[] = columns.filter((k) => k !== "status");
+    next.splice(next.indexOf("amount"), 0, "status");
+    return next;
+  }, [columns]);
+
   const selectedRows = useMemo(() => rows.filter((r) => selected.includes(r.id)), [rows, selected]);
   const totals = useMemo(() => {
     const byCur = new Map<string, { in: number; out: number }>();
@@ -101,8 +129,9 @@ export default function TransactionsTable({
     setExporting(true);
     try {
       await downloadTransactionsCsv(selected);
+      toast.success(`${selected.length} ta tranzaksiya CSV ga yuklandi`);
     } catch (e) {
-      window.alert(e instanceof Error ? e.message : "Xatolik");
+      toast.error(e instanceof Error ? e.message : "CSV yuklab bo'lmadi");
     } finally {
       setExporting(false);
     }
@@ -114,11 +143,20 @@ export default function TransactionsTable({
       alert(`${locked.map((r) => r.number).join(", ")} - oylik to'lovlari. Ular "Xodimlar -> Oylik" sahifasidan o'chiriladi.`);
       return;
     }
-    if (!(await confirm(`${selected.length} ta operatsiya korzinaga yuborilsinmi? Ularning ta'siri balansdan olib tashlanadi.`))) return;
+    if (
+      !(await confirm(`${selected.length} ta operatsiya korzinaga yuborilsinmi? Ularning ta'siri balansdan olib tashlanadi. Korzinadan tiklash mumkin.`, {
+        title: "Korzinaga yuborish",
+        confirmLabel: "Korzinaga yuborish",
+        danger: false,
+      }))
+    )
+      return;
     setBusy(true);
     try {
-      await postJson("/api/moliya/tranzaksiya/batch-trash", { ids: selected });
+      const ids = selected;
+      await postJson("/api/moliya/tranzaksiya/batch-trash", { ids });
       setSelected([]);
+      offerUndo(ids, `${ids.length} ta operatsiya korzinaga yuborildi`);
       router.refresh();
     } catch (e) {
       alert(e instanceof Error ? e.message : "Xatolik");
@@ -136,8 +174,8 @@ export default function TransactionsTable({
       case "date":
         return (
           <span className="whitespace-nowrap">
-            <span className="text-ink">{r.dateOnly.split("-").reverse().join(".")}</span>
-            <span className="text-ink-soft ml-1.5">{r.time}</span>
+            <span className="text-ink">{formatDate(r.dateOnly)}</span>{" "}
+            <span className="text-ink-soft ml-1">{r.time}</span>
           </span>
         );
       case "dir":
@@ -167,21 +205,43 @@ export default function TransactionsTable({
       case "account":
         return r.dir === "TRANSFER" ? (
           <span className="inline-flex items-center gap-1 whitespace-nowrap">
-            {r.accountName ?? "-"} <ArrowLeftRight size={11} className="text-ink-soft" /> {r.targetAccountName ?? "-"}
+            {r.accountId ? <EntityLink href={`/moliya/hisoblar/${r.accountId}`}>{r.accountName ?? "-"}</EntityLink> : (r.accountName ?? "-")}
+            <ArrowLeftRight size={11} className="text-ink-soft" />
+            {r.targetAccountId ? <EntityLink href={`/moliya/hisoblar/${r.targetAccountId}`}>{r.targetAccountName ?? "-"}</EntityLink> : (r.targetAccountName ?? "-")}
           </span>
         ) : (
-          <span className="whitespace-nowrap">{r.accountName ?? "-"}</span>
+          <span className="whitespace-nowrap">
+            {r.accountId ? <EntityLink href={`/moliya/hisoblar/${r.accountId}`}>{r.accountName ?? "-"}</EntityLink> : (r.accountName ?? "-")}
+          </span>
         );
       case "counterparty":
-        return <span className="font-medium">{r.counterpartyName ?? "-"}</span>;
+        return (
+          <span className="inline-flex flex-col min-w-[160px] max-w-[240px]">
+            <span className="truncate" title={r.counterpartyName ?? undefined}>
+              <CounterpartyLink id={r.counterpartyId} type={r.counterpartyType} name={r.counterpartyName} className="font-medium" />
+            </span>
+            {r.orderId && r.orderNumber && !columns.includes("source") && (
+              <EntityLink href={`/buyurtmalar/${r.orderId}`} className="text-[11px] font-semibold text-primary" title="Buyurtmani ochish">
+                {r.orderNumber}
+              </EntityLink>
+            )}
+          </span>
+        );
       case "department":
         return <span className="text-ink-soft">{r.department ?? "-"}</span>;
       case "responsible":
         return <span className="text-ink-soft">{r.responsibleName ?? "-"}</span>;
       case "source":
         return (
-          <span className="chip bg-gray-100 text-gray-600 text-[10.5px] whitespace-nowrap" title={r.orderNumber ?? r.sourceLabel ?? ""}>
-            {paymentSourceLabel[r.sourceType as keyof typeof paymentSourceLabel] ?? r.sourceType}
+          <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+            <span className="chip bg-gray-100 text-gray-600 text-[10.5px]" title={r.sourceLabel ?? ""}>
+              {paymentSourceLabel[r.sourceType as keyof typeof paymentSourceLabel] ?? r.sourceType}
+            </span>
+            {r.orderId && r.orderNumber && (
+              <EntityLink href={`/buyurtmalar/${r.orderId}`} className="text-xs font-semibold text-primary" title="Buyurtmani ochish">
+                {r.orderNumber}
+              </EntityLink>
+            )}
           </span>
         );
       case "project":
@@ -193,7 +253,7 @@ export default function TransactionsTable({
           <span
             className={cn(
               "font-bold whitespace-nowrap tabular-nums",
-              r.dir === "IN" ? "text-success" : r.dir === "OUT" ? "text-danger" : "text-blue-600",
+              r.dir === "IN" ? "text-success" : r.dir === "OUT" ? "text-danger" : "text-ink",
               r.status !== "CONFIRMED" && "opacity-60"
             )}
           >
@@ -224,18 +284,18 @@ export default function TransactionsTable({
               onClick={() => setReceipt(r)}
               title="Chek"
               aria-label={`Chek: ${r.number}`}
-              className="p-1.5 rounded-lg text-ink-soft hover:bg-gray-100 hover:text-ink"
+              className="p-2 rounded-lg text-ink-soft hover:bg-panel-2 hover:text-ink"
             >
-              <ReceiptText size={15} />
+              <ReceiptText size={15} aria-hidden />
             </button>
             <button
               type="button"
               onClick={() => setEditing(r)}
               title={canWrite ? "Tahrirlash" : "Ko'rish"}
               aria-label={`${canWrite ? "Tahrirlash" : "Ko'rish"}: ${r.number}`}
-              className="p-1.5 rounded-lg text-ink-soft hover:bg-gray-100 hover:text-ink"
+              className="p-2 rounded-lg text-ink-soft hover:bg-panel-2 hover:text-ink"
             >
-              {canWrite ? <Edit2 size={14} /> : <Eye size={14} />}
+              {canWrite ? <Edit2 size={14} aria-hidden /> : <Eye size={14} aria-hidden />}
             </button>
           </span>
         );
@@ -245,7 +305,7 @@ export default function TransactionsTable({
   return (
     <>
       {Dialog}
-      <div className="overflow-x-auto">
+      <div className={cn("overflow-x-auto", selected.length > 0 && "pb-20")}>
         <table className="w-full text-[13px]" data-page-table="tranzaksiyalar">
           <thead>
             <tr className="text-[11px] tracking-wider font-bold text-ink-soft uppercase border-b border-border bg-panel-2">
@@ -261,8 +321,8 @@ export default function TransactionsTable({
                   onChange={() => setSelected(allSelected ? [] : rows.map((r) => r.id))}
                 />
               </th>
-              {columns.map((k) => (
-                <th key={k} className={cn("px-3 py-3 whitespace-nowrap", RIGHT.includes(k) ? "text-right" : "text-left")}>
+              {shownColumns.map((k) => (
+                <th key={k} scope="col" className={cn("px-3 py-3 whitespace-nowrap", RIGHT.includes(k) ? "text-right" : "text-left")}>
                   {COLUMN_LABEL[k]}
                 </th>
               ))}
@@ -298,7 +358,7 @@ export default function TransactionsTable({
                       onChange={() => toggleRow(r.id)}
                     />
                   </td>
-                  {columns.map((k) => (
+                  {shownColumns.map((k) => (
                     <td key={k} className={cn("px-3 py-2.5", RIGHT.includes(k) ? "text-right" : "text-left")}>
                       {cell(k, r)}
                     </td>
@@ -362,10 +422,11 @@ export default function TransactionsTable({
                 type="button"
                 disabled={exporting}
                 onClick={exportSelected}
+                aria-busy={exporting}
                 title="Tanlanganlarni CSV (Excel) faylga yuklab olish"
                 className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-border bg-panel text-sm font-semibold text-ink hover:border-primary/40 hover:bg-accent-soft transition-colors disabled:opacity-50"
               >
-                <Download size={14} className="text-primary" />
+                <Download size={14} className="text-primary" aria-hidden />
                 CSV
               </button>
               {canWrite && (
@@ -375,16 +436,18 @@ export default function TransactionsTable({
                     onClick={() => (selected.length === 1 ? setEditing(selectedRows[0] ?? null) : setBatchOpen(true))}
                     className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-border bg-panel text-sm font-semibold text-ink hover:border-primary/40 hover:bg-accent-soft transition-colors"
                   >
-                    <Edit2 size={14} className="text-primary" />
+                    <Edit2 size={14} className="text-primary" aria-hidden />
                     Tahrirlash
                   </button>
                   <button
                     type="button"
                     disabled={busy}
+                    aria-busy={busy}
                     onClick={trashSelected}
-                    className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl bg-danger/10 text-danger text-sm font-semibold hover:bg-danger hover:text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                    title="Korzinaga yuborish (keyin tiklash mumkin)"
+                    className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-border bg-panel text-sm font-semibold text-ink hover:border-warning/60 hover:bg-warning/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    <Trash2 size={14} /> O&apos;chirish
+                    <Archive size={14} className="text-warning" aria-hidden /> Korzinaga
                   </button>
                 </>
               )}
@@ -393,9 +456,9 @@ export default function TransactionsTable({
                 onClick={() => setSelected([])}
                 title="Tanlovni bekor qilish (Esc)"
                 aria-label="Tanlovni bekor qilish"
-                className="grid place-items-center h-9 w-9 rounded-xl text-ink-soft hover:text-ink hover:bg-gray-100 transition-colors"
+                className="grid place-items-center h-9 w-9 rounded-xl text-ink-soft hover:text-ink hover:bg-panel-2 transition-colors"
               >
-                <X size={16} />
+                <X size={16} aria-hidden />
               </button>
             </div>
           </div>
@@ -409,6 +472,7 @@ export default function TransactionsTable({
           options={options}
           canWrite={canWrite}
           onClose={() => setEditing(null)}
+          onTrashed={(p) => offerUndo([p.id], `${p.number} korzinaga yuborildi`)}
           onReceipt={(p) => {
             setEditing(null);
             setReceipt(p);
