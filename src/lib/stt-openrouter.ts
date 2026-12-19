@@ -70,9 +70,9 @@ export async function transcribeViaOpenRouter(audio: Buffer, mime: string): Prom
   if (!format) throw new Error(`OpenRouter: ${mime} formati qo'llab-quvvatlanmaydi`);
   const base64 = audio.toString("base64");
   try {
-    return await callModel(PRIMARY_MODEL, base64, format, 20_000);
+    return await callModel(PRIMARY_MODEL, base64, format, 10_000);
   } catch (e) {
     console.warn("[stt] asosiy model xatosi, zaxira modelga o'tamiz:", e instanceof Error ? e.message : e);
-    return await callModel(BACKUP_MODEL, base64, format, 15_000);
+    return await callModel(BACKUP_MODEL, base64, format, 8_000);
   }
 }

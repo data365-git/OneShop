@@ -43,6 +43,8 @@ export interface StaffUser {
   name: string;
   canWrite: boolean;
   canRead: boolean;
+  /** Akkaunt vaqtincha bloklangan (xato kodlar / "Bu men emasman"): "ruxsat yo'q" deb adashtirmaslik uchun */
+  locked?: boolean;
 }
 
 /** Telegram ID -> tizim xodimi (User.telegramChatId), finance.write ruxsati bilan. */
@@ -52,7 +54,7 @@ export async function findStaffByTelegramId(tgId: number): Promise<StaffUser | n
     select: { id: true, name: true, lockedUntil: true },
   });
   if (!u) return null;
-  if (u.lockedUntil && u.lockedUntil > new Date()) return { id: u.id, name: u.name, canWrite: false, canRead: false };
+  if (u.lockedUntil && u.lockedUntil > new Date()) return { id: u.id, name: u.name, canWrite: false, canRead: false, locked: true };
   const session = await buildSession(u.id);
   return { id: u.id, name: u.name, canWrite: hasPermission(session, "finance.write"), canRead: hasPermission(session, "finance.read") };
 }
@@ -67,7 +69,28 @@ export function looksFinancial(text: string): boolean {
   return detectAmount(text) !== null && detectKind(text) !== null;
 }
 
-export async function optionsForParse(): Promise<Options> {
+// Ovozli xabar har safar 5 ta so'rov bilan ro'yxat yig'masin (OS-092): 30 soniyalik kesh.
+const OPTIONS_TTL_MS = 30_000;
+let optionsCache: { at: number; value: Promise<Options> } | null = null;
+
+export function optionsForParse(): Promise<Options> {
+  const now = Date.now();
+  if (optionsCache && now - optionsCache.at < OPTIONS_TTL_MS) return optionsCache.value;
+  const value = loadOptionsUncached();
+  optionsCache = { at: now, value };
+  // Xato keshda qolib ketmasin
+  value.catch(() => {
+    if (optionsCache?.value === value) optionsCache = null;
+  });
+  return value;
+}
+
+/** Testlar va yangi ma'lumot kiritilgandan keyin */
+export function clearOptionsCache() {
+  optionsCache = null;
+}
+
+async function loadOptionsUncached(): Promise<Options> {
   const o = await loadFinanceOptions();
   return {
     accounts: o.accounts.map((a) => ({ id: a.id, name: a.name, type: a.type, currency: a.currency, isActive: a.isActive })),
@@ -103,6 +126,9 @@ async function aiHints(text: string, options: Options, todayIso: string): Promis
 }
 
 export const NO_WRITE = "Sizda moliya yozuvlarini qo'shish ruxsati yo'q. Rahbarga murojaat qiling.";
+export const LOCKED_MSG = "Akkauntingiz vaqtincha bloklangan. Rahbar ERPda blokni ochgach qayta urinib ko'ring.";
+/** Ruxsat yo'qmi yoki akkaunt bloklanganmi - shunga mos xabar */
+export const noWriteText = (staff: Pick<StaffUser, "locked">) => (staff.locked ? LOCKED_MSG : NO_WRITE);
 
 /**
  * Ovoz/matn -> qoralama xabari. Hech narsa yozilmaydi, faqat qoralama saqlanadi.
@@ -114,17 +140,19 @@ export async function startFinanceDraft(
   text: string,
   source: "voice" | "text",
   progress?: number,
-  preloaded?: Promise<Options>
+  preloaded?: Promise<Options>,
+  /** Ovoz yo'lida AI takliflari transkripsiya bilan birga kelgan: ikkinchi LLM chaqiruvi kerak emas (OS-092) */
+  precomputedAi?: AiHints | null
 ) {
   const reply = (t: string, markup?: InlineMarkup) => editOrSend(chatId, progress, t, markup);
   const heard = source === "voice" ? `🎙 <i>${escape(text.slice(0, 600))}</i>\n\n` : "";
   if (!staff.canWrite) {
-    await reply(NO_WRITE);
+    await reply(noWriteText(staff));
     return;
   }
   const todayIso = tashkentToday();
   const options = await (preloaded ?? optionsForParse());
-  const ai = await aiHints(text, options, todayIso);
+  const ai = precomputedAi !== undefined ? precomputedAi : await aiHints(text, options, todayIso);
   const draft = buildDraft({ text, options, ai, todayIso });
 
   if (!(draft.amount > 0)) {
@@ -432,7 +460,7 @@ export async function handleFinanceCallback(q: CbQuery): Promise<boolean> {
   };
   // Bloklangan ("Bu men emasman") yoki ruxsati olingan xodim eski qoralama bilan ham yozolmaydi
   if (!staff.canWrite) {
-    await answerCallbackQuery(q.id, NO_WRITE, true);
+    await answerCallbackQuery(q.id, noWriteText(staff), true);
     return true;
   }
 

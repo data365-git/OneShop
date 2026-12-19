@@ -27,6 +27,7 @@ export default async function PosPage() {
         categoryId: true,
         minPrice: true,
         minPriceCurrency: true,
+        prices: { select: { price: true, currency: true, priceType: { select: { key: true, name: true } } } },
       },
       take: 5000,
     }),
@@ -103,7 +104,11 @@ export default async function PosPage() {
       <PosClient
         canWrite={canWrite}
         usdRate={usdRate}
-        products={products.map((p) => ({ ...p, stockQty: (stockMap as Record<string, number>)[p.id] ?? 0 }))}
+        products={products.map(({ prices, ...p }) => ({
+          ...p,
+          priceLines: prices.map((r) => ({ key: r.priceType.key, name: r.priceType.name, price: r.price, currency: r.currency as string })),
+          stockQty: (stockMap as Record<string, number>)[p.id] ?? 0,
+        }))}
         categories={categories}
         walkInId={walkIn?.id ?? null}
         clients={clients}

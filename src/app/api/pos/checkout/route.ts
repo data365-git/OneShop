@@ -1,6 +1,7 @@
 import { assertStockAvailable } from "@/lib/stock-guard";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { assertMinPrices } from "@/lib/product-prices";
 import { ApiError, handleError, jsonOk, requireApiPermission } from "@/lib/api";
 import { generateOrderNumber } from "@/lib/utils";
 import { txTypeFor } from "@/lib/finance-core";
@@ -83,6 +84,9 @@ export async function POST(req: Request) {
         if (again) return jsonOk(again);
       }
     }
+
+    // Minimal narxdan past narx faqat rahbar (catalog.price_edit) ruxsati bilan (POS - so'mda)
+    await assertMinPrices(prisma, session, body.items, "UZS", 0);
 
     const t = posTotals(body.items, body.discountMode, body.discountValue);
     if (t.invalid) throw new ApiError(t.invalid, 422, "BAD_DISCOUNT");

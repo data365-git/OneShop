@@ -30,6 +30,8 @@ export async function loadOrderFormData(userId: string | undefined, extraClientI
           basePriceCurrency: true,
           unitType: true,
           categoryId: true,
+          // Sotuvchi narx turlarini ko'radi: Ulgurji / Dona / Minimal
+          prices: { select: { price: true, currency: true, priceType: { select: { key: true, name: true } } } },
         },
         take: 1000,
       }),
@@ -91,7 +93,10 @@ export async function loadOrderFormData(userId: string | undefined, extraClientI
 
   return {
     clients,
-    catalog,
+    catalog: catalog.map(({ prices, ...c }) => ({
+      ...c,
+      priceLines: prices.map((r) => ({ key: r.priceType.key, name: r.priceType.name, price: r.price, currency: r.currency as string })),
+    })),
     categories,
     recipesByProduct,
     defaultExchangeRate: rate,

@@ -88,7 +88,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
       orderBy: ORDER[sp.sort ?? "name"] ?? ORDER.name,
       skip: (pageNum - 1) * pageSize,
       take: pageSize,
-      include: { category: true },
+      include: { category: true, prices: { include: { priceType: { select: { key: true, name: true } } } } },
     }),
     prisma.catalogProduct.count({ where: productWhere }),
     prisma.catalogProduct.groupBy({
@@ -142,7 +142,16 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
             ? `${activeCategory.name} - ${matchingCount} ta mahsulot`
             : `${totalCount} ta mahsulot - ${categories.length} ta kategoriya${archived ? " (arxivda)" : archivedCount ? ` - ${archivedCount} ta arxivda` : ""}`
         }
-        actions={canWrite ? <NewProductButton /> : undefined}
+        actions={
+          canWrite ? (
+            <>
+              <Link href="/katalog/import" className="btn-soft">
+                Import (Excel/CSV)
+              </Link>
+              <NewProductButton />
+            </>
+          ) : undefined
+        }
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-[220px_minmax(0,1fr)] gap-4">
@@ -224,6 +233,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
                 baseCostCurrency: p.baseCostCurrency,
                 basePrice: p.basePrice,
                 basePriceCurrency: p.basePriceCurrency,
+                priceLines: p.prices.map((r) => ({ key: r.priceType.key, name: r.priceType.name, price: r.price, currency: r.currency as string })),
                 color: p.color,
                 lowStockThreshold: p.lowStockThreshold,
                 isSellable: p.isSellable,
