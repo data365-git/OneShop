@@ -3,6 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { handleError, jsonErr, jsonOk, requireApiPermission } from "@/lib/api";
 import { generateOrderNumber } from "@/lib/utils";
+import { PO_SOURCES } from "@/lib/purchase-orders-labels";
 
 const Currency = z.enum(["UZS", "USD", "EUR", "RUB"]);
 const Create = z.object({
@@ -10,6 +11,8 @@ const Create = z.object({
   warehouseId: z.string().min(1, "Omborni tanlang"),
   expectedDate: z.string().nullish(),
   note: z.string().trim().max(500).nullish(),
+  /** Manba: Xitoy, Dubay, mahalliy do'kon, boshqa */
+  source: z.enum(PO_SOURCES).nullish(),
   items: z
     .array(
       z.object({
@@ -28,10 +31,12 @@ export async function GET(req: Request) {
     const url = new URL(req.url);
     const status = url.searchParams.get("status");
     const q = url.searchParams.get("q")?.trim();
+    const source = url.searchParams.get("source");
     const where: Prisma.PurchaseOrderWhereInput = {};
     if (status && ["ORDERED", "PARTIAL", "RECEIVED", "CANCELLED"].includes(status)) {
       where.status = status as Prisma.PurchaseOrderWhereInput["status"];
     }
+    if (source && (PO_SOURCES as readonly string[]).includes(source)) where.source = source;
     if (q) {
       where.OR = [
         { orderNumber: { contains: q, mode: "insensitive" } },
@@ -57,6 +62,7 @@ export async function GET(req: Request) {
         id: o.id,
         orderNumber: o.orderNumber,
         status: o.status,
+        source: o.source,
         supplier: o.supplier,
         warehouse: o.warehouse,
         expectedDate: o.expectedDate,
@@ -109,6 +115,7 @@ export async function POST(req: Request) {
             warehouseId: warehouse.id,
             expectedDate,
             note: body.note || null,
+            source: body.source ?? null,
             createdById: session.id,
             items: {
               create: body.items.map((i) => ({

@@ -1,6 +1,7 @@
 import { parsePageSize } from "@/lib/page-size";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
+import { STOCK_REASON } from "@/lib/stock";
 import { getSession, hasPermission } from "@/lib/auth";
 import PageHeader from "@/components/page-header";
 import EmptyState from "@/components/empty-state";
@@ -16,6 +17,8 @@ import { loadForecast, daysLeftText, runoutChip, stockLevel, type ForecastRow } 
 import { NewProductButton } from "../katalog/product-manager";
 import { ReceiveButton, StockHost, type WriteOffLot } from "./stock-modals";
 import ProductRowActions from "./row-actions";
+import TopSlow from "./top-slow";
+import DraftsBlock from "./drafts-block";
 import { categoryAndDescendantIds, flattenCategories } from "@/lib/category-tree";
 import { STOCK_CHIP, WAREHOUSE_TABS, hrefWith, qtyText, rollRemaining, rollValueOf, valueText } from "./helpers";
 
@@ -129,6 +132,27 @@ export default async function WarehousePage({ searchParams }: { searchParams: Pr
     }),
     loadForecast(prisma, { windowDays: 30, warehouseId: whId ?? null }),
   ]);
+  const since30 = new Date(new Date().getTime() - 30 * 86400000);
+  // Qoralamalar va oxirgi 30 kundagi kirimlar (ko'p kirim bo'layotganlar)
+  const [draftRows, inflowGroups] = await Promise.all([
+    canWrite ? prisma.stockReceipt.findMany({ where: { status: "DRAFT" }, orderBy: { updatedAt: "desc" }, take: 20 }) : Promise.resolve([]),
+    prisma.stockMovement.groupBy({
+      by: ["catalogProductId"],
+      where: { type: "IN", reason: STOCK_REASON.RECEIPT, createdAt: { gte: since30 }, ...(whId ? { warehouseId: whId } : {}) },
+      _sum: { qty: true },
+      _count: { _all: true },
+      orderBy: { _sum: { qty: "desc" } },
+      take: 5,
+    }),
+  ]);
+  const inflowProducts = await prisma.catalogProduct.findMany({
+    where: { id: { in: inflowGroups.map((g) => g.catalogProductId) } },
+    select: { id: true, name: true, unitType: true },
+  });
+  const inflow = inflowGroups.flatMap((g) => {
+    const p = inflowProducts.find((x) => x.id === g.catalogProductId);
+    return p ? [{ id: p.id, name: p.name, unitType: p.unitType, qty: g._sum.qty ?? 0, count: g._count._all }] : [];
+  });
 
   const whName = new Map(warehouses.map((w) => [w.id, w.name]));
   const unitOf = new Map(products.map((p) => [p.id, p.unitType]));
@@ -319,6 +343,17 @@ export default async function WarehousePage({ searchParams }: { searchParams: Pr
           <span>- ro&apos;yxatni ko&apos;rish</span>
         </Link>
       )}
+
+      <DraftsBlock
+        drafts={draftRows.map((d) => ({
+          id: d.id,
+          number: d.number,
+          updatedAt: d.updatedAt,
+          lines: ((d.payload as { lines?: unknown[] } | null)?.lines ?? []).length,
+          supplier: suppliers.find((s) => s.id === d.supplierId)?.name ?? null,
+        }))}
+      />
+      <TopSlow result={forecast.result} inflow={inflow} />
 
       <div className="panel overflow-hidden">
         <div className="px-5 py-3 border-b border-border flex items-center justify-between gap-2">

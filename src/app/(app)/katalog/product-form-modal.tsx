@@ -33,6 +33,10 @@ interface Props {
   defaultCategoryId?: string;
   /** Yangi mahsulotda boshlang'ich qoldiq kiritish uchun */
   warehouses?: { id: string; name: string }[];
+  /** Yangi mahsulot nomi oldindan to'ldiriladi (masalan kirimdagi qidiruvdan) */
+  defaultName?: string;
+  /** Yangi mahsulot yaratilgach chaqiriladi (kirimda darrov tanlash uchun) */
+  onCreated?: (p: { id: string; name: string; sku: string; unitType: UnitType; baseCost: number | null; baseCostCurrency: Currency }) => void;
 }
 
 const UNITS = [
@@ -110,9 +114,9 @@ export default function ProductFormModal(props: Props) {
   return <ProductForm key={props.product?.id ?? "new"} {...props} />;
 }
 
-function ProductForm({ open, onClose, product, categories, defaultCategoryId, warehouses }: Props) {
+function ProductForm({ open, onClose, product, categories, defaultCategoryId, warehouses, defaultName, onCreated }: Props) {
   const router = useRouter();
-  const [draft, setDraft] = useState<Draft>(() => toDraft(product, defaultCategoryId));
+  const [draft, setDraft] = useState<Draft>(() => ({ ...toDraft(product, defaultCategoryId), ...(!product && defaultName ? { name: defaultName } : {}) }));
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const inflight = useRef(false);
@@ -188,6 +192,17 @@ function ProductForm({ open, onClose, product, categories, defaultCategoryId, wa
       const d = await res.json();
       if (!d.ok) return setErr(d.error?.message ?? "Saqlab bo'lmadi");
       toast.success(editing ? `Saqlandi: ${draft.name.trim()}` : `Mahsulot qo'shildi: ${draft.name.trim()}`);
+      if (!editing && onCreated && d.data?.product) {
+        const np = d.data.product;
+        onCreated({
+          id: np.id,
+          name: np.name,
+          sku: np.sku,
+          unitType: np.unitType,
+          baseCost: np.baseCost ?? null,
+          baseCostCurrency: np.baseCostCurrency ?? np.basePriceCurrency ?? "UZS",
+        });
+      }
       onClose();
       router.refresh();
     } catch {
