@@ -14,8 +14,8 @@ Umumiy qobiq (hamma `(app)` sahifasida): chap menyu `Sidebar` (pastida foydalanu
 | 6 | `/buyurtmalar/[id]` | T | StageStepper, IconLink (nakladnoy), AuditHistory | orders.read | **ha** | ✅ |
 | 7 | `/buyurtmalar/[id]/tahrirlash` | E | OrderForm | orders.write | **ha** | ✅ |
 | 8 | `/pos` | P | POS client, Receipt, Select | pos.read | **ha** | ✅ |
-| 9 | `/mijozlar` | R | ListToolbar (FilterBar), PageSettings | clients.read | yo'q | ✅ |
-| 10 | `/mijozlar/[id]` | T | CreditLimitPanel, PaymentModal | clients.read | **ha** (to'lov, limit) | ✅ |
+| 9 | `/mijozlar` | R | ListToolbar (FilterBar), PageSettings | clients.read (sotuvchi/menejer faqat o'z mijozlari) | yo'q | ✅ |
+| 10 | `/mijozlar/[id]` | T | CreditLimitPanel, PaymentModal, OwnerPanel (clients.assign) | clients.read (faqat o'z mijozi) | **ha** (to'lov, limit) | ✅ |
 | 11 | `/kontragentlar` | R | ListToolbar (FilterBar) | counterparties.read | yo'q | ✅ |
 | 12 | `/kontragentlar/[id]` | T | PartyActions | counterparties.read | **ha** | ✅ |
 | 13 | `/crm` | X | (yashirilgan, CRM_ENABLED=false, '/' ga yo'naltiradi) | hech kim | yo'q | ✅ |
@@ -49,8 +49,8 @@ Umumiy qobiq (hamma `(app)` sahifasida): chap menyu `Sidebar` (pastida foydalanu
 | 41 | `/sozlamalar` | S | SettingsTabs, UsersManager, WarehousesManager, CategoriesManager, ExchangeRateManager (Tip kurs) | hamma (tizim qismi settings.read) | **ha** (kurs) | ✅ |
 | 42 | `/sozlamalar/ruxsatlar` | S | AccessPage (CRM qatori yashirilgan) | settings.read | yo'q | ✅ |
 | 43 | `/sozlamalar/xavfsizlik` | S | SecuritySettings | security.manage (faqat rahbar) | yo'q | ✅ |
-| 44 | `/sozlamalar/xavfsizlik/qurilmalar` | S | DevicesCard | security.manage | yo'q | ✅ |
-| 45 | `/sozlamalar/xavfsizlik/jurnal` | R | SecurityJournal (FilterDateRange) | security.manage | yo'q | ✅ |
+| 44 | `/sozlamalar/xavfsizlik/qurilmalar` | S | DevicesCard (xodim, qurilma, joy, vaqt, holat, Tasdiqlash/Bloklash) | security.manage | yo'q | ✅ |
+| 45 | `/sozlamalar/xavfsizlik/jurnal` | R | SecurityJournal (FilterDateRange) | security.manage yoki history.view (faqat o'qish) | yo'q | ✅ |
 
 ## Umumiy komponentlar (shu modul qo'shdi / tuzatdi)
 
@@ -69,3 +69,4 @@ Modal/Dialog (`components/modal.tsx`, `entity`-modallar sahifa komponentlari ich
 ## Eslatma
 - API marshrutlari (`src/app/api/**/route.ts`, 120 ta) ruxsat tekshiruvi bu modulda qayta tekshirilmadi; faqat yangi `POST /api/help/ask` qo'shildi (`requireApiSession`, 10 daqiqada 5 ta chegarasi).
 - "Holat" ustuni: ✅ = sahifa mavjud va shu modul tekshirgan sinflar (layout, izoh, majburiy belgi, ikonka, filtr) bo'yicha matritsada ko'rilgan (`todo/matrix/FU-layout-filtr.md`).
+| 46 | `/yetkazishlar` | R | EmptyState, kartochkalar (summasiz) | delivery.read (kuryer; faqat o'ziga biriktirilgan) | yo'q | ✅ |
