@@ -7,7 +7,6 @@ import ClickableRow from "@/components/clickable-row";
 import EmptyState from "@/components/empty-state";
 import ListToolbar from "@/components/list-toolbar";
 import Pagination from "@/components/pagination";
-import SectionTabs from "@/components/section-tabs";
 import { formatDate, formatQty } from "@/lib/utils";
 import { Building2, ArrowRightLeft } from "lucide-react";
 import type { Currency, Prisma } from "@prisma/client";
