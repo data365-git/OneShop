@@ -10,6 +10,7 @@ import EmptyState from "@/components/empty-state";
 import { toast } from "@/components/toast";
 import { useDialog } from "@/components/use-dialog";
 import { formatMoney } from "@/lib/utils";
+import PriceLines, { type PriceLine } from "@/components/price-lines";
 import ProductRowActions from "../omborxona/row-actions";
 import { ICON_BTN, STOCK_CHIP, qtyText } from "../omborxona/helpers";
 
@@ -24,6 +25,8 @@ export interface CatalogRow {
   baseCostCurrency: Currency;
   basePrice: number | null;
   basePriceCurrency: Currency;
+  /** Narx turlari (Dona, Ulgurji, Minimal...) */
+  priceLines: PriceLine[];
   color: string | null;
   lowStockThreshold: number;
   isSellable: boolean;
@@ -216,7 +219,7 @@ export default function ProductManager({ products, matchingCount, canWrite, hasF
                   <th className="text-left px-4 py-3">Nomi</th>
                   <th className="text-right px-4 py-3">Qoldiq</th>
                   <th className="text-right px-4 py-3 hidden xl:table-cell">Tannarx</th>
-                  <th className="text-right px-4 py-3">Narx</th>
+                  <th className="text-right px-4 py-3">Narx (dona)</th>
                   <th className="text-right px-4 py-3 sticky right-0 bg-panel-2" data-noexport>
                     Amal
                   </th>
@@ -249,6 +252,7 @@ export default function ProductManager({ products, matchingCount, canWrite, hasF
                     </td>
                     <td className="px-4 py-2.5 text-right font-semibold whitespace-nowrap tabular-nums">
                       {p.basePrice != null ? formatMoney(p.basePrice, p.basePriceCurrency) : "-"}
+                      <PriceLines lines={p.priceLines.filter((l) => l.key !== "DONA")} className="justify-end mt-0.5 font-normal" />
                     </td>
                     <td className="px-3 py-2.5 text-right whitespace-nowrap sticky right-0 bg-panel group-hover:bg-panel-2" data-noexport>
                       {canWrite ? (

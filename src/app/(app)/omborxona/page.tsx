@@ -261,6 +261,9 @@ export default async function WarehousePage({ searchParams }: { searchParams: Pr
         actions={
           canWrite ? (
             <>
+              <Link href="/katalog/import" className="btn-soft">
+                Import (Excel/CSV)
+              </Link>
               <NewProductButton variant="soft" />
               <ReceiveButton warehouseId={whId} />
             </>

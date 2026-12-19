@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { handleError, jsonErr, jsonOk, requireApiPermission } from "@/lib/api";
+import { requirePriceEdit, savePrices, setPriceCurrency, currentPriceMap } from "@/lib/product-prices";
+import { diffPrices, type PriceMap } from "@/lib/product-prices-core";
 
 const money = z.number().min(0, "Manfiy bo'lishi mumkin emas");
 
@@ -11,6 +13,7 @@ const Patch = z.object({
   unitType: z.enum(["DONA", "METR", "M2", "MM", "KG", "LITR"]).optional(),
   baseCost: money.nullable().optional(),
   basePrice: money.nullable().optional(),
+  prices: z.record(z.string(), money.nullable()).optional(),
   baseCurrency: z.enum(["UZS", "USD", "EUR", "RUB"]).optional(),
   color: z.string().nullable().optional(),
   lowStockThreshold: z.number().min(0, "Chegara manfiy bo'lishi mumkin emas").optional(),
@@ -40,7 +43,7 @@ export async function PATCH(
     if (body.categoryId !== undefined) patch.categoryId = body.categoryId || null;
     if (body.unitType) patch.unitType = body.unitType;
     if (body.baseCost !== undefined) patch.baseCost = body.baseCost;
-    if (body.basePrice !== undefined) patch.basePrice = body.basePrice;
+    // basePrice endi savePrices orqali (Dona narxi) yoziladi
     if (body.baseCurrency) {
       patch.baseCostCurrency = body.baseCurrency;
       patch.basePriceCurrency = body.baseCurrency;
@@ -50,8 +53,21 @@ export async function PATCH(
     if (body.status) patch.status = body.status;
     if (body.isSellable !== undefined) patch.isSellable = body.isSellable;
 
+    const priceMap: PriceMap = { ...(body.prices ?? {}) };
+    if (priceMap.DONA === undefined && body.basePrice !== undefined) priceMap.DONA = body.basePrice;
+    for (const k of Object.keys(priceMap)) if (priceMap[k] !== undefined && !priceMap[k]) priceMap[k] = null;
+    const currencyChanged = !!body.baseCurrency && body.baseCurrency !== old.basePriceCurrency;
+
     const product = await prisma.$transaction(async (tx) => {
+      // Narxni o'zgartirish faqat catalog.price_edit ruxsati bilan (forma barcha maydonni yuboradi - faqat haqiqiy farq hisobga olinadi)
+      const cur = await currentPriceMap(tx, id);
+      if (cur.DONA == null && old.basePrice) cur.DONA = old.basePrice;
+      if (diffPrices(cur, priceMap).length > 0 || (currencyChanged && (Object.keys(cur).length > 0 || old.basePrice))) {
+        requirePriceEdit(session);
+      }
       const p = await tx.catalogProduct.update({ where: { id }, data: patch });
+      if (currencyChanged) await setPriceCurrency(tx, id, p.basePriceCurrency);
+      await savePrices(tx, { productId: id, next: priceMap, currency: p.basePriceCurrency, userId: session.id });
       // Narx tarixi: har o'zgargan maydon uchun bitta qator
       const rows: {
         catalogProductId: string;
@@ -61,16 +77,6 @@ export async function PATCH(
         currency: typeof p.basePriceCurrency;
         changedBy: string;
       }[] = [];
-      if (body.basePrice !== undefined && body.basePrice !== null && body.basePrice !== old.basePrice) {
-        rows.push({
-          catalogProductId: id,
-          field: "basePrice",
-          oldValue: old.basePrice,
-          newValue: body.basePrice,
-          currency: p.basePriceCurrency,
-          changedBy: session.id,
-        });
-      }
       if (body.baseCost !== undefined && body.baseCost !== null && body.baseCost !== old.baseCost) {
         rows.push({
           catalogProductId: id,
