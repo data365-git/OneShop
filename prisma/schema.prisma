@@ -241,6 +241,8 @@ model Counterparty {
   type            CounterpartyType
   name            String
   displayName     String?
+  /// Mijoz kompaniyasi (ism alohida)
+  companyName     String?
   phone           String?
   phone2          String?
   email           String?
@@ -703,10 +705,13 @@ model Order {
   receiverSignatureUrl String?
   receiverConfirmedAt  DateTime?
 
+  /// Tahrirdan keyin jami kamaygan: ortiqcha to'langan qismi (avans sifatida qoldi)
+  overpaidAmount Float @default(0)
   note      String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  editLogs        OrderEditLog[]
   items           OrderItem[]
   additionalItems OrderAdditionalItem[]
   payments        Payment[]
@@ -851,6 +856,15 @@ model OrderAdditionalItem {
   totalPrice          Float
   currency            Currency           @default(UZS)
   note                String?
+  /// GRUZCHIK | MONTAJ | YETKAZISH | BOJXONA | LOGISTIKA | QADOQLASH | OTHER
+  kind                String?
+  /// CLIENT (mijoz zimmasiga) | COMPANY (kompaniya hisobiga)
+  paidBy              String             @default("CLIENT")
+  paidToId            String?
+  paidToName          String?
+  /// Moliyaga yozilgan chiqim (Payment.id)
+  expensePaymentId    String?
+  expenseBookedAt     DateTime?
   createdAt           DateTime           @default(now())
 
   @@index([orderId])
@@ -865,6 +879,33 @@ model OrderStatusHistory {
   changedById String?
   changedAt   DateTime     @default(now())
   reason      String?
+  /// Bekor qilish sababi kodi (CancelReason.code) va alohida izoh
+  reasonCode  String?
+  reasonNote  String?
+
+  @@index([orderId])
+}
+
+/// Bekor qilish sabablari katalogi
+model CancelReason {
+  id        String   @id @default(cuid())
+  code      String   @unique
+  label     String
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+}
+
+/// Buyurtma tahriri: kim, qachon, maydon bo'yicha eski -> yangi
+model OrderEditLog {
+  id        String   @id @default(cuid())
+  orderId   String
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  userId    String?
+  userName  String?
+  changedAt DateTime @default(now())
+  summary   String
+  changes   Json
 
   @@index([orderId])
 }
