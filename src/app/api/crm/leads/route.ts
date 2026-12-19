@@ -1,3 +1,4 @@
+import { isClientScoped } from "@/lib/client-scope";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { handleError, jsonOk, requireApiPermission } from "@/lib/api";
@@ -28,6 +29,7 @@ export async function POST(req: Request) {
       const party = await tx.counterparty.create({
         data: {
           type: "CLIENT",
+          ...(isClientScoped(session) ? { ownerId: session.id } : {}),
           name: body.name,
           phone: body.phone || null,
           notes: body.note || null,

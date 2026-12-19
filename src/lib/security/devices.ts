@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { prisma } from "@/lib/prisma";
-import { describeDevice } from "@/lib/security/format";
+import { describeDevice, describePlace } from "@/lib/security/format";
+import { geo, isPrivateIp } from "@/lib/security/geo";
 
 /**
  * Staff devices: every browser gets a `oneshop_device` cookie (2 years).
@@ -70,6 +71,17 @@ export async function isDeviceBlocked(userId: string, key: string | null | undef
   return row?.status === "blocked";
 }
 
+/**
+ * Qurilma joyi - IP bo'yicha TAXMINIY (sukutda faqat davlat; shahar uchun
+ * GEOIP_EDITION=city). Ichki/mahalliy IP "Mahalliy tarmoq" deyiladi.
+ */
+export function placeOfIp(ip: string | null | undefined): string {
+  if (!ip) return "Noma'lum joy";
+  if (isPrivateIp(ip)) return "Mahalliy tarmoq";
+  const p = geo.lookup(ip);
+  return describePlace(p?.country, p?.city);
+}
+
 export async function listDevices() {
   const now = new Date();
   const all = await prisma.userDevice.findMany({
@@ -99,6 +111,7 @@ export async function listDevices() {
     status: r.status as DeviceStatus,
     device: describeDevice(r.userAgent),
     lastIp: r.lastIp,
+    place: placeOfIp(r.lastIp),
     firstSeenAt: r.firstSeenAt.toISOString(),
     lastSeenAt: r.lastSeenAt.toISOString(),
     reviewedBy: r.reviewedBy,

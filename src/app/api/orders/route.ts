@@ -5,6 +5,7 @@ import { assertMinPrices } from "@/lib/product-prices";
 import { ApiError, handleError, jsonErr, jsonOk, requireApiPermission } from "@/lib/api";
 import { generateOrderNumber } from "@/lib/utils";
 import { notifyGroup, escape } from "@/lib/telegram";
+import { assertClientVisible } from "@/lib/client-scope";
 import { computeTotals } from "./calc";
 import { ExtraItem, extraColumns } from "./extras";
 import {
@@ -195,6 +196,7 @@ export async function POST(req: Request) {
         where: { id: body.clientId, deletedAt: null },
       });
       if (!client) throw new ApiError("Mijoz topilmadi", 422, "CLIENT_NOT_FOUND");
+      await assertClientVisible(session, client.id);
 
       const productIds = [...new Set(body.items.map((it) => it.catalogProductId))];
       const products = await tx.catalogProduct.findMany({

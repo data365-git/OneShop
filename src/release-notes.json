@@ -1,5 +1,40 @@
 [
   {
+    "id": "2026-12-19-sotuvchi-oz-mijozlari",
+    "date": "2026-12-19",
+    "area": "rollar",
+    "where": "Mijozlar, Kassa, Yangi buyurtma",
+    "text": "Sotuvchi va menejer endi o'ziga biriktirilgan va hech kimga biriktirilmagan mijozlarni ko'radi; boshqa sotuvchiga biriktirilgan mijoz ko'rinmaydi (ro'yxat, qarzdorlar, kartochka, kassa, buyurtma tanlovi). Yangi mijozni qo'shgan sotuvchiga u avtomatik biriktiriladi. Rahbar mijoz kartochkasidagi «Mas'ul sotuvchi» bo'limidan biriktiradi, ro'yxatda «Egasiz» filtri va «Sotuvchi» ustuni bor. Hech narsa o'chmaydi, faqat kim ko'rishi o'zgaradi."
+  },
+  {
+    "id": "2026-12-19-kuryer-roli",
+    "date": "2026-12-19",
+    "area": "rollar",
+    "where": "Menyu, Mening yetkazishlarim",
+    "text": "Kuryer (haydovchi) veb-ga kira oladi: menyuda faqat «Mening yetkazishlarim». Unda faqat o'ziga biriktirilgan yetkazishlar: mijoz, telefon, manzil va xaritada ochish. Summa, to'lov va foyda ko'rinmaydi. Telefonda qulay."
+  },
+  {
+    "id": "2026-12-19-tarixni-korish-ruxsati",
+    "date": "2026-12-19",
+    "area": "rollar",
+    "where": "Buyurtma, Katalog, Xavfsizlik jurnali, Ruxsatlar",
+    "text": "«Tarixni ko'rish» alohida ruxsat bo'ldi: buyurtmaning holat tarixi, mahsulotning narx tarixi va kirishlar jurnali faqat rahbarga va u ruxsat bergan xodimga (masalan filial menejeriga) ko'rinadi."
+  },
+  {
+    "id": "2026-12-19-mayda-ruxsatlar",
+    "date": "2026-12-19",
+    "area": "rollar",
+    "where": "Sozlamalar - Ruxsatlar",
+    "text": "Ruxsatlar jadvalida «Maxsus ruxsatlar» bo'limi: narxni o'zgartirish, tarixni ko'rish, butunlay o'chirish, balansni to'g'rilash, eksport, buyurtma bosqichlarini boshqarish, mijozni sotuvchiga biriktirish. Har biri alohida beriladi va serverda ham tekshiriladi. Omborchi endi buyurtmani ko'rsa ham mijozlar ro'yxatini ola olmaydi."
+  },
+  {
+    "id": "2026-12-19-qurilmalar-sodda",
+    "date": "2026-12-19",
+    "area": "xavfsizlik",
+    "where": "Sozlamalar - Xavfsizlik - Qurilmalar",
+    "text": "Qurilmalar sahifasi soddalashtirildi: har qatorda xodim, qurilma, joy, vaqt, holat va ikkita tugma (Tasdiqlash, Bloklash). Bir xil qurilmalar bitta qatorga yig'iladi, nom so'ralmaydi. Joy IP bo'yicha taxminiy ekani yozib qo'yildi; mijoz IP manzili endi ichki proksi manzilini emas, birinchi haqiqiy manzilni oladi."
+  },
+  {
     "id": "2026-12-19-bekor-qilish-sabablari",
     "date": "2026-12-19",
     "area": "savdo",

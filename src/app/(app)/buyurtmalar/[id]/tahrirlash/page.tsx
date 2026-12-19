@@ -23,7 +23,7 @@ export default async function EditOrderPage({ params }: { params: Promise<{ id: 
   if (order.status === "CANCELLED") redirect(`/buyurtmalar/${id}`);
 
   const [data, consumed, payCount] = await Promise.all([
-    loadOrderFormData(session.id, [order.clientId]),
+    loadOrderFormData(session.id, [order.clientId], session),
     Promise.all([
       prisma.$transaction((tx) => hasOpenConsumption(tx, id, "SALE")),
       prisma.$transaction((tx) => hasOpenConsumption(tx, id, "BOM")),

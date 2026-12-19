@@ -63,6 +63,12 @@ async function main() {
       role: "OMBORCHI" as const,
     },
     {
+      username: "kuryer",
+      name: "Jasur (kuryer)",
+      password: "kuryer123",
+      role: "HAYDOVCHI" as const,
+    },
+    {
       username: "buxgalter",
       name: "Nilufar opa (buxgalter)",
       password: "buxgalter123",
@@ -83,6 +89,16 @@ async function main() {
     });
   }
   console.log(`✅ ${demoUsers.length} ta demo foydalanuvchi (rollar)`);
+
+  // Xodim yozuvi: kuryerga yetkazish va sotuvchiga buyurtma shu orqali biriktiriladi (mavjud bo'lsa tegilmaydi)
+  for (const [uname, position] of [["kuryer", "Kuryer"], ["sotuvchi", "Sotuvchi"]] as const) {
+    const u = await prisma.user.findUnique({ where: { username: uname } });
+    if (u && !(await prisma.employee.findUnique({ where: { userId: u.id } }))) {
+      await prisma.counterparty.create({
+        data: { type: "EMPLOYEE", name: u.name, employee: { create: { position, userId: u.id } } },
+      });
+    }
+  }
 
   // ── Warehouse ─────────────────────────────────────────────
   const mainWh = await prisma.warehouse.upsert({

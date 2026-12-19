@@ -23,7 +23,7 @@ import { isTelegramConfigured } from "@/lib/telegram";
 import MyTelegramCard from "@/components/security/my-telegram-card";
 import VoiceStatusCard from "@/components/telegram/voice-status-card";
 import DailyReportSettings from "@/components/telegram/daily-report-settings";
-import { canManageSecurity } from "@/lib/security/route-helpers";
+import { canManageSecurity, canViewJournal } from "@/lib/security/route-helpers";
 
 export const dynamic = "force-dynamic";
 
@@ -184,6 +184,20 @@ export default async function SettingsPage({
             <span className="flex-1 min-w-0">
               <span className="block text-[15px] font-bold">Xavfsizlik</span>
               <span className="block text-[13px] text-ink-soft">Ikki bosqichli kirish (Telegram), qurilmalar va kirishlar jurnali</span>
+            </span>
+            <ChevronRight size={18} className="text-ink-soft" />
+          </Link>
+        )}
+
+        {/* Tarixni ko'rish ruxsati berilgan xodim: faqat jurnal (o'qish) */}
+        {!canManageSecurity(session) && canViewJournal(session) && (
+          <Link href="/sozlamalar/xavfsizlik/jurnal" className="panel p-5 flex items-center gap-3" data-link="jurnal">
+            <span className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 grid place-items-center">
+              <ShieldAlert size={16} />
+            </span>
+            <span className="flex-1 min-w-0">
+              <span className="block text-[15px] font-bold">Kirishlar jurnali</span>
+              <span className="block text-[13px] text-ink-soft">Kim, qachon va qayerdan kirgani</span>
             </span>
             <ChevronRight size={18} className="text-ink-soft" />
           </Link>

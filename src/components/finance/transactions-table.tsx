@@ -34,11 +34,14 @@ export default function TransactionsTable({
   rows,
   options,
   canWrite,
+  canExport = true,
   openId,
 }: {
   rows: PaymentRow[];
   options: FinanceOptions;
   canWrite: boolean;
+  /** `export.run` - CSV tugmasi (standart: ko'rinadi) */
+  canExport?: boolean;
   /** Ogohlantirishdan: shu operatsiya o'zi ochiladi */
   openId?: string | null;
 }) {
@@ -410,6 +413,7 @@ export default function TransactionsTable({
             <span className="hidden sm:block w-px h-7 bg-border mx-1" />
 
             <div className="flex items-center gap-1.5">
+              {canExport && (
               <button
                 type="button"
                 disabled={exporting}
@@ -421,6 +425,7 @@ export default function TransactionsTable({
               >
                 <Download size={14} className="text-primary" aria-hidden />
               </button>
+              )}
               {canWrite && (
                 <>
                   <button

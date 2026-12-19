@@ -4,6 +4,7 @@
 
 import type { SessionUser } from "./auth";
 import { hasPermission } from "./auth";
+import { isCourierRole } from "./permissions-core";
 
 // Sidebar menyu = permission
 export interface NavGate {
@@ -36,6 +37,7 @@ export const NAV_GATES: NavGate[] = [
   { href: "/moliya/takroriy", requires: "finance.read" },
   { href: "/moliya/byudjet", requires: "finance.read" },
   { href: "/moliya/prognoz", requires: "finance.read" },
+  { href: "/yetkazishlar", requires: "delivery.read" },
   { href: "/vazifalar", requires: "tasks.read" },
   { href: "/xodimlar", requires: "employees.read" },
   { href: "/xodimlar/davomat", requires: "employees.read" },
@@ -45,6 +47,7 @@ export const NAV_GATES: NavGate[] = [
   { href: "/sozlamalar/ruxsatlar", requires: "settings.read" },
   // Xavfsizlik (2FA, qurilmalar, jurnal) - faqat barcha ruxsatlarga ega rol
   // (Rahbar, Bosh admin): katalogda yo'q ruxsat, shuning uchun faqat "*" o'tadi
+  { href: "/sozlamalar/xavfsizlik/jurnal", requires: "history.view" },
   { href: "/sozlamalar/xavfsizlik", requires: "security.manage" },
   { href: "/sozlamalar/xavfsizlik/qurilmalar", requires: "security.manage" },
   { href: "/sozlamalar/xavfsizlik/jurnal", requires: "security.manage" },
@@ -60,6 +63,12 @@ export function canAccessPath(user: SessionUser, pathname: string): boolean {
   // '*' - bosh admin/rahbar
   if (user.permissions.includes("*")) return true;
 
+  // Kuryer: faqat "Mening yetkazishlarim" (+ o'z profili/paroli)
+  if (isCourierRole(user.role)) {
+    if (pathname === "/") return true; // bosh sahifa kuryerni "Mening yetkazishlarim" ga yo'naltiradi
+    return ["/yetkazishlar", "/sozlamalar"].some((p) => pathname === p || pathname.startsWith(p + "/")) && !pathname.startsWith("/sozlamalar/ruxsatlar") && !pathname.startsWith("/sozlamalar/xavfsizlik");
+  }
+
   // Aynan mos gate
   const gate = NAV_GATES.find(
     (g) => g.href === pathname || pathname.startsWith(g.href + "/")
@@ -72,7 +81,14 @@ export function canAccessPath(user: SessionUser, pathname: string): boolean {
 // Sidebar filter uchun - foydalanuvchiga qaysi hrefs ochiq
 export function allowedHrefs(user: SessionUser): Set<string> {
   const set = new Set<string>();
+  // Kuryerga menyuda faqat "Mening yetkazishlarim"
+  if (isCourierRole(user.role) && !user.permissions.includes("*")) {
+    if (hasPermission(user, "delivery.read")) set.add("/yetkazishlar");
+    return set;
+  }
   for (const g of NAV_GATES) {
+    // "Mening yetkazishlarim" - kuryerning bo'limi; rahbar menyusida ortiqcha
+    if (g.href === "/yetkazishlar" && user.permissions.includes("*")) continue;
     if (g.requires === null || hasPermission(user, g.requires) || user.permissions.includes("*")) {
       set.add(g.href);
     }

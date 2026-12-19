@@ -1,3 +1,4 @@
+import { clientScope } from "@/lib/client-scope";
 import { prisma } from "@/lib/prisma";
 import { ApiError, handleError, jsonOk, requireApiPermission } from "@/lib/api";
 import { ensureStages } from "../../../stages";
@@ -8,7 +9,7 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
     const session = await requireApiPermission("clients.write");
     const { id } = await params;
     const lead = await prisma.counterparty.findFirst({
-      where: { id, type: "CLIENT", deletedAt: null, clientProfile: { is: { funnel: "LEAD" } } },
+      where: { id, type: "CLIENT", deletedAt: null, ...clientScope(session), clientProfile: { is: { funnel: "LEAD" } } },
       include: { clientProfile: true },
     });
     if (!lead) throw new ApiError("Lid topilmadi (allaqachon mijozga aylantirilgan bo'lishi mumkin)", 404, "NOT_FOUND");

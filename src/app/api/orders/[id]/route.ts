@@ -1,3 +1,4 @@
+import { assertClientVisible } from "@/lib/client-scope";
 import { assertStockAvailable } from "@/lib/stock-guard";
 import type { Prisma, UnitType } from "@prisma/client";
 import { z } from "zod";
@@ -95,7 +96,7 @@ export async function GET(
         items: { include: { catalogProduct: true } },
         additionalItems: true,
         payments: true,
-        statusHistory: true,
+        statusHistory: hasPermission(session, "history.view"),
       },
     });
     if (!order) return jsonErr("Buyurtma topilmadi", 404, "NOT_FOUND");
@@ -223,6 +224,7 @@ export async function PATCH(
           where: { id: body.clientId, deletedAt: null },
         });
         if (!client) throw new ApiError("Mijoz topilmadi", 422, "CLIENT_NOT_FOUND");
+        await assertClientVisible(session, client.id);
         clientPatch = {
           clientId: client.id,
           clientNameSnapshot: client.name,

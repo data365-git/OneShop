@@ -1,3 +1,4 @@
+import { withClientScope } from "@/lib/client-scope";
 import { prisma } from "@/lib/prisma";
 import { stockByProduct } from "@/lib/stock";
 
@@ -8,11 +9,16 @@ async function loadExchangeRate(): Promise<number> {
 }
 
 /** Yangi buyurtma va tahrirlash formasi uchun umumiy ma'lumotlar */
-export async function loadOrderFormData(userId: string | undefined, extraClientIds: (string | undefined | null)[] = []) {
+export async function loadOrderFormData(
+  userId: string | undefined,
+  extraClientIds: (string | undefined | null)[] = [],
+  /** Sotuvchi/menejer bo'lsa mijozlar faqat o'zinikilar (+ Mehmon) */
+  scopeSession?: { id: string; role?: string | null; permissions?: readonly string[] } | null
+) {
   const [clients, catalog, categories, recipes, rate, accounts, driverEmployees, sellerRows, myEmployee] =
     await Promise.all([
       prisma.counterparty.findMany({
-        where: { type: "CLIENT", deletedAt: null },
+        where: withClientScope({ type: "CLIENT", deletedAt: null }, scopeSession ?? null, { withWalkIn: true }),
         orderBy: { name: "asc" },
         select: { id: true, name: true, phone: true, companyName: true },
         take: 500,

@@ -1,3 +1,4 @@
+import { clientScope } from "@/lib/client-scope";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { unlinkIfPhoneChanged } from "@/lib/bot/identity";
@@ -14,9 +15,9 @@ const Patch = z.object({
   reason: z.string().trim().max(300).optional(),
 });
 
-async function loadLead(id: string) {
+async function loadLead(id: string, session: { id: string; role?: string | null; permissions?: readonly string[] }) {
   const lead = await prisma.counterparty.findFirst({
-    where: { id, type: "CLIENT", deletedAt: null, clientProfile: { is: { funnel: "LEAD" } } },
+    where: { id, type: "CLIENT", deletedAt: null, ...clientScope(session), clientProfile: { is: { funnel: "LEAD" } } },
     include: { clientProfile: true },
   });
   if (!lead) throw new ApiError("Lid topilmadi (mijozga aylantirilgan yoki o'chirilgan bo'lishi mumkin)", 404, "NOT_FOUND");
@@ -29,7 +30,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     const session = await requireApiPermission("clients.write");
     const { id } = await params;
     const body = Patch.parse(await req.json());
-    const lead = await loadLead(id);
+    const lead = await loadLead(id, session);
 
     if (body.phone !== undefined && body.phone && body.phone !== lead.phone) {
       const dup = await findPhoneDuplicate(body.phone, "CLIENT", id);
@@ -96,7 +97,7 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
   try {
     const session = await requireApiPermission("clients.write");
     const { id } = await params;
-    const lead = await loadLead(id);
+    const lead = await loadLead(id, session);
     const orders = await prisma.order.count({ where: { clientId: id } });
     if (orders > 0) {
       return jsonErr(

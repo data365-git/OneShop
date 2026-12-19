@@ -234,7 +234,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
       <div className="mb-4">
         <FinanceFilters
           options={options}
-          actions={<ExportCsvButton />}
+          actions={hasPermission(session, "export.run") ? <ExportCsvButton /> : undefined}
           settings={{
             pageKey: "tranzaksiyalar",
             title: "Tranzaksiyalar",
@@ -268,7 +268,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
             <EmptyState title="Tranzaksiyalar yo'q" message={canWrite ? "Yuqoridagi tugmalar bilan birinchi kirim yoki chiqimni qo'shing" : undefined} icon={<CreditCard size={22} />} />
           )
         ) : (
-          <TransactionsTable rows={rows.map(toPaymentRow)} options={options} canWrite={canWrite} openId={sp.open ?? null} />
+          <TransactionsTable rows={rows.map(toPaymentRow)} options={options} canWrite={canWrite} canExport={hasPermission(session, "export.run")} openId={sp.open ?? null} />
         )}
         <Pagination page={pageNum} totalPages={totalPages} totalCount={totalCount} pageSize={PAGE_SIZE} buildHref={hrefFor} />
       </div>

@@ -3,6 +3,7 @@ import { parsePageSize } from "@/lib/page-size";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { getSession, hasPermission } from "@/lib/auth";
+import { clientScope, isClientScoped } from "@/lib/client-scope";
 import PageHeader from "@/components/page-header";
 import EmptyState from "@/components/empty-state";
 import { formatDate, formatPhone } from "@/lib/utils";
@@ -26,6 +27,7 @@ export default async function ClientsPage({
     kind?: string;
     debt?: string;
     holat?: string;
+    egasiz?: string;
     from?: string;
     to?: string;
     page?: string;
@@ -48,8 +50,12 @@ export default async function ClientsPage({
 
   const phoneIds = sp.q ? await counterpartyIdsByPhone(sp.q) : [];
   const archivedView = sp.holat === "arxiv";
+  // Sotuvchi/menejer faqat o'z mijozlarini ko'radi (server filtri); rahbar/admin hammasini
+  const scoped = isClientScoped(session);
   const where: Prisma.CounterpartyWhereInput = {
+    ...clientScope(session),
     type: "CLIENT",
+    ...(sp.egasiz === "1" ? { ownerId: null } : {}),
     deletedAt: archivedView ? { not: null } : null,
     ...(sp.kind ? { clientProfile: { is: { customerKind: sp.kind as "RETAIL" | "RESELLER" } } } : {}),
     ...(sp.from || sp.to
@@ -75,7 +81,7 @@ export default async function ClientsPage({
       : {}),
   };
 
-  const include = { clientProfile: true, _count: { select: { ordersAsClient: true } } } satisfies Prisma.CounterpartyInclude;
+  const include = { clientProfile: true, owner: { select: { id: true, name: true } }, _count: { select: { ordersAsClient: true } } } satisfies Prisma.CounterpartyInclude;
   const sort = sp.sort ?? "new";
   const onlyDebtors = sp.debt === "1";
   const byDebt = sort === "debt";
@@ -122,7 +128,7 @@ export default async function ClientsPage({
     debtOf = await clientDebts(prisma, rows.map((c) => c.id));
   }
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  const filtered = !!(sp.q || sp.kind || sp.from || sp.to || sp.debt || sp.holat);
+  const filtered = !!(sp.q || sp.kind || sp.from || sp.to || sp.debt || sp.holat || sp.egasiz);
 
   return (
     <div>
@@ -162,6 +168,7 @@ export default async function ClientsPage({
           },
           { key: "debt", label: "Qarz", options: [{ value: "1", label: "Faqat qarzdorlar" }] },
           { key: "holat", label: "Holati", options: [{ value: "arxiv", label: "Arxivdagilar" }] },
+          { key: "egasiz", label: "Sotuvchi", options: [{ value: "1", label: "Egasiz" }] },
         ]}
         dateRange={{ label: "Qo'shilgan sana" }}
       />
@@ -182,7 +189,7 @@ export default async function ClientsPage({
           ) : (
             <EmptyState
               title="Mijozlar yo'q"
-              message={canWrite ? "Birinchi mijozni qo'shing" : "Hozircha mijoz qo'shilmagan"}
+              message={scoped ? "Sizga biriktirilgan mijoz yo'q. Yangi mijoz qo'shsangiz, u avtomatik sizga biriktiriladi." : canWrite ? "Birinchi mijozni qo'shing" : "Hozircha mijoz qo'shilmagan"}
               icon={<Users size={22} />}
               action={canWrite ? <AddClientButton /> : undefined}
             />
@@ -195,6 +202,7 @@ export default async function ClientsPage({
                   <th className="text-left px-5 py-3">Ismi</th>
                   <th className="text-left px-5 py-3">Telefon</th>
                   <th className="text-left px-5 py-3">Turi</th>
+                  {!scoped && <th className="text-left px-5 py-3">Sotuvchi</th>}
                   <th className="text-center px-5 py-3">Buyurtmalar</th>
                   <th className="text-right px-5 py-3">Qarz</th>
                   <th className="text-left px-5 py-3">Qo&apos;shildi</th>
@@ -235,6 +243,11 @@ export default async function ClientsPage({
                           "-"
                         )}
                       </td>
+                      {!scoped && (
+                        <td className="px-5 py-3 whitespace-nowrap">
+                          {c.owner ? c.owner.name : <span className="chip bg-amber-50 text-amber-700">Biriktirilmagan</span>}
+                        </td>
+                      )}
                       <td className="px-5 py-3 text-center tabular-nums">{c._count.ordersAsClient}</td>
                       <td className="px-5 py-3 text-right font-semibold whitespace-nowrap tabular-nums">
                         {hasDebt(debt) ? (

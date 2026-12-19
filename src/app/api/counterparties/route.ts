@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { handleError, jsonOk, requireApiPermission } from "@/lib/api";
+import { clientScope, isClientScoped } from "@/lib/client-scope";
 import { authorizePartyWrite } from "./guard";
 import { duplicatePhoneResponse, findPhoneDuplicate } from "./phone-check";
 
@@ -22,13 +23,15 @@ const Create = z.object({
 
 export async function GET(req: Request) {
   try {
-    await requireApiPermission("counterparties.read");
+    const session = await requireApiPermission("counterparties.read");
     const url = new URL(req.url);
     const type = url.searchParams.get("type");
     const parties = await prisma.counterparty.findMany({
       where: {
         deletedAt: null,
         ...(type ? { type: type as never } : {}),
+        // Sotuvchi/menejer: mijozlar faqat o'zinikilari
+        ...(isClientScoped(session) ? { AND: [{ OR: [{ type: { not: "CLIENT" } }, clientScope(session)] }] } : {}),
       },
       orderBy: { createdAt: "desc" },
       take: 200,
@@ -59,6 +62,8 @@ export async function POST(req: Request) {
         telegram: body.telegram || null,
         address: body.address || null,
         inn: body.inn || null,
+        // Yangi mijozni yaratgan sotuvchi/menejerga biriktiriladi (rahbar yaratsa - egasiz, keyin biriktiriladi)
+        ...(body.type === "CLIENT" && isClientScoped(session) ? { ownerId: session.id } : {}),
         // Mijozda profil har doim bo'ladi (kredit limit, turi uchun)
         ...(body.type === "CLIENT"
           ? { clientProfile: { create: { customerKind: body.customerKind ?? "RETAIL" } } }

@@ -9,7 +9,7 @@ import { useDialog } from "@/components/use-dialog";
 import Modal from "@/components/modal";
 import { toast } from "@/components/toast";
 import { inputClass, postJson } from "@/components/finance/ui";
-import { ACCESS_ACTIONS, ACCESS_ACTION_LABELS, ACCESS_GROUPS, ALL_PERMISSIONS as CATALOG, permissionLabel } from "@/lib/permissions-core";
+import { ACCESS_ACTIONS, ACCESS_ACTION_LABELS, ACCESS_GROUPS, ALL_PERMISSIONS as CATALOG, SPECIAL_PERMISSIONS, permissionLabel } from "@/lib/permissions-core";
 import type { AccessPageData } from "@/lib/permissions";
 import { NativeSelect } from "@/components/select";
 
@@ -167,6 +167,48 @@ function Matrix({
               })}
             </tr>
           ))}
+          <tr className="bg-panel-2 border-y border-border">
+            <td colSpan={ACCESS_ACTIONS.length + 1} className="px-4 py-2 text-[11px] tracking-wider font-bold text-ink-soft uppercase">
+              Maxsus ruxsatlar (alohida beriladi, odatda faqat rahbarga)
+            </td>
+          </tr>
+          {SPECIAL_PERMISSIONS.map((sp) => {
+            const on = value.has(sp.perm);
+            const mark = marks?.get(sp.perm);
+            const busyCell = pending?.has(sp.perm);
+            return (
+              <tr key={sp.perm} data-special={sp.perm} className="group border-b border-border/50 last:border-0 hover:bg-panel-2">
+                <td className="px-4 py-1 font-medium sticky left-0 z-[1] bg-panel group-hover:bg-panel-2">{sp.label}</td>
+                <td colSpan={ACCESS_ACTIONS.length} className="px-3 py-1">
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      role="checkbox"
+                      aria-checked={on}
+                      aria-busy={busyCell || undefined}
+                      aria-label={sp.label}
+                      title={`${sp.hint}${mark && markTitle ? ` - ${markTitle(mark)}` : ""}`}
+                      disabled={!editable || busyCell}
+                      onClick={() => toggleMany([sp.perm])}
+                      className={cn(
+                        "relative inline-grid place-items-center w-8 h-8 rounded-lg border-2 transition shrink-0",
+                        on ? "bg-primary border-primary text-white" : "bg-panel border-border text-transparent",
+                        editable && !busyCell && "hover:border-primary/60",
+                        !editable && "cursor-default opacity-70",
+                        busyCell && "animate-pulse cursor-progress",
+                        mark && "ring-2 ring-offset-1 ring-offset-panel",
+                        mark === "added" && "ring-emerald-500",
+                        mark === "removed" && "ring-rose-500"
+                      )}
+                    >
+                      <Check size={15} strokeWidth={3} aria-hidden />
+                    </button>
+                    <span className="text-[12px] text-ink-soft">{sp.hint}</span>
+                  </div>
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>
@@ -183,6 +225,10 @@ function marksBetween(base: readonly string[], now: ReadonlySet<string>): Map<st
       if (now.has(p) && !b.has(p)) out.set(p, "added");
       if (!now.has(p) && b.has(p)) out.set(p, "removed");
     }
+  for (const sp of SPECIAL_PERMISSIONS) {
+    if (now.has(sp.perm) && !b.has(sp.perm)) out.set(sp.perm, "added");
+    if (!now.has(sp.perm) && b.has(sp.perm)) out.set(sp.perm, "removed");
+  }
   return out;
 }
 

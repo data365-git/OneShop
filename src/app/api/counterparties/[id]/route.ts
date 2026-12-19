@@ -5,6 +5,7 @@ import { ApiError, handleError, jsonErr, jsonOk, requireApiSession } from "@/lib
 import { clientDebt, formatDebt, hasDebt } from "@/lib/debts";
 import { employeePatchBody, setEmployeeActive, updateEmployee } from "@/lib/staff";
 import { canWriteParty } from "../guard";
+import { assertClientVisible } from "@/lib/client-scope";
 import { duplicatePhoneResponse, findPhoneDuplicate } from "../phone-check";
 
 const Patch = z.object({
@@ -40,6 +41,7 @@ export async function PATCH(
     });
     if (!before) return jsonErr("Kontragent topilmadi", 404);
     if (!canWriteParty(session, before.type)) throw new Error("FORBIDDEN");
+    if (before.type === "CLIENT") await assertClientVisible(session, id);
 
     if (body.restore) {
       if (!before.deletedAt) return jsonOk({ party: before });
@@ -169,6 +171,7 @@ export async function DELETE(
     });
     if (!party || party.deletedAt) return jsonErr("Kontragent topilmadi", 404);
     if (!canWriteParty(session, party.type)) throw new Error("FORBIDDEN");
+    if (party.type === "CLIENT") await assertClientVisible(session, id);
 
     if (party.employee) {
       return jsonErr(

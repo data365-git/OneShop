@@ -13,7 +13,7 @@ const Body = z.object({
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireApiPermission("finance.manage");
+    const session = await requireApiPermission("finance.adjust");
     const { id } = await params;
     const body = Body.parse(await req.json());
     const account = await prisma.account.findUnique({ where: { id } });

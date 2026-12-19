@@ -1,3 +1,4 @@
+import { withClientScope } from "@/lib/client-scope";
 import { prisma } from "@/lib/prisma";
 import PageHeader from "@/components/page-header";
 import PosClient from "./client";
@@ -37,7 +38,7 @@ export default async function PosPage() {
       where: { name: "Walk-in mijoz", type: "CLIENT" },
     }),
     prisma.counterparty.findMany({
-      where: { type: "CLIENT", deletedAt: null },
+      where: withClientScope({ type: "CLIENT", deletedAt: null }, session, { withWalkIn: true }),
       orderBy: { createdAt: "desc" },
       select: { id: true, name: true, phone: true },
       take: 200,

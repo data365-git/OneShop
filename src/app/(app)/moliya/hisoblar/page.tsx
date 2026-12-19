@@ -16,6 +16,7 @@ export default async function AccountsPage() {
     <AccountsManager
       accounts={accounts}
       canManage={hasPermission(session, "finance.manage")}
+      canAdjust={hasPermission(session, "finance.adjust")}
       canWrite={hasPermission(session, "finance.write")}
       header={{
         title: "Hisoblar",

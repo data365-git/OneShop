@@ -1,11 +1,11 @@
 import { handleError, jsonOk } from "@/lib/api";
 import { listEvents } from "@/lib/security/service";
-import { requireSecurityAdmin } from "@/lib/security/route-helpers";
+import { requireJournalViewer } from "@/lib/security/route-helpers";
 
 /** Xavfsizlik jurnali: ?userId&type&from=YYYY-MM-DD&to=YYYY-MM-DD&before=<cursor>&limit */
 export async function GET(req: Request) {
   try {
-    await requireSecurityAdmin();
+    await requireJournalViewer();
     const sp = new URL(req.url).searchParams;
     const limit = Math.min(Math.max(Number(sp.get("limit")) || 50, 1), 200);
     const pick = (k: string) => sp.get(k)?.trim() || undefined;

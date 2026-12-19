@@ -18,10 +18,10 @@ const ClearBody = z
   .optional();
 
 // "Korzinani tozalash" - butunlay o'chadi (bazada iz qoladi). Filtr berilsa -
-// faqat filtrga mos qatorlar, aks holda hammasi. Faqat finance.manage
+// faqat filtrga mos qatorlar, aks holda hammasi. Faqat finance.delete_permanent
 export async function DELETE(req: Request) {
   try {
-    const session = await requireApiPermission("finance.manage");
+    const session = await requireApiPermission("finance.delete_permanent");
     const raw = await req.text();
     const body = ClearBody.parse(raw ? JSON.parse(raw) : undefined);
     const f = body?.filters;
@@ -44,10 +44,10 @@ export async function DELETE(req: Request) {
 
 const Body = z.object({ ids: z.array(z.string().min(1)).min(1).max(500) });
 
-// Tanlangan operatsiyalarni korzinadan butunlay o'chirish (finance.manage)
+// Tanlangan operatsiyalarni korzinadan butunlay o'chirish (finance.delete_permanent)
 export async function POST(req: Request) {
   try {
-    const session = await requireApiPermission("finance.manage");
+    const session = await requireApiPermission("finance.delete_permanent");
     const { ids } = Body.parse(await req.json());
     const count = await purgePayments(ids);
     await logFinance(session.id, "DELETE", `Korzinadan butunlay o'chirildi: ${count} ta operatsiya`);

@@ -38,6 +38,8 @@ export default async function OrderDetailPage({
 }) {
   const { id } = await params;
   const session = await getSession();
+  // Tarix (holat + tahrir jurnali) - faqat "Tarixni ko'rish" ruxsati bilan (rahbar va u ishongan odam)
+  const canHistory = hasPermission(session, "history.view");
   const [order, driverEmployees, editLogs] = await Promise.all([
     prisma.order.findFirst({
       where: { id, ...sellerScope(session) },
@@ -48,7 +50,7 @@ export default async function OrderDetailPage({
         items: { include: { catalogProduct: true } },
         additionalItems: true,
         payments: { orderBy: { date: "desc" } },
-        statusHistory: { orderBy: { changedAt: "desc" } },
+        statusHistory: canHistory ? { orderBy: { changedAt: "desc" } } : false,
       },
     }),
     prisma.employee.findMany({
@@ -56,7 +58,7 @@ export default async function OrderDetailPage({
       include: { counterparty: { select: { name: true, phone: true } } },
       orderBy: { counterparty: { name: "asc" } },
     }),
-    prisma.orderEditLog.findMany({ where: { orderId: id }, orderBy: { changedAt: "desc" } }),
+    canHistory ? prisma.orderEditLog.findMany({ where: { orderId: id }, orderBy: { changedAt: "desc" } }) : Promise.resolve([] as Awaited<ReturnType<typeof prisma.orderEditLog.findMany>>),
   ]);
   if (!order) notFound();
   // Holat tarixida "kim": foydalanuvchi ismi
@@ -627,7 +629,7 @@ export default async function OrderDetailPage({
         <div className="space-y-4 min-w-0">
           {infoCard}
           {logistics}
-          {historyCard}
+          {canHistory && historyCard}
         </div>
       </div>
     </div>

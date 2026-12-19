@@ -3,6 +3,8 @@
 // faqat o'ziga berilgan va o'zi qo'shgan vazifalarni. Boshqa xodimga
 // vazifa berish va berilgan vazifani o'zgartirish - rahbariyat yoki
 // vazifani qo'shgan odam; mas'ul xodim faqat holatini o'zgartiradi.
+import { sellerScope } from "@/app/api/orders/helpers";
+import { clientScope, isClientScoped } from "@/lib/client-scope";
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -618,6 +620,8 @@ export async function searchLinks(q: string, actor: SessionUser): Promise<LinkOp
           { clientNameSnapshot: { contains: term, mode: "insensitive" } },
           { client: { name: { contains: term, mode: "insensitive" } } },
         ],
+        // Sotuvchi faqat o'z buyurtmalarini ko'radi (buyurtmalar sahifasidagidek)
+        ...sellerScope(actor),
       },
       select: { id: true, orderNumber: true, clientNameSnapshot: true, client: { select: { name: true } } },
       orderBy: { createdAt: "desc" },
@@ -639,6 +643,8 @@ export async function searchLinks(q: string, actor: SessionUser): Promise<LinkOp
           { name: { contains: term, mode: "insensitive" } },
           { phone: { contains: term } },
         ],
+        // Sotuvchi/menejer: mijozlar faqat o'zinikilari (boshqa turlar o'zgarmaydi)
+        ...(isClientScoped(actor) ? { AND: [{ OR: [{ type: { not: "CLIENT" as const } }, clientScope(actor)] }] } : {}),
       },
       select: { id: true, name: true, type: true, phone: true },
       orderBy: { name: "asc" },

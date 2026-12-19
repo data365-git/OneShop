@@ -262,7 +262,7 @@ export default async function OrdersPage({
     };
   });
   const stripTotal = stageRows.reduce((a, r) => a + r._count._all, 0);
-  const canManageStages = !!session && hasPermission(session, "settings.write");
+  const canManageStages = !!session && hasPermission(session, "stages.manage");
 
   const countLabel = totalCount;
   const subtitle =

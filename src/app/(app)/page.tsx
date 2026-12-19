@@ -1,3 +1,5 @@
+import { redirect } from "next/navigation";
+import { isCourierRole } from "@/lib/permissions-core";
 import { Suspense } from "react";
 import { cache } from "react";
 import { prisma } from "@/lib/prisma";
@@ -118,6 +120,8 @@ interface Ctx {
 
 export default async function DashboardPage() {
   const session = await getSession();
+  // Kuryerning bosh sahifasi - "Mening yetkazishlarim" (summasiz)
+  if (session && isCourierRole(session.role) && !hasPermission(session, "dashboard.read")) redirect("/yetkazishlar");
   // Har bir blok o'z sahifasining ruxsatiga bog'liq: bo'lim ko'rinmasa, uning
   // raqamlari ham bosh sahifada ko'rinmaydi (va so'rovi umuman bajarilmaydi)
   const canOrders = hasPermission(session, "orders.read");
