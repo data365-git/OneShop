@@ -506,6 +506,7 @@ export default async function OrderDetailPage({
         type={order.type}
         paidAmount={order.paidAmount}
         currency={order.orderCurrency}
+        total={order.agreedAmount ?? 0}
         canWrite={canWrite}
       />
     </>

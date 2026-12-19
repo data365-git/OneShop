@@ -734,6 +734,8 @@ model OrderStage {
   isSystem   Boolean     @default(false)
   name       String
   color      String      @default("slate")
+  /// Bosqich tavsifi (kanban ustun sarlavhasida tooltip, Sozlamalarda ko'rinadi)
+  description String?
   sortOrder  Int         @default(0)
   hidden     Boolean     @default(false)
   archivedAt DateTime?

@@ -18,6 +18,7 @@ import ListToolbar from "@/components/list-toolbar";
 import Pagination from "@/components/pagination";
 import OrdersTable from "./orders-table";
 import OrdersKanban from "./orders-kanban";
+import StageStrip, { type StripItem } from "./stage-strip";
 
 export const dynamic = "force-dynamic";
 
@@ -169,7 +170,7 @@ export default async function OrdersPage({
   const take = view === "table" ? pageSize : KANBAN_CAP + 1;
 
   const sortKey = sp.sort ?? (view === "kanban" ? "upd" : "new");
-  const [fetched, totalCount, sellers, allStages] = await Promise.all([
+  const [fetched, totalCount, sellers, allStages, stageRows] = await Promise.all([
     prisma.order.findMany({
       where,
       orderBy:
@@ -194,7 +195,13 @@ export default async function OrdersPage({
           select: { counterpartyId: true, counterparty: { select: { name: true } } },
           orderBy: { counterparty: { name: "asc" } },
         }),
-    view === "kanban" ? ensureOrderStages() : Promise.resolve([]),
+    ensureOrderStages(),
+    // OS-161: bosqichlar chizig'i uchun sonlar (bosqich filtrisiz, boshqa filtrlar bilan)
+    prisma.order.groupBy({
+      by: ["status", "stageId"],
+      where: { ...where, status: filter === "active" ? { in: ACTIVE_ORDER_STATUSES } : hideCancelled ? { not: "CANCELLED" } : undefined },
+      _count: { _all: true },
+    }),
   ]);
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
   const kanbanCapped = view === "kanban" && fetched.length > KANBAN_CAP;
@@ -212,7 +219,7 @@ export default async function OrdersPage({
         ? stagesFor("POS")
         : sp.type
           ? RETAIL_FLOW
-          : [...RETAIL_FLOW, ...MANUFACTURING_FLOW.filter((st) => list.some((o) => o.status === st))];
+          : Array.from(new Set([...RETAIL_FLOW, ...MANUFACTURING_FLOW.filter((st) => list.some((o) => o.status === st))]));
   const extra = Array.from(new Set(list.map((o) => o.status))).filter(
     (st) => !flow.includes(st) && st !== "CANCELLED"
   );
@@ -223,7 +230,7 @@ export default async function OrdersPage({
   const boardStages = allStages.filter((st) => kanbanStatusSet.has(st.status));
   const columns = boardStages
     .filter((st) => !st.hidden && !st.archivedAt)
-    .map((st) => ({ id: st.id, status: st.status, name: st.name, color: st.color, isSystem: st.isSystem }));
+    .map((st) => ({ id: st.id, status: st.status, name: st.name, color: st.color, isSystem: st.isSystem, description: st.description ?? null }));
   const hiddenColumns = boardStages.filter((st) => st.hidden || st.archivedAt).length;
   const systemIds: Partial<Record<OrderStatus, string>> = {};
   const statusNames: Partial<Record<OrderStatus, string>> = {};
@@ -233,6 +240,28 @@ export default async function OrdersPage({
       statusNames[st.status] = st.name;
     }
   }
+  // Bosqichlar chizig'i: ko'rinadigan ustunlar, har birining rangi va soni
+  const visibleStageIds = new Set(columns.map((c) => c.id));
+  const stripItems: StripItem[] = columns.map((c) => {
+    const count = stageRows
+      .filter((r) =>
+        c.isSystem
+          ? r.status === c.status && (r.stageId === null || !visibleStageIds.has(r.stageId))
+          : r.stageId === c.id
+      )
+      .reduce((a, r) => a + r._count._all, 0);
+    const active = sp.status === c.status;
+    return {
+      key: c.id,
+      name: c.name,
+      color: c.color,
+      count,
+      description: c.description,
+      href: hrefWith({ status: active ? undefined : c.status }),
+      active,
+    };
+  });
+  const stripTotal = stageRows.reduce((a, r) => a + r._count._all, 0);
   const canManageStages = !!session && hasPermission(session, "settings.write");
 
   const countLabel = totalCount;
@@ -277,6 +306,8 @@ export default async function OrdersPage({
           </Link>
         ))}
       </div>
+
+      <StageStrip items={stripItems} total={stripTotal} allHref={hrefWith({ status: undefined })} allActive={!sp.status} />
 
       <ListToolbar
         settings={{
