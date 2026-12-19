@@ -7,13 +7,12 @@ import ClickableRow from "@/components/clickable-row";
 import EmptyState from "@/components/empty-state";
 import ListToolbar from "@/components/list-toolbar";
 import Pagination from "@/components/pagination";
-import SectionTabs from "@/components/section-tabs";
 import { formatDate } from "@/lib/utils";
 import { Building2, ArrowRightLeft } from "lucide-react";
 import type { Currency, Prisma } from "@prisma/client";
 import TransferButton, { DeleteTransferButton, type StockRow } from "./transfer-button";
 import { NewWarehouseButton } from "./warehouse-buttons";
-import { WAREHOUSE_TABS, hrefWith, transferStatusChip, transferStatusLabel, valueText } from "../omborxona/helpers";
+import { hrefWith, transferStatusChip, transferStatusLabel, valueText } from "../omborxona/helpers";
 
 export const dynamic = "force-dynamic";
 
@@ -103,8 +102,6 @@ export default async function BranchesPage({ searchParams }: { searchParams: Pro
           ) : undefined
         }
       />
-
-      <SectionTabs tabs={WAREHOUSE_TABS} />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 mb-6">
         {warehouses.map((w) => {

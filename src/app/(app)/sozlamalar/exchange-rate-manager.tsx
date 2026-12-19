@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import Tip from "@/components/tip";
 import { useRouter } from "next/navigation";
 import { Save } from "lucide-react";
 import MoneyInput from "@/components/money-input";
@@ -83,6 +84,7 @@ export default function ExchangeRateManager({
         <label className="text-[13px] font-semibold whitespace-nowrap" htmlFor="usd-rate">
           1 USD =
         </label>
+        <Tip k="kurs" />
         <MoneyInput
           id="usd-rate"
           value={rate}

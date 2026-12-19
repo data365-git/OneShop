@@ -16,7 +16,7 @@ import TaskSheet from "./task-sheet";
 import { BoardView, CalendarView, ListView } from "./task-views";
 import { DEFAULT_CARD_FIELDS, useLocalPref, type CardFields, type TaskStatusView, type TaskView } from "./task-ui";
 import Select from "@/components/select";
-import { FilterButton, FilterChips, FilterField, FilterPanel, SearchBox, type FilterChip } from "@/components/filters";
+import { FilterBar, FilterChips, FilterField, FilterPanel, type FilterChip } from "@/components/filters";
 import PageSettings from "@/components/page-settings";
 
 // Ro'yxat tartibi (⚙ sozlamalari): standart tartib - muddati o'tganlar, ustuvorlik, muddat
@@ -334,9 +334,12 @@ export default function TasksPage({
       </div>
 
       <div className="mb-4 space-y-3">
-        <div className="flex items-center gap-2">
-          <SearchBox value={q} onChange={setQ} placeholder="Qidirish: nom, #raqam, buyurtma…" />
-          <FilterButton open={filtersOpen} activeCount={chips.length} onToggle={() => setFiltersOpen((o) => !o)} />
+        <FilterBar
+          value={q}
+          onChange={setQ}
+          placeholder="Qidirish: nom, #raqam, buyurtma…"
+          filter={{ open: filtersOpen, activeCount: chips.length, onToggle: () => setFiltersOpen((o) => !o) }}
+        >
           <PageSettings pageKey="vazifalar" title="Vazifalar" sorts={TASK_SORTS} defaultSort="default" noColumns />
           <div className="inline-flex shrink-0 rounded-xl border border-border bg-panel-2 p-1 gap-1" role="group" aria-label="Ko'rinish">
             {VIEWS.map((v) => (
@@ -362,7 +365,7 @@ export default function TasksPage({
               <AddStatusButton scopes={statusScopes} actions={statusActions} />
             </div>
           )}
-        </div>
+        </FilterBar>
 
         {filtersOpen && (
           <FilterPanel activeCount={chips.length} onReset={resetFilters} onClose={closeFilters}>
@@ -382,7 +385,6 @@ export default function TasksPage({
                 {[
                   { on: mine, set: setMine, label: "Faqat menga biriktirilgan" },
                   { on: overdue, set: setOverdue, label: "Muddati o'tgan" },
-                  { on: bugs, set: setBugs, label: "Dasturdagi xato (bug) vazifalari" },
                 ].map((o) => (
                   <label key={o.label} className="flex items-center gap-2 text-[13px] cursor-pointer">
                     <input type="checkbox" checked={o.on} onChange={() => o.set(!o.on)} className="accent-primary size-4" />

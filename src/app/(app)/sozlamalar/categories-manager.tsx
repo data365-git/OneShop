@@ -1,5 +1,6 @@
 "use client";
 import type { ReactNode } from "react";
+import { RequiredMark } from "@/components/field";
 
 import { useId, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -227,7 +228,7 @@ export default function CategoriesManager({
           <div className="space-y-3">
             <div>
               <label htmlFor={`${uid}-name`} className="block text-xs text-ink-soft mb-1">
-                Nomi
+                Nomi<RequiredMark />
               </label>
               <input
                 id={`${uid}-name`}

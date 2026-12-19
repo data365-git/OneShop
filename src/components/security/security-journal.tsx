@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { History, Loader2 } from "lucide-react";
-import DatePicker from "@/components/date-picker";
+import { FilterDateRange } from "@/components/filters";
 import Select from "@/components/select";
 import { EVENT_LABELS, describeDetail, fmtDateTime, fmtIp, secApi } from "./labels";
 
@@ -98,14 +98,14 @@ export default function SecurityJournal({ staff }: { staff: { id: string; name: 
             options={[{ value: "", label: "Barcha hodisalar" }, ...Object.entries(EVENT_LABELS).map(([k, v]) => ({ value: k, label: v }))]}
           />
         </div>
-        <div>
-          <label htmlFor={`${uid}-from`} className={LABEL}>Dan</label>
-          <DatePicker id={`${uid}-from`} value={from} onChange={setFrom} placeholder="Boshlanish sanasi" />
-        </div>
-        <div>
-          <label htmlFor={`${uid}-to`} className={LABEL}>Gacha</label>
-          <DatePicker id={`${uid}-to`} value={to} onChange={setTo} placeholder="Tugash sanasi" />
-        </div>
+        <FilterDateRange
+          label="Sana oralig'i"
+          value={{ from, to }}
+          onChange={(d) => {
+            setFrom(d.from);
+            setTo(d.to);
+          }}
+        />
       </div>
       <div className="mb-3 flex flex-wrap items-center gap-3 min-h-6">
         {hasFilters && (

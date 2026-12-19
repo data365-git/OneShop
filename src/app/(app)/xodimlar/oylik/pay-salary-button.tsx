@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
+import { RequiredMark } from "@/components/field";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
 import MoneyInput from "@/components/money-input";
@@ -151,7 +152,7 @@ export function PayrollModal({
       >
         <div className="space-y-3">
           <div>
-            <label htmlFor={fid("emp")} className={lbl}>Xodim</label>
+            <label htmlFor={fid("emp")} className={lbl}>Xodim<RequiredMark /></label>
             <Select
               id={fid("emp")}
               value={employeeId}
@@ -173,7 +174,7 @@ export function PayrollModal({
           </div>
 
           <div>
-            <label htmlFor={fid("acc")} className={lbl}>Qaysi hisobdan</label>
+            <label htmlFor={fid("acc")} className={lbl}>Qaysi hisobdan<RequiredMark /></label>
             <Select
               id={fid("acc")}
               value={accountId}
@@ -194,7 +195,7 @@ export function PayrollModal({
           </div>
 
           <div>
-            <label htmlFor={fid("amount")} className={lbl}>Summa{acc ? ` (${acc.currency})` : ""}</label>
+            <label htmlFor={fid("amount")} className={lbl}>Summa{acc ? ` (${acc.currency})` : ""}<RequiredMark /></label>
             <MoneyInput id={fid("amount")} value={amountText} onChange={setAmountText} placeholder="0" decimals={!!acc && acc.currency !== "UZS"} className={input} />
           </div>
 

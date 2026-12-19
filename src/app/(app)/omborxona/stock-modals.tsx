@@ -6,6 +6,7 @@
 // jadval qatoridagi amallar) oynalarni hodisa orqali ochadi.
 
 import { useEffect, useId, useRef, useState } from "react";
+import { Label } from "@/components/field";
 import { useRouter } from "next/navigation";
 import { Archive, ArchiveRestore, PackageMinus, PackagePlus, Pencil, Plus, X } from "lucide-react";
 import type { Currency, UnitType } from "@prisma/client";
@@ -497,7 +498,7 @@ function ReceiveForm({
     >
       <div className="space-y-3">
         <div ref={productWrap}>
-          <label className={LABEL}>Mahsulot *</label>
+          <Label required className={LABEL}>Mahsulot</Label>
           <SearchSelect
             value={productId}
             onChange={pickProduct}
@@ -510,7 +511,7 @@ function ReceiveForm({
         </div>
         <div className={`grid gap-2 ${rollAllowed ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1"}`}>
           <div>
-            <label className={LABEL}>Ombor *</label>
+            <Label required className={LABEL}>Ombor</Label>
             <Select
               value={warehouseId}
               onChange={setWarehouseId}
@@ -537,19 +538,19 @@ function ReceiveForm({
         </div>
         {effMode === "lot" ? (
           <div>
-            <label htmlFor={qtyId} className={LABEL}>
-              Miqdor * {product ? `(${unitTypeLabel[product.unitType]})` : ""}
-            </label>
+            <Label htmlFor={qtyId} required className={LABEL}>
+              Miqdor {product ? `(${unitTypeLabel[product.unitType]})` : ""}
+            </Label>
             <DecimalInput id={qtyId} value={qty} onChange={setQty} inputRef={qtyRef} />
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className={LABEL}>Eni (mm) *</label>
+              <Label required className={LABEL}>Eni (mm)</Label>
               <DecimalInput value={width} onChange={setWidth} inputRef={widthRef} ariaLabel="Eni, millimetr" />
             </div>
             <div>
-              <label className={LABEL}>Uzunligi (metr) *</label>
+              <Label required className={LABEL}>Uzunligi (metr)</Label>
               <DecimalInput value={length} onChange={setLength} ariaLabel="Uzunligi, metr" />
               {typeof lenNum === "number" && lenNum > 0 ? <p className="text-[11px] text-ink-soft mt-1">= {formatNumber(lenNum * 1000)} mm</p> : null}
             </div>
@@ -1160,7 +1161,7 @@ function WriteOffForm({ target, onClose }: { target: WriteOffTarget; onClose: ()
           )
         )}
         <div>
-          <label className={LABEL}>Chiqarish miqdori ({unit}) *</label>
+          <Label required className={LABEL}>Chiqarish miqdori ({unit})</Label>
           <div className="flex gap-2">
             <DecimalInput value={qty} onChange={setQty} inputRef={qtyRef} autoFocus ariaLabel="Chiqarish miqdori" />
             {lot && (
@@ -1176,7 +1177,7 @@ function WriteOffForm({ target, onClose }: { target: WriteOffTarget; onClose: ()
           ) : null}
         </div>
         <div>
-          <label className={LABEL}>Sabab *</label>
+          <Label required className={LABEL}>Sabab</Label>
           <input value={reason} onChange={(e) => setReason(e.target.value)} className={INPUT} placeholder="Singan, brak, sanoq farqi..." aria-label="Sabab" />
           <div className="mt-2">
             <ReasonChips value={reason} onPick={setReason} />

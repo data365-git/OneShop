@@ -11,10 +11,8 @@ import ListToolbar from "@/components/list-toolbar";
 import Pagination from "@/components/pagination";
 import ClickableRow from "@/components/clickable-row";
 import Link from "next/link";
-import SectionTabs from "@/components/section-tabs";
 import { Users } from "lucide-react";
 import { clientDebts, formatDebt, hasDebt } from "@/lib/debts";
-import { PARTY_TABS } from "../mijozlar/tabs";
 import { partyHref } from "./[id]/party-sections";
 import type { CounterpartyType, Prisma } from "@prisma/client";
 
@@ -96,8 +94,6 @@ export default async function CounterpartiesPage({
         subtitle={`${totalCount} ta - mijozlar, ta'minotchilar, xodimlar, ta'sischilar${archivedView ? " (arxivda)" : ""}`}
         actions={canWrite && visible.length > 0 ? <AddCounterpartyButton /> : undefined}
       />
-
-      <SectionTabs tabs={PARTY_TABS} />
 
       <ListToolbar
         settings={{

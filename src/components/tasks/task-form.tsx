@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
-import { Bug } from "lucide-react";
+import { Label } from "@/components/field";
 import DatePicker from "@/components/date-picker";
 import Modal from "@/components/modal";
 import { toast } from "@/components/toast";
@@ -51,7 +51,6 @@ export default function TaskForm({
   const [priority, setPriority] = useState<TaskPriority | "">("");
   const [assigneeId, setAssigneeId] = useState(me);
   const [dueDate, setDueDate] = useState(preset?.dueDate ?? "");
-  const [isBug, setIsBug] = useState(false);
   const [links, setLinks] = useState<TaskLinks>({ order: preset?.order ?? null, counterparty: preset?.counterparty ?? null });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -80,7 +79,6 @@ export default function TaskForm({
         department,
         statusId: validStatus || undefined,
         priority: priority || null,
-        isBug,
         assigneeId: assigneeId || null,
         dueDate: dueDate || null,
         orderId: links.order?.id ?? null,
@@ -134,9 +132,9 @@ export default function TaskForm({
     >
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="sm:col-span-2">
-          <label htmlFor={titleId} className="block text-[11px] font-bold text-ink-soft mb-1">
-            Nomi <span className="text-danger" aria-hidden>*</span>
-          </label>
+          <Label htmlFor={titleId} required className="block text-[11px] font-bold text-ink-soft mb-1">
+            Nomi
+          </Label>
           <input
             id={titleId}
             ref={titleRef}
@@ -194,11 +192,6 @@ export default function TaskForm({
               </Pill>
             ))}
           </div>
-        </Field>
-        <Field label="Turi">
-          <Pill active={isBug} danger onClick={() => setIsBug(!isBug)}>
-            <Bug size={13} /> Xato / muammo
-          </Pill>
         </Field>
         <Field label="Bog'lash (buyurtma, mijoz, ta'minotchi)" className="sm:col-span-2">
           <LinkPicker value={links} onChange={setLinks} />

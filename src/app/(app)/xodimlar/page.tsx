@@ -4,7 +4,6 @@ import ClickableRow from "@/components/clickable-row";
 import { prisma } from "@/lib/prisma";
 import { getSession, hasPermission } from "@/lib/auth";
 import PageHeader from "@/components/page-header";
-import SectionTabs from "@/components/section-tabs";
 import { cn, formatMoney, formatDate, formatPhone } from "@/lib/utils";
 import EmptyState from "@/components/empty-state";
 import { Users } from "lucide-react";
@@ -13,7 +12,6 @@ import ListToolbar from "@/components/list-toolbar";
 import Pagination from "@/components/pagination";
 import { fmtDateTime } from "@/lib/date-format";
 import { parseWorkSchedule, summarizeWorkSchedule } from "@/lib/staff-core";
-import { STAFF_TABS } from "@/components/staff/staff-tabs";
 import AddCounterpartyButton from "../kontragentlar/add-counterparty-button";
 import type { Prisma } from "@prisma/client";
 
@@ -98,7 +96,6 @@ export default async function EmployeesPage({
         subtitle={`${totalCount} ta xodim`}
         actions={canWrite && visible.length > 0 ? <AddCounterpartyButton defaultType="EMPLOYEE" lockType viaStaff label="Xodim qo'shish" title="Yangi xodim" /> : undefined}
       />
-      <SectionTabs tabs={STAFF_TABS} />
       <ListToolbar
         settings={{ pageKey: "xodimlar", title: "Xodimlar", sizes: [20, 50, 100], defaultSize: 20, sorts: [
           { key: "name", label: "Ism (A-Z)" },

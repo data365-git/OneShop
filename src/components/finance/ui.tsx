@@ -1,6 +1,7 @@
 "use client";
 
 import { Children, cloneElement, isValidElement, useId, type ReactElement, type ReactNode } from "react";
+import { RequiredMark } from "@/components/field";
 import Link from "next/link";
 import { ArrowDownLeft, ArrowUpRight, ArrowLeftRight, CheckCircle2, Clock, XCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -42,12 +43,7 @@ export function Field({
     <div className={className}>
       <label htmlFor={fieldId} className="block text-[11px] font-bold text-ink-soft mb-1">
         {label}
-        {required && (
-          <span className="text-danger" aria-hidden>
-            {" "}
-            *
-          </span>
-        )}
+        {required && <RequiredMark />}
       </label>
       {content}
       {error ? (

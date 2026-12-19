@@ -1,10 +1,11 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { FilterBar } from "@/components/filters";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import ArchiveButton from "@/components/finance/archive-button";
-import { Plus, Pencil, Trash2, ArrowDownAZ, ArrowUpAZ, Search, Check } from "lucide-react";
+import { Plus, Pencil, Trash2, ArrowDownAZ, ArrowUpAZ, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useDialog } from "@/components/use-dialog";
 import { toast } from "@/components/toast";
@@ -92,10 +93,9 @@ export default function DepartmentsManager({ departments, canWrite }: { departme
       </div>
       {departments.length > 1 && (
         <div className="flex flex-wrap items-center gap-2 mb-3">
-          <label className="relative flex-1 min-w-[140px]">
-            <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-soft" />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Bo'lim qidirish..." aria-label="Bo'lim qidirish" className={cn(inputClass, "pl-8 py-1.5")} />
-          </label>
+          <div className="flex-1 min-w-[160px]">
+            <FilterBar value={q} onChange={setQ} placeholder="Bo'lim qidirish..." />
+          </div>
           <button type="button" onClick={() => setSort((s) => (s === "az" ? "za" : "az"))} title="Nom bo'yicha tartiblash" aria-label="Nom bo'yicha tartiblash" className={cn("w-9 h-9 grid place-items-center rounded-xl border border-border hover:bg-panel-2", (sort === "az" || sort === "za") && "text-primary border-primary/40")}>
             {sort === "za" ? <ArrowUpAZ size={15} aria-hidden /> : <ArrowDownAZ size={15} aria-hidden />}
           </button>

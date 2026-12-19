@@ -1,5 +1,6 @@
 "use client";
 import type { ReactNode } from "react";
+import { RequiredMark } from "@/components/field";
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -324,7 +325,7 @@ export default function UsersManager({
           <div className="space-y-3">
             <div className="grid grid-cols-2 gap-2">
               <label className="grid gap-1">
-                <span className="text-xs font-semibold text-ink-soft">Login</span>
+                <span className="text-xs font-semibold text-ink-soft">Login<RequiredMark /></span>
                 <input
                   value={draft.username}
                   onChange={(e) => setDraft({ ...draft, username: e.target.value })}
@@ -336,7 +337,7 @@ export default function UsersManager({
                 />
               </label>
               <label className="grid gap-1">
-                <span className="text-xs font-semibold text-ink-soft">Ismi</span>
+                <span className="text-xs font-semibold text-ink-soft">Ismi<RequiredMark /></span>
                 <input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} placeholder="To'liq ismi" className={FIELD} />
               </label>
             </div>

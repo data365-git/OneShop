@@ -7,12 +7,11 @@ import { cn, formatDate } from "@/lib/utils";
 import { startNavProgress } from "@/components/nav-progress";
 import Select from "@/components/select";
 import SearchSelect from "@/components/search-select";
-import DatePicker from "@/components/date-picker";
 import { paymentDirLabel, paymentMethodLabel, paymentStatusLabel } from "@/lib/labels";
 import { PERIODS, periodLabel, type Period } from "@/lib/finance-core";
 import type { FinanceOptions } from "@/lib/finance-options";
 import { Field, categoryOptions } from "./ui";
-import { FilterButton, FilterChips, FilterPanel, SearchBox } from "@/components/filters";
+import { FilterBar, FilterChips, FilterDateRange, FilterPanel } from "@/components/filters";
 
 const FILTER_KEYS = ["dir", "status", "account", "category", "department", "method", "period", "from", "to", "norate", "counterparty", "order", "responsible", "recurring"] as const;
 type FilterKey = (typeof FILTER_KEYS)[number];
@@ -105,12 +104,16 @@ export default function FinanceFilters({
 
   return (
     <div className="space-y-3" data-print-hide>
-      <div className="flex items-center gap-2">
-        <SearchBox pending={pending} value={q} onChange={setQ} placeholder="Raqam (TR-12), kontragent, izoh, kategoriya, hisob, summa..." />
-        <FilterButton open={open} activeCount={chips.length} onToggle={() => setOpen((o) => !o)} />
+      <FilterBar
+        pending={pending}
+        value={q}
+        onChange={setQ}
+        placeholder="Raqam (TR-12), kontragent, izoh, kategoriya, hisob, summa..."
+        filter={{ open, activeCount: chips.length, onToggle: () => setOpen((o) => !o) }}
+      >
         {actions}
         {settings && <PageSettings {...settings} />}
-      </div>
+      </FilterBar>
       {open && (
         <FilterPanel activeCount={chips.length} onReset={resetAll} onClose={close}>
                 <Field label="Tur">
@@ -214,12 +217,12 @@ export default function FinanceFilters({
                     ))}
                   </div>
                 </Field>
-                <Field label="Boshlanish sanasi">
-                  <DatePicker value={get("from")} onChange={(v) => push({ from: v || null, period: null })} />
-                </Field>
-                <Field label="Tugash sanasi">
-                  <DatePicker value={get("to")} onChange={(v) => push({ to: v || null, period: null })} />
-                </Field>
+                <FilterDateRange
+                  label="Sana oralig'i"
+                  basic={false}
+                  value={{ from: get("from"), to: get("to") }}
+                  onChange={(d) => push({ from: d.from || null, to: d.to || null, period: null })}
+                />
         </FilterPanel>
       )}
       {!open && (

@@ -6,11 +6,10 @@ import PageHeader from "@/components/page-header";
 import ProductManager, { NewProductButton } from "./product-manager";
 import ListToolbar from "@/components/list-toolbar";
 import Pagination from "@/components/pagination";
-import SectionTabs from "@/components/section-tabs";
 import { stockByProduct } from "@/lib/stock";
 import { stockLevel } from "@/lib/forecast";
 import { StockHost } from "../omborxona/stock-modals";
-import { WAREHOUSE_TABS, hrefWith, rollRemaining } from "../omborxona/helpers";
+import { hrefWith, rollRemaining } from "../omborxona/helpers";
 import { categoryAndDescendantIds, flattenCategories } from "@/lib/category-tree";
 import type { Prisma } from "@prisma/client";
 
@@ -154,8 +153,6 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
           ) : undefined
         }
       />
-
-      <SectionTabs tabs={WAREHOUSE_TABS} />
 
       <div className="grid grid-cols-1 lg:grid-cols-[220px_minmax(0,1fr)] gap-4">
         {/* Kategoriyalar - chapda ixcham ro'yxat (telefonda gorizontal) */}
