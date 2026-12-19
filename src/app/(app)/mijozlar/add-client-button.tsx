@@ -9,6 +9,7 @@ import Select from "@/components/select";
 import Modal from "@/components/modal";
 import { callApi } from "@/components/staff/api-call";
 import { toast } from "@/components/toast";
+import { customerKindLabel } from "@/lib/labels";
 
 const input = "w-full px-3 py-2 rounded-xl border border-border bg-panel";
 
@@ -16,6 +17,7 @@ export interface CreatedClient {
   id: string;
   name: string;
   phone: string | null;
+  companyName?: string | null;
 }
 
 /** Yangi mijoz oynasi: Enter saqlaydi, Esc yopadi. Tashqaridan ham (buyurtma formasi) ishlatiladi. */
@@ -29,6 +31,7 @@ export function NewClientModal({
   onCreated: (c: CreatedClient) => void;
 }) {
   const [name, setName] = useState("");
+  const [company, setCompany] = useState("");
   const [phone, setPhone] = useState("");
   const [phone2, setPhone2] = useState("");
   const [telegram, setTelegram] = useState("");
@@ -40,10 +43,11 @@ export function NewClientModal({
   const [errHref, setErrHref] = useState<string | undefined>();
   const busyRef = useRef(false);
 
-  const dirty = !!(name || phone || phone2 || telegram || address || inn);
+  const dirty = !!(name || company || phone || phone2 || telegram || address || inn);
 
   function reset() {
     setName("");
+    setCompany("");
     setPhone("");
     setPhone2("");
     setTelegram("");
@@ -59,7 +63,7 @@ export function NewClientModal({
     setErr(null);
     setErrHref(undefined);
     if (!name.trim()) {
-      setErr("Ismi kiritilishi shart");
+      setErr("Mijoz ismini kiriting");
       return;
     }
     busyRef.current = true;
@@ -67,6 +71,7 @@ export function NewClientModal({
     const r = await callApi<{ party: CreatedClient }>("/api/counterparties", "POST", {
       type: "CLIENT",
       name,
+      companyName: company,
       phone,
       phone2,
       telegram,
@@ -84,7 +89,7 @@ export function NewClientModal({
     toast.success("Mijoz qo'shildi");
     const party = r.data.party;
     reset();
-    onCreated({ id: party.id, name: party.name ?? name, phone: party.phone ?? null });
+    onCreated({ id: party.id, name: party.name ?? name, phone: party.phone ?? null, companyName: company.trim() || null });
   }
 
   return (
@@ -118,9 +123,15 @@ export function NewClientModal({
       }
     >
       <div className="space-y-3">
-        <div>
-          <label htmlFor="nc-name" className="block text-sm font-medium mb-1">Ismi / Kompaniya *</label>
-          <input id="nc-name" value={name} onChange={(e) => setName(e.target.value)} className={input} placeholder="Alisher / OOO ..." autoFocus />
+        <div className="grid grid-cols-2 gap-2">
+          <div>
+            <label htmlFor="nc-name" className="block text-sm font-medium mb-1">Ismi *</label>
+            <input id="nc-name" value={name} onChange={(e) => setName(e.target.value)} className={input} placeholder="Alisher Karimov" autoFocus />
+          </div>
+          <div>
+            <label htmlFor="nc-company" className="block text-sm font-medium mb-1">Kompaniya</label>
+            <input id="nc-company" value={company} onChange={(e) => setCompany(e.target.value)} className={input} placeholder="ixtiyoriy" />
+          </div>
         </div>
 
         <div>
@@ -129,8 +140,8 @@ export function NewClientModal({
             value={kind}
             onChange={(v) => setKind(v as "RETAIL" | "RESELLER")}
             options={[
-              { value: "RETAIL", label: "Chakana" },
-              { value: "RESELLER", label: "Qayta sotuvchi" },
+              { value: "RETAIL", label: customerKindLabel.RETAIL },
+              { value: "RESELLER", label: customerKindLabel.RESELLER },
             ]}
           />
         </div>
@@ -147,7 +158,7 @@ export function NewClientModal({
         </div>
 
         <div>
-          <label htmlFor="nc-tg" className="block text-sm font-medium mb-1">Telegram</label>
+          <label htmlFor="nc-tg" className="block text-sm font-medium mb-1">Telegram (username)</label>
           <input id="nc-tg" value={telegram} onChange={(e) => setTelegram(e.target.value)} className={input} placeholder="@username" />
         </div>
 

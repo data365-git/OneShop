@@ -3,7 +3,7 @@ import { handleError, jsonOk, requireApiSession } from "@/lib/api";
 import { hasPermission } from "@/lib/auth";
 
 // Mijoz tanlagichlar (Kassa, Yangi buyurtma) uchun serverda qidiruv:
-//   GET /api/clients?q=ali&take=20  ->  { clients: [{ id, name, phone }] }
+//   GET /api/clients?q=ali&take=20  ->  { clients: [{ id, name, phone, companyName }] }
 // Ism yoki telefon bo'yicha; eng ko'pi 50 ta. Kassa yoki buyurtma bilan
 // ishlay oladigan har kim foydalanadi (sahifalar ham shu ro'yxatni ko'radi).
 const READERS = ["pos.read", "pos.write", "orders.read", "orders.write", "clients.read", "counterparties.read"];
@@ -25,6 +25,7 @@ export async function GET(req: Request) {
           ? {
               OR: [
                 { name: { contains: q, mode: "insensitive" as const } },
+                { companyName: { contains: q, mode: "insensitive" as const } },
                 ...(digits.length >= 2 ? [{ phone: { contains: digits } }] : []),
                 { phone: { contains: q } },
               ],
@@ -32,7 +33,7 @@ export async function GET(req: Request) {
           : {}),
       },
       orderBy: q ? { name: "asc" } : { createdAt: "desc" },
-      select: { id: true, name: true, phone: true },
+      select: { id: true, name: true, phone: true, companyName: true },
       take,
     });
     return jsonOk({ clients });

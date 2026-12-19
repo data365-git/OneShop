@@ -10,6 +10,7 @@ import { planOverpayRefund, overpaidAmount } from "@/lib/order-overpay";
 import { diffOrderEdit, summarizeChanges, type EditSnapshot } from "@/lib/order-edit-diff";
 import { validateExpense, canBookExpense, kindFromName, kindLabel } from "@/lib/order-expense";
 import { formatMoney, formatNumber, formatQty } from "@/lib/utils";
+import { sanitize } from "@/components/money-input";
 
 const catalog = [
   { code: "PRICE", label: "Narx to'g'ri kelmadi", isActive: true },
@@ -185,5 +186,11 @@ describe("raqam ko'rinishi (ortiqcha nollar yo'q)", () => {
   it("formatNumber ortiqcha kasr shovqinini kesadi", () => {
     expect(formatNumber(0.1 + 0.2)).toBe("0,3");
     expect(formatNumber(1.00000)).toBe("1");
+  });
+  it("kiritish maydoni: 0012 -> 12, bitta nol saqlanadi", () => {
+    expect(sanitize("0012", false, false)).toBe("12");
+    expect(sanitize("000", false, false)).toBe("0");
+    expect(sanitize("00.5", true, false)).toBe("0.5");
+    expect(sanitize("12,505", true, false)).toBe("12.50");
   });
 });

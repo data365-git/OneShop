@@ -19,6 +19,7 @@ interface ClientOpt {
   id: string;
   name: string;
   phone: string | null;
+  companyName?: string | null;
 }
 
 interface CategoryOpt {
@@ -539,8 +540,9 @@ export default function NewOrderForm({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div className="md:col-span-2">
               <label htmlFor="f-client" className="block text-[11px] font-bold uppercase tracking-wider text-ink-soft mb-1.5">Mijoz *</label>
+              <div className="flex items-start gap-2">
               <div
-                className="relative"
+                className="relative flex-1 min-w-0"
                 onKeyDown={(e) => {
                   if (e.key === "Escape" && clientPanelOpen) {
                     e.stopPropagation();
@@ -574,7 +576,7 @@ export default function NewOrderForm({
                     <User size={15} className="text-ink-soft shrink-0" aria-hidden />
                     <span className={`flex-1 text-sm truncate ${selectedClient ? "" : "text-ink-soft"}`}>
                       {selectedClient
-                        ? `${selectedClient.name}${selectedClient.phone ? ` - ${selectedClient.phone}` : ""}`
+                        ? `${selectedClient.name}${selectedClient.companyName ? ` (${selectedClient.companyName})` : ""}${selectedClient.phone ? ` - ${selectedClient.phone}` : ""}`
                         : "Mijozni tanlang"}
                     </span>
                   </button>
@@ -642,6 +644,9 @@ export default function NewOrderForm({
                             className="w-full text-left px-3 py-2 rounded-lg hover:bg-gray-50 text-sm"
                           >
                             <span className="font-medium">{c.name}</span>
+                            {(c as ClientOpt).companyName && (
+                              <span className="text-ink-soft"> ({(c as ClientOpt).companyName})</span>
+                            )}
                             {c.phone && (
                               <span className="text-ink-soft"> - {c.phone}</span>
                             )}
@@ -675,6 +680,16 @@ export default function NewOrderForm({
                     </div>
                   </>
                 )}
+              </div>
+              {!edit?.hasPayments && (
+                <button
+                  type="button"
+                  onClick={() => setAddingClient(true)}
+                  className="btn-soft h-[42px] px-3 shrink-0 whitespace-nowrap"
+                >
+                  <UserPlus size={15} aria-hidden /> Yangi mijoz
+                </button>
+              )}
               </div>
             </div>
 
