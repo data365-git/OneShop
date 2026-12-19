@@ -253,7 +253,7 @@ async function OrderCards({ ctx }: { ctx: Ctx }) {
       <StatCard
         icon={<ShoppingCart size={16} />}
         label="Oylik savdo"
-        value={<AnimatedNumber value={ordersThisMonth.amount} kind="money" />}
+        value={<AnimatedNumber value={ordersThisMonth.amount} kind="money" rounded />}
         delta={<DeltaChip value={salesDelta} />}
         hint={`${ordersThisMonth.count} ta buyurtma (bekor qilinmaganlar) · o'tgan oyning shu davriga nisbatan`}
         extra={<Sparkline data={salesSpark} label="Kunlik savdo, oxirgi 30 kun" />}
@@ -288,7 +288,7 @@ async function DebtCard() {
     <StatCard
       icon={<Wallet size={16} />}
       label="Debitor qarz"
-      value={<AnimatedNumber value={debtUzs} kind="money" />}
+      value={<AnimatedNumber value={debtUzs} kind="money" rounded />}
       hint={
         <>
           {debtOtherText && <span className="block mb-1 font-semibold text-ink tabular-nums">+ {debtOtherText}</span>}

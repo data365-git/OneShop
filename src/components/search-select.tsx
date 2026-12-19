@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, Check, Search, X } from "lucide-react";
+import { looksLikePhone, phoneMatches } from "@/lib/phone-search-core";
 import { cn } from "@/lib/utils";
 import { useAnchoredMenu } from "./use-anchored-menu";
 import { caretToEnd, typeaheadChar } from "./use-client-search";
@@ -92,7 +93,11 @@ export default function SearchSelect({
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
     const list = needle
-      ? options.filter((o) => `${o.label} ${o.hint ?? ""} ${o.group ?? ""}`.toLowerCase().includes(needle))
+      ? options.filter(
+          (o) =>
+            `${o.label} ${o.hint ?? ""} ${o.group ?? ""}`.toLowerCase().includes(needle) ||
+            (looksLikePhone(needle) && phoneMatches(o.hint, needle))
+        )
       : options;
     return list.slice(0, 200);
   }, [options, q]);

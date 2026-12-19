@@ -13,7 +13,9 @@ import {
   cashflowByCurrency,
   rangeDays,
   reportPeriodRange,
+  salesByBranch,
   salesBySeller,
+  lateEmployeesReport,
   salesByStatus,
   salesTotals,
   topProductsByRevenue,
@@ -43,12 +45,14 @@ export default async function ReportsPage({
   const range = reportPeriodRange(period);
   const days = rangeDays(range);
 
-  const [sales, byStatus, sellerRows, productRows, flow] = await Promise.all([
+  const [sales, byStatus, sellerRows, productRows, flow, branches, lateRows] = await Promise.all([
     salesTotals(range),
     salesByStatus(range),
     salesBySeller(range, 500),
     topProductsByRevenue(range, 500),
     cashflowByCurrency(range),
+    salesByBranch(range),
+    lateEmployeesReport(range),
   ]);
 
   // Bekor qilish sabablari (hozir bekor holatdagi buyurtmalar, davr ichida bekor qilinganlar)
@@ -84,6 +88,7 @@ export default async function ReportsPage({
     .sort((a, b) => (sort === "name" ? a.name.localeCompare(b.name, "uz") : sort === "count" ? b.qty - a.qty : b.revenue - a.revenue))
     .slice(0, size);
 
+  const bestBranch = branches.find((w) => w.id);
   const currencies = Object.keys(flow) as Currency[];
   const uzs = flow.UZS ?? { income: 0, expense: 0 };
   // So'mdan boshqa valyutalar (masalan dollar) alohida qator bo'lib chiqadi - qo'shilmaydi
@@ -170,7 +175,7 @@ export default async function ReportsPage({
               <ArrowUpRight size={14} aria-hidden className="shrink-0" />
             </p>
             <p className={cn("text-[22px] font-extrabold tabular-nums mt-1", k.cls)}>
-              <AnimatedNumber value={k.value} kind="money" />
+              <AnimatedNumber value={k.value} kind="money" rounded />
             </p>
             {k.extra && <p className="text-xs text-ink-soft mt-1 tabular-nums">{k.extra}</p>}
           </Link>
@@ -181,7 +186,85 @@ export default async function ReportsPage({
         hisoblar orasidagi ko&apos;chirishlarsiz; so&apos;m va boshqa valyutalar alohida hisoblanadi.
       </p>
 
+      {/* Eng yaxshilar: filial, sotuvchi, mahsulot */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4" data-testid="best-cards">
+        {[
+          { label: "Eng yaxshi filial", name: bestBranch?.name ?? undefined, value: bestBranch ? formatMoney(bestBranch.s, "UZS") : "", sub: bestBranch ? `${bestBranch.n} ta buyurtma` : "", href: undefined as string | undefined },
+          { label: "Eng yaxshi sotuvchi", name: sellerRows[0] ? sellerName.get(sellerRows[0].sellerId) : undefined, value: sellerRows[0] ? formatMoney(sellerRows[0].s, "UZS") : "", sub: sellerRows[0] ? `${sellerRows[0].n} ta buyurtma` : "", href: sellerRows[0] ? `/xodimlar/${sellerRows[0].sellerId}` : undefined },
+          { label: "Eng ko'p sotilgan mahsulot", name: productRows[0] ? productInfo.get(productRows[0].id)?.displayName || productInfo.get(productRows[0].id)?.name : undefined, value: productRows[0] ? formatMoney(productRows[0].revenue, "UZS") : "", sub: productRows[0] ? `${+productRows[0].qty.toFixed(2)} ${unitTypeLabel[productRows[0].unit]}` : "", href: productRows[0] ? `/katalog/${productRows[0].id}` : undefined },
+        ].map((c) => (
+          <div key={c.label} className="panel p-5">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-ink-soft">{c.label}</p>
+            {c.name ? (
+              <>
+                <p className="text-lg font-extrabold mt-1 truncate" title={c.name}>
+                  {c.href ? <Link href={c.href} className="hover:text-primary hover:underline">{c.name}</Link> : c.name}
+                </p>
+                <p className="text-sm text-ink-soft tabular-nums mt-0.5">{c.value} · {c.sub}</p>
+              </>
+            ) : (
+              <p className="text-sm text-ink-soft mt-2">Bu davrda ma&apos;lumot yo&apos;q</p>
+            )}
+          </div>
+        ))}
+      </div>
+
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+        <section className="panel overflow-hidden">
+          <h2 className="px-5 py-3 border-b border-border font-bold text-[15px]">Filiallar bo&apos;yicha savdo</h2>
+          {branches.length === 0 ? (
+            empty
+          ) : (
+            <div className="overflow-x-auto"><table className="w-full text-[13px]" data-page-table="hisobotlar" data-sheet="Filiallar">
+              <thead>
+                <tr className={th}>
+                  <th className="text-left px-5 py-2">Filial</th>
+                  <th className="text-right px-5 py-2">Buyurtmalar</th>
+                  <th className="text-right px-5 py-2">Tushum</th>
+                </tr>
+              </thead>
+              <tbody>
+                {branches.map((w, i) => (
+                  <tr key={w.id ?? "none"} className="border-b border-border last:border-0 hover:bg-panel-2">
+                    <td className="px-5 py-2.5"><span className="flex items-center gap-2.5 min-w-0">{rank(i)}<span className="truncate font-semibold">{w.name ?? "Ombor aniqlanmagan"}</span></span></td>
+                    <td className="px-5 py-2.5 text-right tabular-nums text-ink-soft">{w.n} ta</td>
+                    <td className="px-5 py-2.5 text-right font-bold tabular-nums whitespace-nowrap">{formatMoney(w.s, "UZS")}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table></div>
+          )}
+        </section>
+
+        <section className="panel overflow-hidden">
+          <h2 className="px-5 py-3 border-b border-border font-bold text-[15px]">Ishga kechikuvchi xodimlar</h2>
+          {lateRows.length === 0 ? (
+            <EmptyState title="Bu davrda kechikish yo'q" message="Davomat yozuvlari va ish jadvaliga ko'ra." icon={<BarChart3 size={22} />} />
+          ) : (
+            <div className="overflow-x-auto"><table className="w-full text-[13px]" data-page-table="hisobotlar" data-sheet="Kechikishlar">
+              <thead>
+                <tr className={th}>
+                  <th className="text-left px-5 py-2">Xodim</th>
+                  <th className="text-right px-5 py-2">Kechikkan kun</th>
+                  <th className="text-right px-5 py-2">Jami kechikish</th>
+                </tr>
+              </thead>
+              <tbody>
+                {lateRows.slice(0, size).map((e, i) => (
+                  <tr key={e.id} className="border-b border-border last:border-0 hover:bg-panel-2">
+                    <td className="px-5 py-2.5"><span className="flex items-center gap-2.5 min-w-0">{rank(i)}<Link href={`/xodimlar/${e.id}`} className="truncate font-semibold hover:text-primary hover:underline">{e.name}</Link></span></td>
+                    <td className="px-5 py-2.5 text-right tabular-nums">{e.lateDays} kun</td>
+                    <td className="px-5 py-2.5 text-right font-bold tabular-nums whitespace-nowrap">{e.lateMinutes} daq</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table></div>
+          )}
+          <p className="px-5 py-2 text-xs text-ink-soft border-t border-border">
+            <Link href="/xodimlar/davomat?kech=1" className="text-primary font-semibold hover:underline">Davomat sahifasida batafsil</Link>
+          </p>
+        </section>
+
         <section className="panel overflow-hidden">
           <h2 className="px-5 py-3 border-b border-border font-bold text-[15px]">Buyurtmalar holati bo&apos;yicha</h2>
           {byStatus.length === 0 ? (

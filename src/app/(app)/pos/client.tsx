@@ -16,12 +16,15 @@ import {
   User,
   X,
   Layers,
+  UserPlus,
 } from "lucide-react";
+import { NewClientModal } from "../mijozlar/add-client-button";
+import { orderStatusLabel } from "@/lib/labels";
 import { useDialog } from "@/components/use-dialog";
 import MoneyInput from "@/components/money-input";
 import { toast } from "@/components/toast";
 import Select from "@/components/select";
-import { MAX_POS_PAYMENTS, posTotals, splitPayments, type PosDiscountMode } from "@/lib/pos-calc";
+import { MAX_POS_PAYMENTS, isBelowMin, minPriceUzs, posTotals, splitPayments, type PosDiscountMode } from "@/lib/pos-calc";
 import ReceiptModal, { type PosReceipt } from "./receipt";
 
 interface Product {
@@ -33,6 +36,8 @@ interface Product {
   unitType: string;
   categoryId: string | null;
   stockQty: number;
+  minPrice: number | null;
+  minPriceCurrency: string;
 }
 
 interface Category {
@@ -51,6 +56,23 @@ interface Line {
   name: string;
   quantity: number;
   price: number;
+  /** Minimal narx (so'mda); undan past narx kiritilsa ogohlantiriladi */
+  min: number | null;
+}
+
+interface DebtorRow {
+  id: string;
+  name: string;
+  debt: Record<string, number>;
+  orders: number;
+}
+interface OpenOrderRow {
+  id: string;
+  orderNumber: string;
+  clientName: string;
+  remaining: number;
+  currency: string;
+  status: string;
 }
 
 interface RecentOrderItem {
@@ -76,6 +98,9 @@ interface Props {
   clients: ClientOption[];
   accounts: { id: string; name: string; currency: string; type: string }[];
   recentOrders: RecentOrder[];
+  debtors: DebtorRow[];
+  debtorCount: number;
+  openOrders: OpenOrderRow[];
   canWrite: boolean;
   /** 1 USD necha so'm (dollar narxli mahsulotlar uchun) */
   usdRate: number | null;
@@ -92,6 +117,10 @@ function priceUzs(p: Product, usdRate: number | null): number | null {
   return null;
 }
 
+function minUzs(p: Product, usdRate: number | null): number | null {
+  return minPriceUzs(p.minPrice, p.minPriceCurrency, usdRate);
+}
+
 /** Miqdor maydoni: yozayotganda matn o'z holatida turadi (fokus yo'qolmaydi), Enter/blur'da qo'llanadi */
 function QtyInput({ value, max, onCommit, label }: { value: number; max: number; onCommit: (n: number) => void; label: string }) {
   const [text, setText] = useState(String(value));
@@ -105,7 +134,8 @@ function QtyInput({ value, max, onCommit, label }: { value: number; max: number;
       setText(String(value));
       return;
     }
-    onCommit(Math.min(n, max));
+    // Xom qiymat beriladi: stokdan oshsa setQty qator yonida xabar chiqaradi va qisadi
+    onCommit(n);
     setText(String(Math.min(n, max)));
   }
   return (
@@ -156,6 +186,9 @@ export default function PosClient({
   clients,
   accounts,
   recentOrders,
+  debtors,
+  debtorCount,
+  openOrders,
   canWrite,
   usdRate,
 }: Props) {
@@ -183,6 +216,25 @@ export default function PosClient({
   // Mijoz bergan summa (naqd) - qaytimni hisoblash uchun
   const [received, setReceived] = useState("");
   const stockOf = (id: string) => products.find((p) => p.id === id)?.stockQty ?? 0;
+  // Qator yonidagi xatolar (mahsulot id -> matn): stokdan oshganda aynan shu qatorda ko'rinadi
+  const [lineErr, setLineErr] = useState<Record<string, string>>({});
+  const errTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  function flagLine(id: string, msg: string) {
+    setLineErr((e) => ({ ...e, [id]: msg }));
+    clearTimeout(errTimers.current[id]);
+    errTimers.current[id] = setTimeout(() => {
+      setLineErr((e) => {
+        const next = { ...e };
+        delete next[id];
+        return next;
+      });
+    }, 6000);
+  }
+  useEffect(() => {
+    const timers = errTimers.current;
+    return () => Object.values(timers).forEach(clearTimeout);
+  }, []);
+  const [newClientOpen, setNewClientOpen] = useState(false);
 
   // Mijoz — standart "Mehmon mijoz" (walk-in), qidirib boshqasini tanlash mumkin
   const [clientId, setClientId] = useState<string | null>(null);
@@ -284,7 +336,9 @@ export default function PosClient({
     }
     const inCart = lines.find((l) => l.id === p.id)?.quantity ?? 0;
     if (inCart + 1 > p.stockQty) {
-      toast.error(`"${p.name}" omborda faqat ${formatQty(p.stockQty)} ${p.unitType.toLowerCase()} bor.`);
+      const msg = `Omborda faqat ${formatQty(p.stockQty)} ${p.unitType.toLowerCase()} bor`;
+      if (inCart > 0) flagLine(p.id, msg);
+      else toast.error(`"${p.name}": ${msg}.`);
       return;
     }
     if (!idemKey.current) idemKey.current = newKey();
@@ -294,13 +348,20 @@ export default function PosClient({
         return prev.map((l) =>
           l.id === p.id ? { ...l, quantity: l.quantity + 1 } : l
         );
-      return [...prev, { id: p.id, name: p.name, quantity: 1, price }];
+      return [...prev, { id: p.id, name: p.name, quantity: 1, price, min: minUzs(p, usdRate) }];
     });
   }
   function setQty(id: string, raw: number) {
     const max = stockOf(id);
     const qty = Math.min(Math.max(raw, 0), max);
-    if (raw > max) toast.error(`Omborda faqat ${max} dona bor.`);
+    if (raw > max) flagLine(id, `Omborda faqat ${max} dona bor - ${max} ga tushirildi`);
+    else
+      setLineErr((e) => {
+        if (!(id in e)) return e;
+        const next = { ...e };
+        delete next[id];
+        return next;
+      });
     setLines((prev) =>
       prev.map((l) => (l.id === id ? { ...l, quantity: qty } : l)).filter((l) => l.quantity > 0)
     );
@@ -346,6 +407,7 @@ export default function PosClient({
         name: it.productName,
         quantity: Math.min(it.quantity, stock),
         price: priceUzs(p, usdRate) ?? it.unitPrice,
+        min: minUzs(p, usdRate),
       });
     }
     setLines(next);
@@ -421,6 +483,14 @@ export default function PosClient({
     if (payments.some((r) => !r.accountId) || (total > 0 && split.debt <= 0 && payments.length === 0)) {
       alert("Kassaga tushadigan hisobni tanlang. So'mlik faol hisob yo'q bo'lsa, Moliya -> Hisoblar bo'limida yarating.");
       return;
+    }
+    const cheap = lines.filter((l) => isBelowMin(l.price, l.min));
+    if (cheap.length > 0) {
+      const ok = await confirm(
+        `${cheap.map((l) => l.name).join(", ")}: narx minimal narxdan past. Baribir sotilsinmi?`,
+        { danger: false, title: "Narx minimaldan past", confirmLabel: "Sotish" }
+      );
+      if (!ok) return;
     }
     if (split.debt > 0) {
       const ok = await confirm(
@@ -579,6 +649,64 @@ export default function PosClient({
         </div>
         </div>
 
+        {lines.length === 0 && !query && (debtors.length > 0 || openOrders.length > 0) && (
+          <div className="mb-4 grid grid-cols-1 gap-3" data-testid="pos-empty-panels">
+            {debtors.length > 0 && (
+              <section aria-label="Qarzdorlar" className="rounded-xl border border-border p-2.5">
+                <div className="flex items-center justify-between mb-1.5">
+                  <h3 className="text-xs font-bold text-ink-soft uppercase tracking-wider">Qarzdorlar ({debtorCount})</h3>
+                  <Link href="/mijozlar?debt=1" className="text-xs font-semibold text-primary hover:underline">
+                    Hammasi
+                  </Link>
+                </div>
+                <ul className="space-y-0.5">
+                  {debtors.map((d) => (
+                    <li key={d.id}>
+                      <Link href={`/mijozlar/${d.id}`} className="flex items-center justify-between gap-2 px-1.5 py-1 rounded-lg hover:bg-panel-2 text-[13px]">
+                        <span className="truncate font-medium">{d.name}</span>
+                        <span className="shrink-0 font-bold tabular-nums text-warning">
+                          {Object.entries(d.debt)
+                            .filter(([, v]) => v > 0.009)
+                            .map(([cur, v]) => formatMoney(v, cur))
+                            .join(" + ")}
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            {openOrders.length > 0 && (
+              <section aria-label="Ochiq buyurtmalar" className="rounded-xl border border-border p-2.5">
+                <div className="flex items-center justify-between mb-1.5">
+                  <h3 className="text-xs font-bold text-ink-soft uppercase tracking-wider">Ochiq buyurtmalar</h3>
+                  <Link href="/buyurtmalar" className="text-xs font-semibold text-primary hover:underline">
+                    Hammasi
+                  </Link>
+                </div>
+                <ul className="space-y-0.5">
+                  {openOrders.map((o) => (
+                    <li key={o.id}>
+                      <Link href={`/buyurtmalar/${o.id}`} className="flex items-center justify-between gap-2 px-1.5 py-1 rounded-lg hover:bg-panel-2 text-[13px]">
+                        <span className="truncate">
+                          <span className="font-semibold text-primary">{o.orderNumber}</span>{" "}
+                          <span className="text-ink-soft">{o.clientName}</span>
+                        </span>
+                        <span className="shrink-0 text-xs text-ink-soft">
+                          {orderStatusLabel[o.status as keyof typeof orderStatusLabel] ?? o.status}
+                          {o.remaining > 0.009 && (
+                            <b className="ml-1.5 text-warning tabular-nums">{formatMoney(o.remaining, o.currency)}</b>
+                          )}
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </div>
+        )}
+
         {recentOrders.length > 0 && !query && (
           <div className="mb-4">
             <div className="flex items-center gap-2 mb-2 text-xs text-ink-soft font-semibold">
@@ -610,6 +738,8 @@ export default function PosClient({
 
         <div className="space-y-1.5 max-h-[65vh] overflow-y-auto pr-1">
           {visible.slice(0, shown).map((p, idx) => {
+            const inCartQty = lines.find((l) => l.id === p.id)?.quantity ?? 0;
+            const left = p.stockQty - inCartQty;
             const outOfStock = p.stockQty <= 0;
             return (
               <button
@@ -636,6 +766,10 @@ export default function PosClient({
                     SKU {p.sku} ·{" "}
                     {outOfStock ? (
                       <span className="text-danger font-semibold">Tugagan</span>
+                    ) : inCartQty > 0 ? (
+                      <span className={left <= 0 ? "text-danger font-semibold" : "text-ink font-semibold"}>
+                        qoldi {formatQty(left)} {p.unitType.toLowerCase()} <span className="font-normal text-ink-soft">(savatda {inCartQty})</span>
+                      </span>
                     ) : (
                       `${formatQty(p.stockQty)} ${p.unitType.toLowerCase()}`
                     )}
@@ -687,6 +821,17 @@ export default function PosClient({
           )}
         </div>
       </div>
+
+      <NewClientModal
+        open={newClientOpen}
+        onClose={() => setNewClientOpen(false)}
+        onCreated={(cl) => {
+          pickClient({ id: cl.id, name: cl.name, phone: cl.phone });
+          setNewClientOpen(false);
+          setClientQuery("");
+          searchRef.current?.focus();
+        }}
+      />
 
       {/* Tranzaksiya - o'ngda */}
       <div id="pos-cart" className="panel p-4 md:p-5 flex flex-col min-w-0">
@@ -809,6 +954,18 @@ export default function PosClient({
                     )}
                   </button>
                 ))}
+                {canWrite && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setClientPanelOpen(false);
+                      setNewClientOpen(true);
+                    }}
+                    className="w-full mt-1 flex items-center gap-2 px-3 py-2 rounded-lg border border-dashed border-primary/50 text-primary text-sm font-semibold hover:bg-panel-2"
+                  >
+                    <UserPlus size={15} aria-hidden /> Yangi mijoz{clientQuery.trim() ? `: "${clientQuery.trim()}"` : ""}
+                  </button>
+                )}
                 {clientMatches.length === 0 && (
                   <p className="text-xs text-ink-soft text-center py-3" aria-live="polite">
                     {clientSearching ? "Qidirilmoqda..." : "Mijoz topilmadi"}
@@ -847,6 +1004,16 @@ export default function PosClient({
                     />
                   </span>
                 </div>
+                {lineErr[l.id] && (
+                  <p role="alert" className="mt-1 text-xs font-semibold text-danger">
+                    {lineErr[l.id]}
+                  </p>
+                )}
+                {isBelowMin(l.price, l.min) && (
+                  <p role="status" className="mt-1 text-xs font-semibold text-warning">
+                    Narx minimaldan past: eng kami {formatMoney(l.min, "UZS")}
+                  </p>
+                )}
               </div>
               <button
                 type="button"

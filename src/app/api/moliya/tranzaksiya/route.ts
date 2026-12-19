@@ -1,6 +1,7 @@
 import { handleError, jsonOk, requireApiPermission } from "@/lib/api";
 import { notifyPayment } from "@/lib/finance-notify";
-import { createPaymentBody, createPaymentsDetailed, logFinance } from "@/lib/finance";
+import { createPaymentBody, createPaymentsDetailed, logFinance, paymentInclude, toPaymentRow } from "@/lib/finance";
+import { prisma } from "@/lib/prisma";
 import { IN_TYPES, transactionNumber } from "@/lib/finance-core";
 
 // "Yangi to'lov": kirim, chiqim yoki hisoblar orasida ko'chirish. Bo'lish
@@ -35,7 +36,9 @@ export async function POST(req: Request) {
       }).catch((e) => console.error("[bot] to'lov xabari:", e));
     }
 
-    return jsonOk({ payment: main, payments: created, warnings });
+    // Chek uchun tayyor qator (qarz to'lovidan keyin chop etiladi)
+    const full = await prisma.payment.findUnique({ where: { id: main.id }, include: paymentInclude });
+    return jsonOk({ payment: main, payments: created, warnings, receipt: full ? toPaymentRow(full) : null });
   } catch (e) {
     return handleError(e);
   }

@@ -44,6 +44,17 @@ export function formatMoney(
   return `${sym}${val}${suffix}`;
 }
 
+/** Kartalar uchun: so'mda 1 mln dan katta summa qisqa ("100,1 mln so'm"), qolgani to'liq. To'liq summa title'da */
+export function formatMoneyRounded(amount: number | null | undefined, currency: string = "UZS"): string {
+  if (amount === null || amount === undefined || isNaN(amount) || currency !== "UZS") return formatMoney(amount, currency);
+  const a = Math.abs(amount);
+  const short = (d: number, unit: string) => `${+(amount / d).toFixed(1)} ${unit}`.replace(".", ",") + " so'm";
+  if (a >= 1e12) return short(1e12, "trln");
+  if (a >= 1e9) return short(1e9, "mlrd");
+  if (a >= 1e6) return short(1e6, "mln");
+  return formatMoney(amount, currency);
+}
+
 // Server UTC'da ishlaydi (Railway), lekin biznes O'zbekistonda —
 // timeZone ko'rsatilmasa server vaqti (UTC) chiqib, soat 5 soatga
 // noto'g'ri ko'rinadi (masalan 13:26 o'rniga 08:26).

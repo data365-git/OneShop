@@ -4,6 +4,7 @@ import PosClient from "./client";
 import { getSession, hasPermission } from "@/lib/auth";
 import { stockByProduct as loadStock } from "@/lib/stock";
 import { latestUsdRate } from "@/lib/finance";
+import { clientDebts, hasDebt } from "@/lib/debts";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +12,7 @@ export default async function PosPage() {
   const session = await getSession();
   const canWrite = !!session && hasPermission(session, "pos.write");
   const usdRate = await latestUsdRate("UZS");
-  const [products, stockMap, walkIn, clients, accounts, categories, recentOrders] = await Promise.all([
+  const [products, stockMap, walkIn, clients, accounts, categories, recentOrders, debtMap, openOrders] = await Promise.all([
     prisma.catalogProduct.findMany({
       // Faqat sotiladigan mahsulotlar — xomashyo kassada ko'rinmaydi
       where: { status: "active", isSellable: true },
@@ -24,6 +25,8 @@ export default async function PosPage() {
         basePriceCurrency: true,
         unitType: true,
         categoryId: true,
+        minPrice: true,
+        minPriceCurrency: true,
       },
       take: 5000,
     }),
@@ -64,7 +67,35 @@ export default async function PosPage() {
         },
       },
     }),
+    // Qarzdorlar paneli (bo'sh kassada): qarz buyurtmalardan - yagona hisob
+    clientDebts(prisma),
+    // Ochiq (yakunlanmagan, bekor qilinmagan) buyurtmalar
+    prisma.order.findMany({
+      where: { type: { not: "POS" }, status: { notIn: ["YAKUNLANDI", "CANCELLED", "DELIVERED"] } },
+      orderBy: { createdAt: "desc" },
+      take: 6,
+      select: {
+        id: true,
+        orderNumber: true,
+        status: true,
+        agreedAmount: true,
+        paidAmount: true,
+        orderCurrency: true,
+        clientNameSnapshot: true,
+        client: { select: { name: true } },
+      },
+    }),
   ]);
+  const debtorIds = [...debtMap.values()].filter((d) => hasDebt(d.byCurrency)).map((d) => d.clientId);
+  const debtorNames = debtorIds.length
+    ? await prisma.counterparty.findMany({ where: { id: { in: debtorIds }, deletedAt: null }, select: { id: true, name: true } })
+    : [];
+  const nameOf = new Map(debtorNames.map((c) => [c.id, c.name]));
+  const debtors = debtorIds
+    .filter((id) => nameOf.has(id))
+    .map((id) => ({ id, name: nameOf.get(id)!, debt: debtMap.get(id)!.byCurrency as Record<string, number>, orders: debtMap.get(id)!.orders }))
+    .sort((a, b) => (b.debt.UZS ?? 0) - (a.debt.UZS ?? 0) || (b.debt.USD ?? 0) - (a.debt.USD ?? 0))
+    .slice(0, 6);
 
   return (
     <div>
@@ -77,6 +108,16 @@ export default async function PosPage() {
         walkInId={walkIn?.id ?? null}
         clients={clients}
         accounts={accounts.map((a) => ({ id: a.id, name: a.name, currency: a.currency, type: a.type }))}
+        debtors={debtors}
+        debtorCount={debtorIds.length}
+        openOrders={openOrders.map((o) => ({
+          id: o.id,
+          orderNumber: o.orderNumber,
+          clientName: o.client?.name ?? o.clientNameSnapshot ?? "-",
+          remaining: Math.max(0, (o.agreedAmount ?? 0) - o.paidAmount),
+          currency: o.orderCurrency,
+          status: o.status,
+        }))}
         recentOrders={recentOrders.map((o) => ({
           id: o.id,
           orderNumber: o.orderNumber,

@@ -7,7 +7,7 @@ import EmptyState from "@/components/empty-state";
 import Pagination from "@/components/pagination";
 import { formatMoney } from "@/lib/utils";
 import { getSession, hasPermission } from "@/lib/auth";
-import { CreditCard, ArrowDownLeft, ArrowUpRight, AlertTriangle, Clock, CircleAlert, Repeat } from "lucide-react";
+import { CreditCard, ArrowDownLeft, ArrowUpRight, Clock, CircleAlert, Repeat } from "lucide-react";
 import { buildPaymentWhere, paymentInclude, toPaymentRow, type PaymentFilters } from "@/lib/finance";
 import { EFFECTIVE_PAYMENT_WHERE, IN_TYPES, OUT_TYPES, shiftDay, tashkentDayEnd, tashkentToday } from "@/lib/finance-core";
 import { loadFinanceOptions } from "@/lib/finance-options";
@@ -36,7 +36,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
   const effective: Prisma.PaymentWhereInput = { AND: [where, EFFECTIVE_PAYMENT_WHERE] };
 
   const soon = tashkentDayEnd(shiftDay(tashkentToday(), 3));
-  const [rows, totalCount, options, accounts, kirim, chiqim, pendingCount, noRateCount, noRateFirst, dueRecurring, activity, overduePlanned] =
+  const [rows, totalCount, options, accounts, kirim, chiqim, pendingCount, dueRecurring, activity, overduePlanned] =
     await Promise.all([
       prisma.payment.findMany({
         where,
@@ -58,8 +58,6 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
       prisma.payment.groupBy({ by: ["currency"], where: { AND: [effective, { type: { in: IN_TYPES } }] }, _sum: { amount: true } }),
       prisma.payment.groupBy({ by: ["currency"], where: { AND: [effective, { type: { in: OUT_TYPES } }] }, _sum: { amount: true } }),
       prisma.payment.count({ where: { deletedAt: null, status: "PENDING" } }),
-      prisma.payment.count({ where: buildPaymentWhere({ norate: "1" }) }),
-      prisma.payment.findFirst({ where: buildPaymentWhere({ norate: "1" }), select: { id: true } }),
       prisma.recurringPayment.findMany({ where: { isActive: true, nextDueOn: { lte: soon } }, select: { id: true } }),
       accountActivity(),
       // Muddati o'tgan, hali to'lanmagan rejalangan to'lovlar
@@ -97,17 +95,6 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
       detail: "Ular balansga kirmaydi - tekshirib, holatini o'zgartiring",
       href: "/moliya/tranzaksiyalar?status=PENDING",
       action: "Ko'rsatish",
-    });
-  }
-  if (noRateCount > 0) {
-    alerts.push({
-      key: "norate",
-      tone: "warning",
-      icon: <AlertTriangle size={16} />,
-      title: `${noRateCount} ta operatsiyada kurs kiritilmagan`,
-      detail: "Ular dollar hisobiga kirmaydi - qatorni bosib, kursini yozing",
-      href: noRateCount === 1 && noRateFirst ? `/moliya/tranzaksiyalar?norate=1&open=${noRateFirst.id}` : "/moliya/tranzaksiyalar?norate=1",
-      action: noRateCount === 1 ? "Operatsiyani ochish" : "Shu operatsiyalarni ko'rsatish",
     });
   }
   if (overduePlanned > 0) {
@@ -178,7 +165,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
           <p className="text-[11px] font-bold text-ink-soft uppercase tracking-wider">Jami balans</p>
           <p className="sr-only">Faol hisoblardagi hozirgi qoldiq, filtrga bog&apos;liq emas</p>
           <p className="text-[26px] font-extrabold text-ink tabular-nums mt-1 leading-none">
-            <AnimatedNumber value={primaryTotal} kind="money" currency={primary} />
+            <AnimatedNumber value={primaryTotal} kind="money" currency={primary} rounded />
           </p>
           {totals.length > 1 && (
             <p className="mt-2.5 text-xs text-ink-soft tabular-nums">
@@ -198,7 +185,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
               <span className="text-[11px] font-bold text-ink-soft uppercase tracking-wider">Kirim</span>
             </div>
             <p className="text-lg font-bold text-success tabular-nums mt-1.5 leading-none">
-              <AnimatedNumber value={sumFor(kirim, primary)} kind="money" currency={primary} />
+              <AnimatedNumber value={sumFor(kirim, primary)} kind="money" currency={primary} rounded />
             </p>
             <p className="text-[11px] text-ink-soft mt-1">{hasFilters ? "Filtr bo'yicha" : "Barcha vaqt"}</p>
           </div>
@@ -210,7 +197,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
               <span className="text-[11px] font-bold text-ink-soft uppercase tracking-wider">Chiqim</span>
             </div>
             <p className="text-lg font-bold text-danger tabular-nums mt-1.5 leading-none">
-              <AnimatedNumber value={sumFor(chiqim, primary)} kind="money" currency={primary} />
+              <AnimatedNumber value={sumFor(chiqim, primary)} kind="money" currency={primary} rounded />
             </p>
             <p className="text-[11px] text-ink-soft mt-1">{hasFilters ? "Filtr bo'yicha" : "Barcha vaqt"}</p>
           </div>
