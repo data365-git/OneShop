@@ -9,6 +9,18 @@ export function formatNumber(n: number | null | undefined): string {
   return new Intl.NumberFormat("ru-RU").format(n);
 }
 
+/**
+ * Miqdor (dona, kg, metr): ortiqcha nolsiz va suzuvchi nuqta shovqinisiz.
+ * 1.00000 -> 1, 0.30000000000000004 -> 0,3, "0012" -> 12, 1000 -> 1 000.
+ * Buyurtma, ombor, kirim va hisobotlarda miqdorni faqat shu funksiya bilan ko'rsating.
+ */
+export function formatQty(value: number | string | null | undefined, maxDecimals = 4): string {
+  if (value === null || value === undefined || value === "") return "-";
+  const n = typeof value === "number" ? value : Number(String(value).replace(/\s/g, "").replace(",", "."));
+  if (!Number.isFinite(n)) return "-";
+  return new Intl.NumberFormat("ru-RU", { maximumFractionDigits: maxDecimals }).format(n === 0 ? 0 : n);
+}
+
 export function formatMoney(
   amount: number | null | undefined,
   currency: string = "UZS"
@@ -25,7 +37,8 @@ export function formatMoney(
     currency === "UZS"
       ? new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 }).format(amount)
       : new Intl.NumberFormat("en-US", {
-          minimumFractionDigits: 2,
+          // Butun summa kasrsiz ($12), kasrli bo'lsa 2 xona ($12.50): "$12.00" kabi ortiqcha nol yo'q
+          minimumFractionDigits: Number.isInteger(Math.round(amount * 100) / 100) ? 0 : 2,
           maximumFractionDigits: 2,
         }).format(amount);
   return `${sym}${val}${suffix}`;

@@ -4,6 +4,7 @@
 // Yengil, mustaqil bo'lim - ombor qoldig'iga (partiya/rulon) ta'sir qilmaydi.
 
 import { useRef, useState } from "react";
+import { formatQty } from "@/lib/utils";
 import { Label } from "@/components/field";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -172,7 +173,7 @@ export default function RemnantsSection({
         <div>
           <h3 className="font-bold text-[15px]">Qoldiq bo&apos;laklar ({remnants.length})</h3>
           <p className="text-xs text-ink-soft mt-0.5">
-            Bo&apos;sh: {availableCount} ta - jami {availableArea.toFixed(2)} m²
+            Bo&apos;sh: {availableCount} ta - jami {formatQty(availableArea, 2)} m²
           </p>
         </div>
         {canWrite && (
@@ -196,7 +197,7 @@ export default function RemnantsSection({
                       {r.widthMm} x {r.lengthMm} mm
                     </span>
                     <span className="block text-xs text-ink-soft tabular-nums">
-                      {r.areaM2.toFixed(2)} m²
+                      {formatQty(r.areaM2, 2)} m²
                       {r.usedInOrderId && (
                         <>
                           {" - "}
@@ -301,11 +302,11 @@ export default function RemnantsSection({
                   <div>
                     <Label required className={LABEL}>Uzunligi (mm)</Label>
                     <DecimalInput value={length} onChange={setLength} ariaLabel="Uzunligi, millimetr" />
-                    {num(length) != null && <p className="text-[11px] text-ink-soft mt-1 tabular-nums">= {(num(length)! / 1000).toFixed(2)} m</p>}
+                    {num(length) != null && <p className="text-[11px] text-ink-soft mt-1 tabular-nums">= {formatQty(num(length)! / 1000, 2)} m</p>}
                   </div>
                 </div>
                 {num(width) != null && num(length) != null && (
-                  <p className="text-xs text-ink-soft">Yuzasi: {((num(width)! * num(length)!) / 1e6).toFixed(2)} m²</p>
+                  <p className="text-xs text-ink-soft">Yuzasi: {formatQty((num(width)! * num(length)!) / 1e6, 2)} m²</p>
                 )}
                 {modal.kind === "add" && rolls.length > 0 && (
                   <div>

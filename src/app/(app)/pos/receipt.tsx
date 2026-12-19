@@ -3,7 +3,7 @@
 import { createPortal } from "react-dom";
 import { Printer } from "lucide-react";
 import Modal from "@/components/modal";
-import { formatMoney } from "@/lib/utils";
+import { formatMoney, formatQty } from "@/lib/utils";
 
 export interface PosReceipt {
   shopName: string;
@@ -57,7 +57,7 @@ function Paper({ r }: { r: PosReceipt }) {
         {r.items.map((it, i) => (
           <div key={i}>
             <p className="break-words">{it.name}</p>
-            <Row label={`${it.quantity} x ${m(it.unitPrice)}`} value={m(it.quantity * it.unitPrice)} />
+            <Row label={`${formatQty(it.quantity)} x ${m(it.unitPrice)}`} value={m(it.quantity * it.unitPrice)} />
           </div>
         ))}
       </div>

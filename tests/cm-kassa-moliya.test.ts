@@ -58,6 +58,6 @@ describe("katta summa yaxlitlash (OS-229)", () => {
     expect(formatMoneyRounded(2_500_000_000)).toBe("2,5 mlrd so'm");
     expect(formatMoneyRounded(-3_000_000)).toBe("-3 mln so'm");
     expect(formatMoneyRounded(245_000)).toBe(formatMoney(245_000));
-    expect(formatMoneyRounded(1_500_000, "USD")).toBe("$1,500,000.00");
+    expect(formatMoneyRounded(1_500_000, "USD")).toBe("$1,500,000");
   });
 });

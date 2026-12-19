@@ -6,7 +6,7 @@ import PageHeader from "@/components/page-header";
 import PageSettings from "@/components/page-settings";
 import LinkPending from "@/components/link-pending";
 import EmptyState from "@/components/empty-state";
-import { cn, formatMoney } from "@/lib/utils";
+import { cn, formatMoney, formatQty } from "@/lib/utils";
 import { orderStatusLabel, unitTypeLabel } from "@/lib/labels";
 import {
   REPORT_PERIODS,
@@ -23,6 +23,7 @@ import {
 } from "@/lib/reports";
 import { ChevronRight, Users, BarChart3, ArrowUpRight } from "lucide-react";
 import type { Currency } from "@prisma/client";
+import { countCancelReasons } from "@/lib/order-cancel";
 
 export const dynamic = "force-dynamic";
 
@@ -53,6 +54,16 @@ export default async function ReportsPage({
     salesByBranch(range),
     lateEmployeesReport(range),
   ]);
+
+  // Bekor qilish sabablari (hozir bekor holatdagi buyurtmalar, davr ichida bekor qilinganlar)
+  const [cancelRows, cancelCatalog] = await Promise.all([
+    prisma.orderStatusHistory.findMany({
+      where: { toStatus: "CANCELLED", changedAt: { gte: range.from, lte: range.to }, order: { status: "CANCELLED" } },
+      select: { reasonCode: true },
+    }),
+    prisma.cancelReason.findMany({ select: { code: true, label: true } }),
+  ]);
+  const cancelStats = countCancelReasons(cancelRows, cancelCatalog);
 
   const [sellers, products] = await Promise.all([
     sellerRows.length
@@ -352,7 +363,7 @@ export default async function ReportsPage({
                       </td>
                       <td className="px-5 py-2.5 text-ink-soft">{p.sku}</td>
                       <td className="px-5 py-2.5 text-right font-bold tabular-nums whitespace-nowrap">
-                        {+p.qty.toFixed(2)} {unitTypeLabel[p.unit]}
+                        {formatQty(p.qty, 2)} {unitTypeLabel[p.unit]}
                       </td>
                       <td className="px-5 py-2.5 text-right tabular-nums whitespace-nowrap">{formatMoney(p.revenue, "UZS")}</td>
                     </tr>
@@ -363,6 +374,35 @@ export default async function ReportsPage({
           )}
         </section>
       </div>
+
+      <section className="panel overflow-hidden mt-4">
+        <h2 className="px-5 py-3 border-b border-border font-bold text-[15px] flex items-center justify-between">
+          Bekor qilish sabablari
+          <span className="chip bg-slate-100 text-slate-700 tabular-nums">{cancelRows.length} ta</span>
+        </h2>
+        {cancelStats.length === 0 ? (
+          <p className="px-5 py-4 text-[13px] text-ink-soft">Bu davrda bekor qilingan buyurtma yo&apos;q.</p>
+        ) : (
+          <table className="w-full text-[13px]">
+            <thead>
+              <tr className={th}>
+                <th className="text-left px-5 py-2">Sabab</th>
+                <th className="text-right px-5 py-2">Buyurtmalar</th>
+                <th className="text-right px-5 py-2">Ulushi</th>
+              </tr>
+            </thead>
+            <tbody>
+              {cancelStats.map((c) => (
+                <tr key={c.code} className="border-b border-border last:border-0">
+                  <td className="px-5 py-2.5 font-semibold">{c.label}</td>
+                  <td className="px-5 py-2.5 text-right tabular-nums">{c.count}</td>
+                  <td className="px-5 py-2.5 text-right tabular-nums text-ink-soft">{Math.round((c.count / cancelRows.length) * 100)}%</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
     </div>
   );
 }

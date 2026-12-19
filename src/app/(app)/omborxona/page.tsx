@@ -9,7 +9,7 @@ import ClickableRow from "@/components/clickable-row";
 import ListToolbar from "@/components/list-toolbar";
 import Pagination from "@/components/pagination";
 import { AlertTriangle, Package } from "lucide-react";
-import { formatDate } from "@/lib/utils";
+import { formatDate, formatQty } from "@/lib/utils";
 import type { Currency, Prisma, UnitType } from "@prisma/client";
 import type { ProductFormProduct } from "../katalog/product-form-modal";
 import { loadForecast, daysLeftText, runoutChip, stockLevel, type ForecastRow } from "@/lib/forecast";
@@ -460,7 +460,7 @@ export default async function WarehousePage({ searchParams }: { searchParams: Pr
                             className={`chip ${runoutChip[fc.status]}`}
                             title={
                               fc.runOutDate
-                                ? `Taxminiy tugash sanasi: ${formatDate(fc.runOutDate)}. Kuniga ~${+fc.dailyRate.toFixed(2)} ${p.unitType.toLowerCase()}${fc.lowConfidence ? " (ma'lumot kam - taxminiy)" : ""}`
+                                ? `Taxminiy tugash sanasi: ${formatDate(fc.runOutDate)}. Kuniga ~${formatQty(fc.dailyRate, 2)} ${p.unitType.toLowerCase()}${fc.lowConfidence ? " (ma'lumot kam - taxminiy)" : ""}`
                                 : "Oxirgi 30 kunda iste'mol yozilmagan"
                             }
                           >

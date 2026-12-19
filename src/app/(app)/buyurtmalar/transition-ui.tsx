@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
-import { Label } from "@/components/field";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Label, RequiredMark } from "@/components/field";
 import type { Currency, OrderStatus, OrderType } from "@prisma/client";
 import Modal from "@/components/modal";
 import { useDialog } from "@/components/use-dialog";
@@ -10,6 +10,15 @@ import { canTransition, debtConfirmText, debtToAcknowledge } from "@/lib/state-m
 import { useDeliveryPrompt } from "./delivery-modal";
 import { formatMoney } from "@/lib/utils";
 import { toast } from "@/components/toast";
+import { CANCEL_REASON_OTHER } from "@/lib/order-cancel";
+
+interface ReasonOpt {
+  code: string;
+  label: string;
+}
+
+// Sabablar katalogi bir marta yuklanadi (kanban va tafsilot bir xil oynadan foydalanadi)
+let reasonsCache: ReasonOpt[] | null = null;
 
 // Oddiy oldinga/orqaga o'tishda tasdiq so'ralmaydi (kuniga yuzlab marta bo'ladi).
 // Tasdiq faqat qaytib bo'lmaydigan yoki oqibatli o'tishlarda: yakunlash, bekor qilish, qayta tiklash.
@@ -34,9 +43,32 @@ export function useOrderTransition() {
   const { confirm, alert, Dialog } = useDialog();
   const { askDelivery, DeliveryDialog } = useDeliveryPrompt();
   const [cancel, setCancel] = useState<TransitionTarget | null>(null);
-  const [reason, setReason] = useState("");
+  const [reasonCode, setReasonCode] = useState("");
+  const [note, setNote] = useState("");
   const [error, setError] = useState("");
+  const [reasons, setReasons] = useState<ReasonOpt[]>(reasonsCache ?? []);
+  const [reasonsError, setReasonsError] = useState(false);
   const resolver = useRef<((r: string | null) => void) | null>(null);
+  /** Oxirgi bekor qilish: sabab kodi va izoh (send() serverga shu bilan yuboradi) */
+  const lastCancel = useRef<{ reasonCode: string; reasonNote: string } | null>(null);
+
+  useEffect(() => {
+    if (!cancel || reasonsCache) return;
+    let live = true;
+    fetch("/api/cancel-reasons")
+      .then((r) => r.json())
+      .then((d) => {
+        if (!live) return;
+        if (d?.ok) {
+          reasonsCache = d.data.reasons as ReasonOpt[];
+          setReasons(reasonsCache);
+        } else setReasonsError(true);
+      })
+      .catch(() => live && setReasonsError(true));
+    return () => {
+      live = false;
+    };
+  }, [cancel]);
 
   const closeCancel = useCallback((r: string | null) => {
     resolver.current?.(r);
@@ -49,11 +81,14 @@ export function useOrderTransition() {
     async (o: TransitionTarget, to: OrderStatus): Promise<{ reason?: string; acknowledgeDebt?: boolean } | null> => {
       if (to === "CANCELLED") {
         const r = await new Promise<string | null>((resolve) => {
-          setReason("");
+          setReasonCode("");
+          setNote("");
           setError("");
+          setReasonsError(false);
           resolver.current = resolve;
           setCancel(o);
         });
+        // Matn (tarix/toast uchun) + kod va izoh alohida: send() ularni serverga yuboradi
         return r === null ? null : { reason: r };
       }
       if (o.status === "CANCELLED") {
@@ -110,7 +145,15 @@ export function useOrderTransition() {
           const res = await fetch(`/api/orders/${id}/transition`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ to: target, reason: reasonText, stageId: toStage ?? undefined, acknowledgeDebt: acknowledgeDebt || undefined }),
+            body: JSON.stringify({
+              to: target,
+              reason: reasonText,
+              stageId: toStage ?? undefined,
+              acknowledgeDebt: acknowledgeDebt || undefined,
+              ...(target === "CANCELLED" && lastCancel.current
+                ? { reasonCode: lastCancel.current.reasonCode, reasonNote: lastCancel.current.reasonNote || undefined }
+                : {}),
+            }),
           });
           const data = await res.json().catch(() => null);
           if (!data?.ok) {
@@ -131,6 +174,7 @@ export function useOrderTransition() {
       };
 
       if (!(await post(to, why, stageId))) return false;
+      if (to === "CANCELLED") lastCancel.current = null;
 
       const from = undo?.from;
       const canUndo =
@@ -181,11 +225,17 @@ export function useOrderTransition() {
               type="button"
               className="btn-danger"
               onClick={() => {
-                if (reason.trim().length < 3) {
-                  setError("Bekor qilish sababini yozing");
+                if (!reasonCode) {
+                  setError("Bekor qilish sababini ro'yxatdan tanlang");
                   return;
                 }
-                closeCancel(reason.trim());
+                if (reasonCode === CANCEL_REASON_OTHER && note.trim().length < 3) {
+                  setError("\"Boshqa\" sababni tanlasangiz, izohda sababni yozing");
+                  return;
+                }
+                lastCancel.current = { reasonCode, reasonNote: note.trim() };
+                const label = reasons.find((r) => r.code === reasonCode)?.label ?? reasonCode;
+                closeCancel(note.trim() ? `${label}: ${note.trim()}` : label);
               }}
             >
               Buyurtmani bekor qilish
@@ -208,22 +258,53 @@ export function useOrderTransition() {
               )}
               <li>Buyurtma mijoz qarzidan chiqadi. Keyin uni &laquo;Qayta tiklash&raquo; mumkin.</li>
             </ul>
+            <fieldset aria-invalid={!!error && !reasonCode}>
+              <legend className="block text-xs font-bold text-ink-soft mb-1">Sabab <RequiredMark /></legend>
+              {reasonsError && (
+                <p role="alert" className="text-xs text-danger mb-1">
+                  Sabablar ro&apos;yxatini yuklab bo&apos;lmadi. Oynani yopib, qayta oching.
+                </p>
+              )}
+              {reasons.length === 0 && !reasonsError && <p className="text-xs text-ink-soft">Yuklanmoqda...</p>}
+              <div className="grid grid-cols-1 gap-1.5">
+                {reasons.map((r) => (
+                  <label
+                    key={r.code}
+                    className={`flex items-center gap-2 rounded-xl border px-3 py-2 cursor-pointer text-sm ${
+                      reasonCode === r.code ? "border-primary bg-primary/5 font-semibold" : "border-border bg-panel hover:border-primary/40"
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="cancel-reason"
+                      value={r.code}
+                      checked={reasonCode === r.code}
+                      onChange={() => {
+                        setReasonCode(r.code);
+                        setError("");
+                      }}
+                      className="accent-[var(--primary)]"
+                    />
+                    {r.label}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
             <label className="block">
-              <Label required className="block text-xs font-bold text-ink-soft mb-1">Sabab</Label>
+              <Label required={reasonCode === CANCEL_REASON_OTHER} className="block text-xs font-bold text-ink-soft mb-1">Izoh</Label>
               <textarea
-                autoFocus
-                aria-invalid={!!error}
-                value={reason}
+                value={note}
                 onChange={(e) => {
-                  setReason(e.target.value);
+                  setNote(e.target.value);
                   setError("");
                 }}
-                rows={3}
+                rows={2}
+                maxLength={500}
                 className="w-full rounded-xl border border-border bg-panel px-3 py-2 text-sm"
-                placeholder="Masalan: mijoz rad etdi"
+                placeholder={reasonCode === CANCEL_REASON_OTHER ? "Sababni yozing" : "Ixtiyoriy: qo'shimcha tushuntirish"}
               />
-              {error && <span role="alert" className="text-xs text-danger">{error}</span>}
             </label>
+            {error && <p role="alert" className="text-xs text-danger">{error}</p>}
           </div>
         )}
       </Modal>

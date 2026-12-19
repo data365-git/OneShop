@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { getSession, hasPermission } from "@/lib/auth";
 import { sellerScope } from "../../helpers";
 import { NextResponse } from "next/server";
+import { formatQty } from "@/lib/utils";
 
 // Nakladnoy - HTML sifatida qaytariladi.
 // Brauzer o'zi Ctrl+P → "Save as PDF" bilan PDF'ga aylantiradi.
@@ -40,8 +41,9 @@ export async function GET(
     0
   );
   const cur = order.orderCurrency;
+  // So'm butun songa yaxlitlanadi; dollar/yevro kasri (sent) yo'qolmasin, lekin ortiqcha nolsiz
   const fmt = (n: number) =>
-    new Intl.NumberFormat("ru-RU").format(Math.round(n));
+    cur === "UZS" ? new Intl.NumberFormat("ru-RU").format(Math.round(n)) : formatQty(n, 2);
   const fmtDate = (d: Date | null | undefined) =>
     d
       ? new Intl.DateTimeFormat("uz-UZ", {
@@ -142,7 +144,7 @@ export async function GET(
       <tr>
         <td>${i + 1}</td>
         <td>${it.productNameSnapshot}</td>
-        <td class="num">${fmt(it.quantity)}</td>
+        <td class="num">${formatQty(it.quantity)}</td>
         <td>${it.unitType.toLowerCase()}</td>
         <td class="num">${fmt(it.unitPrice)} ${cur}</td>
         <td class="num">${fmt(it.quantity * it.unitPrice)} ${cur}</td>

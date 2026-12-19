@@ -157,7 +157,7 @@ export default async function ClientsPage({
             label: "Turi",
             options: [
               { value: "RETAIL", label: "Chakana" },
-              { value: "RESELLER", label: "Ulgurji" },
+              { value: "RESELLER", label: customerKindLabel.RESELLER },
             ],
           },
           { key: "debt", label: "Qarz", options: [{ value: "1", label: "Faqat qarzdorlar" }] },

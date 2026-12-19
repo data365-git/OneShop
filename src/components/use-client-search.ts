@@ -7,6 +7,8 @@ export interface ClientSearchOption {
   id: string;
   name: string;
   phone: string | null;
+  /** Mijoz kompaniyasi (ism alohida); qidiruv ham shu bo'yicha */
+  companyName?: string | null;
 }
 
 /**
@@ -44,7 +46,11 @@ export function useClientSearch<T extends ClientSearchOption>(local: T[], query:
     const lq = q.toLowerCase();
     if (!lq) return local as ClientSearchOption[];
     const own: ClientSearchOption[] = local.filter(
-      (c) => c.name.toLowerCase().includes(lq) || (c.phone ?? "").toLowerCase().includes(lq) || phoneMatches(c.phone, q)
+      (c) =>
+        c.name.toLowerCase().includes(lq) ||
+        (c.companyName ?? "").toLowerCase().includes(lq) ||
+        (c.phone ?? "").toLowerCase().includes(lq) ||
+        phoneMatches(c.phone, q)
     );
     if (!remote || remote.q !== q) return own;
     const seen = new Set(own.map((c) => c.id));

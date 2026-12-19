@@ -6,6 +6,7 @@ import { ApiError, handleError, jsonErr, jsonOk, requireApiPermission } from "@/
 import { generateOrderNumber } from "@/lib/utils";
 import { notifyGroup, escape } from "@/lib/telegram";
 import { computeTotals } from "./calc";
+import { ExtraItem, extraColumns } from "./extras";
 import {
   assertCreditLimit,
   findOrderByIdemKey,
@@ -54,9 +55,7 @@ const CreateOrder = z.object({
   // qo'shilmaydi va Moliyaga AVTOMATIK yozilmaydi (ma'lumot uchun). Pulni
   // Moliyaga buyurtma sahifasidagi "Xarajatni Moliyaga yozish" tugmasi bilan
   // kiritiladi.
-  additionalItems: z
-    .array(z.object({ name: z.string().min(1), amount: z.number().min(0) }))
-    .optional(),
+  additionalItems: z.array(ExtraItem).optional(),
   items: z
     .array(
       z.object({
@@ -265,7 +264,7 @@ export async function POST(req: Request) {
           },
           additionalItems: {
             create: (body.additionalItems ?? []).map((it) => ({
-              name: it.name,
+              ...extraColumns(it),
               quantity: 1,
               unitPrice: it.amount,
               totalPrice: it.amount,

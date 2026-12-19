@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
 import PriceLines, { type PriceLine } from "@/components/price-lines";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { formatMoney } from "@/lib/utils";
+import { formatMoney, formatQty } from "@/lib/utils";
 import AnimatedNumber from "@/components/animated-number";
 import { caretToEnd, typeaheadChar, useClientSearch } from "@/components/use-client-search";
 import {
@@ -338,7 +338,7 @@ export default function PosClient({
     }
     const inCart = lines.find((l) => l.id === p.id)?.quantity ?? 0;
     if (inCart + 1 > p.stockQty) {
-      const msg = `Omborda faqat ${p.stockQty} ${p.unitType.toLowerCase()} bor`;
+      const msg = `Omborda faqat ${formatQty(p.stockQty)} ${p.unitType.toLowerCase()} bor`;
       if (inCart > 0) flagLine(p.id, msg);
       else toast.error(`"${p.name}": ${msg}.`);
       return;
@@ -770,10 +770,10 @@ export default function PosClient({
                       <span className="text-danger font-semibold">Tugagan</span>
                     ) : inCartQty > 0 ? (
                       <span className={left <= 0 ? "text-danger font-semibold" : "text-ink font-semibold"}>
-                        qoldi {left} {p.unitType.toLowerCase()} <span className="font-normal text-ink-soft">(savatda {inCartQty})</span>
+                        qoldi {formatQty(left)} {p.unitType.toLowerCase()} <span className="font-normal text-ink-soft">(savatda {inCartQty})</span>
                       </span>
                     ) : (
-                      `${p.stockQty} ${p.unitType.toLowerCase()}`
+                      `${formatQty(p.stockQty)} ${p.unitType.toLowerCase()}`
                     )}
                   </p>
                   <PriceLines lines={p.priceLines ?? []} only={["ULGURJI", "DONA", "MINIMAL"]} />
@@ -999,7 +999,7 @@ export default function PosClient({
                     className="w-24 px-1.5 py-1 rounded-md border border-border bg-panel text-xs text-right"
                   />
                   <span className="text-xs text-ink-soft">
-                    &times; {l.quantity} ={" "}
+                    &times; {formatQty(l.quantity)} ={" "}
                     <AnimatedNumber
                       value={l.price * l.quantity}
                       kind="money"

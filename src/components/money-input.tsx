@@ -36,14 +36,20 @@ interface MoneyInputProps {
   invalid?: boolean;
 }
 
-function sanitize(input: string, decimals: boolean, allowNegative: boolean): string {
+/** Boshidagi ortiqcha nollar olib tashlanadi: "0012" -> "12", "00.5" -> "0.5" */
+function trimLeadingZeros(int: string): string {
+  return int.replace(/^0+(?=\d)/, "");
+}
+
+export function sanitize(input: string, decimals: boolean, allowNegative: boolean): string {
   const neg = allowNegative && /^\s*[-−]/.test(input);
   let body: string;
-  if (!decimals) body = input.replace(/[^\d]/g, "");
+  if (!decimals) body = trimLeadingZeros(input.replace(/[^\d]/g, ""));
   else {
     const cleaned = input.replace(",", ".").replace(/[^\d.]/g, "");
     const [int, ...rest] = cleaned.split(".");
-    body = rest.length === 0 ? int : `${int}.${rest.join("").slice(0, 2)}`;
+    const head = trimLeadingZeros(int);
+    body = rest.length === 0 ? head : `${head}.${rest.join("").slice(0, 2)}`;
   }
   return neg ? `-${body}` : body;
 }

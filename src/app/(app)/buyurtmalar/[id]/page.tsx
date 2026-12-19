@@ -17,8 +17,9 @@ import { transactionNumber } from "@/lib/finance-core";
 import OrderPaymentButton from "@/components/finance/order-payment-button";
 import { sellerScope } from "@/app/api/orders/helpers";
 import { remaining as remainingOf } from "@/app/api/orders/calc";
-import { OrderActions, ExpenseToFinance } from "./order-actions";
-import { cn, formatPhone } from "@/lib/utils";
+import { OrderActions, ExpenseToFinance, BookExpense } from "./order-actions";
+import { cn, formatPhone, formatQty } from "@/lib/utils";
+import { kindLabel, payerLabel, type ExpensePayer } from "@/lib/order-expense";
 import StageStepper from "./stage-stepper";
 import LogisticsPanel from "./logistics-panel";
 import LinkedTasks from "@/components/tasks/linked-tasks";
@@ -37,7 +38,7 @@ export default async function OrderDetailPage({
 }) {
   const { id } = await params;
   const session = await getSession();
-  const [order, driverEmployees] = await Promise.all([
+  const [order, driverEmployees, editLogs] = await Promise.all([
     prisma.order.findFirst({
       where: { id, ...sellerScope(session) },
       include: {
@@ -55,8 +56,17 @@ export default async function OrderDetailPage({
       include: { counterparty: { select: { name: true, phone: true } } },
       orderBy: { counterparty: { name: "asc" } },
     }),
+    prisma.orderEditLog.findMany({ where: { orderId: id }, orderBy: { changedAt: "desc" } }),
   ]);
   if (!order) notFound();
+  // Holat tarixida "kim": foydalanuvchi ismi
+  const historyUserIds = [...new Set(order.statusHistory.map((h) => h.changedById).filter((v): v is string => !!v))];
+  const historyUsers = new Map(
+    (historyUserIds.length
+      ? await prisma.user.findMany({ where: { id: { in: historyUserIds } }, select: { id: true, name: true } })
+      : []
+    ).map((u) => [u.id, u.name])
+  );
 
   const drivers = driverEmployees.map((e) => ({
     id: e.counterpartyId,
@@ -144,6 +154,9 @@ export default async function OrderDetailPage({
         ) : (
           <p className="font-bold text-ink truncate">{clientName}</p>
         )}
+        {order.client?.companyName && (
+          <p className="text-xs text-ink-soft truncate">{order.client.companyName}</p>
+        )}
         {clientPhone && (
           <a href={`tel:${clientPhone}`} className="inline-flex items-center gap-1 text-xs text-ink-soft hover:text-primary tabular-nums">
             <Phone size={11} /> {formatPhone(clientPhone)}
@@ -228,7 +241,7 @@ export default async function OrderDetailPage({
                   )}
                 </td>
                 <td className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap">
-                  {it.quantity} {unitTypeLabel[it.unitType as keyof typeof unitTypeLabel] ?? it.unitType.toLowerCase()}
+                  {formatQty(it.quantity)} {unitTypeLabel[it.unitType as keyof typeof unitTypeLabel] ?? it.unitType.toLowerCase()}
                 </td>
                 <td className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap text-ink-soft hidden sm:table-cell">{formatMoney(it.unitPrice, it.currency)}</td>
                 <td className="px-5 py-2.5 text-right tabular-nums whitespace-nowrap font-semibold">
@@ -260,6 +273,11 @@ export default async function OrderDetailPage({
         {order.taxRate > 0 &&
           totalRow(`QQS ${Number(order.taxRate.toFixed(2))}%`, formatMoney(taxAmount, cur))}
         {totalRow("Jami", formatMoney(order.agreedAmount ?? 0, cur), "pt-2 mt-1 border-t border-border text-ink font-extrabold text-[15px]")}
+        {order.overpaidAmount > 0.009 &&
+          totalRow(
+            <span title="Tahrirdan keyin jami kamaydi. Ortiqcha qism mijozda avans bo'lib turibdi.">Ortiqcha to&apos;lov (avans)</span>,
+            <span className="text-warning font-semibold">{formatMoney(order.overpaidAmount, cur)}</span>
+          )}
         {additionalTotal > 0 && (
           <p className="text-[11px] text-right mt-2">
             Qo&apos;shimcha xarajatlar (Jamiga kirmaydi, ma&apos;lumot uchun): {formatMoney(additionalTotal, cur)}
@@ -374,47 +392,81 @@ export default async function OrderDetailPage({
     </section>
   );
 
-  // Buyurtma ma'lumotidagi xarajatlar (qo'shimcha xarajat, yetkazish) Moliyaga
-  // o'zi yozilmaydi - kerak bo'lsa shu yerdan "Chiqim" sifatida kiritiladi
-  const expenseItems: { label: string; amount: number; description: string }[] = [];
-  if (additionalTotal > 0)
-    expenseItems.push({
-      label: "Qo'shimcha xarajatlarni Moliyaga yozish",
-      amount: additionalTotal,
-      description: `${order.orderNumber}: ${order.additionalItems.map((a) => a.name).join(", ")}`,
-    });
-  if ((order.deliveryCost ?? 0) > 0)
-    expenseItems.push({
-      label: "Yetkazish xarajatini Moliyaga yozish",
-      amount: order.deliveryCost ?? 0,
-      description: `${order.orderNumber}: yetkazish xarajati`,
-    });
-  const expensesCard = expenseItems.length > 0 && (
-    <section className="panel p-5">
-      <h2 className="font-bold text-[15px] mb-1">Xarajatlar - ma&apos;lumot uchun</h2>
-      <p className="text-xs text-ink-soft mb-3">
-        Qo&apos;shimcha xarajat va yetkazish narxi buyurtmada faqat yozib qo&apos;yiladi, Moliyaga avtomatik
-        tushmaydi. Haqiqatda pul to&apos;langan bo&apos;lsa, quyidagi tugma bilan chiqim sifatida yozing.
+  // Buyurtma xarajatlari: kim to'laydi (mijoz / kompaniya), kimga, Moliyada yozilganmi.
+  // Kompaniya hisobidagi xarajat bir bosishli tasdiq bilan Moliyaga chiqim bo'lib tushadi.
+  const hasDeliveryCost = (order.deliveryCost ?? 0) > 0;
+  const expensesCard = (order.additionalItems.length > 0 || hasDeliveryCost) && (
+    <section className="panel overflow-hidden">
+      <h2 className="px-5 py-3 border-b border-border font-bold text-[15px]">Xarajatlar</h2>
+      <p className="px-5 pt-3 text-xs text-ink-soft">
+        Mijoz zimmasidagi xarajat faqat ma&apos;lumot uchun. Kompaniya hisobidan to&apos;langan xarajat
+        &laquo;Moliyaga yozish&raquo; bilan chiqim sifatida yoziladi va kimga to&apos;langani saqlanadi.
       </p>
-      <div className="flex flex-wrap gap-2">
-        {canFinance && financeOptions ? (
-          expenseItems.map((e) => (
-            <ExpenseToFinance
-              key={e.label}
-              options={financeOptions}
-              label={`${e.label} (${formatMoney(e.amount, cur)})`}
-              amount={e.amount}
-              description={e.description}
-            />
-          ))
-        ) : (
-          expenseItems.map((e) => (
-            <span key={e.label} className="chip bg-slate-100 text-slate-700 tabular-nums">
-              {e.label.split(" ")[0]}: {formatMoney(e.amount, cur)}
-            </span>
-          ))
+      <ul className="divide-y divide-border">
+        {order.additionalItems.map((a) => {
+          const payer = (a.paidBy === "COMPANY" ? "COMPANY" : "CLIENT") as ExpensePayer;
+          const booked = order.payments.find((p) => p.id === a.expensePaymentId);
+          return (
+            <li key={a.id} className="px-5 py-3 flex flex-wrap items-center justify-between gap-2 text-[13px]">
+              <div className="min-w-0">
+                <p className="font-semibold">
+                  {kindLabel(a.kind, a.name)}
+                  <span className={cn("ml-2 chip", payer === "COMPANY" ? "bg-amber-50 text-amber-700" : "bg-slate-100 text-slate-700")}>
+                    {payerLabel[payer]}
+                  </span>
+                </p>
+                {payer === "COMPANY" && a.paidToName && (
+                  <p className="text-xs text-ink-soft">Kimga: {a.paidToName}</p>
+                )}
+                {booked && (
+                  <p className="text-xs text-success">
+                    Moliyaga yozilgan:{" "}
+                    <Link
+                      href={`/moliya/tranzaksiyalar?q=${encodeURIComponent(transactionNumber(booked.seq))}`}
+                      className="underline tabular-nums"
+                    >
+                      {transactionNumber(booked.seq)}
+                    </Link>
+                  </p>
+                )}
+              </div>
+              <div className="flex items-center gap-3">
+                <span className="font-bold tabular-nums whitespace-nowrap">{formatMoney(a.totalPrice, a.currency)}</span>
+                {payer === "COMPANY" && !a.expensePaymentId && !cancelled && canFinance && financeOptions && (
+                  <BookExpense
+                    orderId={order.id}
+                    itemId={a.id}
+                    label={kindLabel(a.kind, a.name)}
+                    amount={a.totalPrice}
+                    currency={a.currency}
+                    paidTo={a.paidToName}
+                    accounts={financeOptions.accounts.filter((x) => x.isActive)}
+                  />
+                )}
+                {payer === "COMPANY" && !a.expensePaymentId && (!canFinance || !financeOptions) && (
+                  <span className="chip bg-slate-100 text-slate-700">Moliyaga yozilmagan</span>
+                )}
+              </div>
+            </li>
+          );
+        })}
+        {hasDeliveryCost && (
+          <li className="px-5 py-3 flex flex-wrap items-center justify-between gap-2 text-[13px]">
+            <p className="font-semibold">Yetkazish narxi (logistika)</p>
+            <div className="flex items-center gap-3">
+              <span className="font-bold tabular-nums whitespace-nowrap">{formatMoney(order.deliveryCost ?? 0, cur)}</span>
+              {canFinance && financeOptions && (
+                <ExpenseToFinance
+                  options={financeOptions}
+                  label="Moliyaga yozish"
+                  amount={order.deliveryCost ?? 0}
+                  description={`${order.orderNumber}: yetkazish xarajati`}
+                />
+              )}
+            </div>
+          </li>
         )}
-      </div>
+      </ul>
     </section>
   );
 
@@ -446,25 +498,78 @@ export default async function OrderDetailPage({
     />
   );
 
+  // Holat tarixi + tahrir tarixi bitta vaqt chizig'ida: kim, qachon, nima o'zgardi (eski -> yangi)
+  type TimelineRow =
+    | { kind: "status"; id: string; at: Date; status: (typeof order.statusHistory)[number] }
+    | { kind: "edit"; id: string; at: Date; edit: (typeof editLogs)[number] };
+  const timeline: TimelineRow[] = [
+    // Tahrir yozuvi holat tarixida ham "Tahrirlandi" bo'lib turadi: batafsil OrderEditLog bor bo'lsa takrorlanmaydi
+    ...order.statusHistory
+      .filter((h) => !(h.fromStatus === h.toStatus && h.reason?.startsWith("Tahrirlandi") && editLogs.length > 0))
+      .map((h) => ({ kind: "status" as const, id: h.id, at: h.changedAt, status: h })),
+    ...editLogs.map((e) => ({ kind: "edit" as const, id: e.id, at: e.changedAt, edit: e })),
+  ].sort((x, y) => y.at.getTime() - x.at.getTime());
   const historyCard = (
     <section className="panel">
-      <h2 className="px-5 py-3 border-b border-border font-bold text-[15px]">Holat tarixi</h2>
-      {order.statusHistory.length === 0 ? (
+      <h2 className="px-5 py-3 border-b border-border font-bold text-[15px]">Tarix</h2>
+      {timeline.length === 0 ? (
         <p className="px-5 py-4 text-[13px] text-ink-soft">Tarix yo&apos;q</p>
       ) : (
         <ol className="px-5 py-3 space-y-3 text-[13px]">
-          {order.statusHistory.map((h, i) => (
-            <li key={h.id} className="flex items-start gap-3">
-              <span className={cn("w-2 h-2 rounded-full mt-1.5 shrink-0", i === 0 ? "bg-primary" : "bg-slate-300")} />
-              <div className="flex-1 min-w-0 flex items-center justify-between gap-2">
-                <span className={cn("font-semibold min-w-0", i > 0 && "text-ink-soft")}>
-                  {orderStatusLabel[h.toStatus]}
-                  {h.reason && <span className="block text-xs font-normal text-ink-soft truncate" title={h.reason}>{h.reason}</span>}
-                </span>
-                <span className="text-xs text-ink-soft tabular-nums whitespace-nowrap">{formatDateTime(h.changedAt)}</span>
-              </div>
-            </li>
-          ))}
+          {timeline.map((row, i) => {
+            if (row.kind === "edit") {
+              const changes = (Array.isArray(row.edit.changes) ? row.edit.changes : []) as {
+                label: string;
+                from: string;
+                to: string;
+              }[];
+              return (
+                <li key={row.id} className="flex items-start gap-3">
+                  <span className={cn("w-2 h-2 rounded-full mt-1.5 shrink-0", i === 0 ? "bg-primary" : "bg-slate-300")} />
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="font-semibold">
+                        Tahrirlandi
+                        <span className="block text-xs font-normal text-ink-soft">{row.edit.userName ?? "Noma'lum foydalanuvchi"}</span>
+                      </span>
+                      <span className="text-xs text-ink-soft tabular-nums whitespace-nowrap">{formatDateTime(row.at)}</span>
+                    </div>
+                    {changes.length > 0 && (
+                      <ul className="mt-1.5 space-y-1 text-xs">
+                        {changes.map((c, k) => (
+                          <li key={k} className="flex flex-wrap gap-x-1.5">
+                            <span className="text-ink-soft">{c.label}:</span>
+                            {c.from !== "-" || c.to !== "-" ? (
+                              <>
+                                {c.from !== "-" && <span className="line-through text-ink-soft">{c.from}</span>}
+                                {c.from !== "-" && c.to !== "-" && <span aria-hidden>&rarr;</span>}
+                                {c.to !== "-" && <span className="font-semibold">{c.to}</span>}
+                              </>
+                            ) : null}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </li>
+              );
+            }
+            const h = row.status;
+            const who = h.changedById ? historyUsers.get(h.changedById) : null;
+            return (
+              <li key={row.id} className="flex items-start gap-3">
+                <span className={cn("w-2 h-2 rounded-full mt-1.5 shrink-0", i === 0 ? "bg-primary" : "bg-slate-300")} />
+                <div className="flex-1 min-w-0 flex items-start justify-between gap-2">
+                  <span className={cn("font-semibold min-w-0", i > 0 && "text-ink-soft")}>
+                    {orderStatusLabel[h.toStatus]}
+                    {who && <span className="block text-xs font-normal text-ink-soft">{who}</span>}
+                    {h.reason && <span className="block text-xs font-normal text-ink-soft break-words">{h.reason}</span>}
+                  </span>
+                  <span className="text-xs text-ink-soft tabular-nums whitespace-nowrap">{formatDateTime(h.changedAt)}</span>
+                </div>
+              </li>
+            );
+          })}
         </ol>
       )}
     </section>
@@ -489,13 +594,7 @@ export default async function OrderDetailPage({
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {nakladnoy}
-            <OrderActions
-              orderId={order.id}
-              orderNumber={order.orderNumber}
-              cancelled={cancelled}
-              canWrite={canWrite}
-              paidAmount={order.paidAmount}
-            />
+            <OrderActions orderId={order.id} cancelled={cancelled} canWrite={canWrite} />
           </div>
         }
       />

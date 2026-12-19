@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@prisma/client";
 import PageHeader from "@/components/page-header";
 import ClickableRow from "@/components/clickable-row";
-import { formatMoney, formatDate } from "@/lib/utils";
+import { formatMoney, formatDate, formatQty } from "@/lib/utils";
 import { orderStatusLabel, orderStatusColor, accountTypeLabel, unitTypeLabel } from "@/lib/labels";
 import { ACTIVE_ORDER_STATUSES } from "@/lib/state-machine";
 import { getSession, hasPermission, type SessionUser } from "@/lib/auth";
@@ -531,7 +531,7 @@ async function StockPanel() {
             >
               <span className="text-[13px] font-semibold truncate">{it.name}</span>
               <span className="chip bg-rose-50 text-rose-700 whitespace-nowrap tabular-nums">
-                {+it.remaining.toFixed(2)} / {it.threshold} {unitTypeLabel[it.unitType]}
+                {formatQty(it.remaining, 2)} / {formatQty(it.threshold)} {unitTypeLabel[it.unitType]}
               </span>
             </Link>
           ))}
