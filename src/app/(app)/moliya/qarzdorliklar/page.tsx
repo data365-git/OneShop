@@ -1,168 +1,177 @@
+import { parsePageSize } from "@/lib/page-size";
 import Link from "next/link";
-import { prisma } from "@/lib/prisma";
-import AnimatedNumber from "@/components/animated-number";
-import PageHeader from "@/components/page-header";
-import { formatMoney } from "@/lib/utils";
 import { ArrowDownLeft, ArrowUpRight } from "lucide-react";
+import PageHeader from "@/components/page-header";
+import Pagination from "@/components/pagination";
+import ListToolbar from "@/components/list-toolbar";
+import { getSession, hasPermission } from "@/lib/auth";
+import { formatMoney } from "@/lib/utils";
+import { debtTotals, filterDebtRows, sortDebtRows } from "@/lib/finance-core";
+import { latestUsdRate } from "@/lib/finance";
+import { loadCreditors, loadDebtors } from "@/lib/finance-stats";
+import { loadFinanceOptions } from "@/lib/finance-options";
+import DebtsTable, { AddCreditorDebtButton } from "@/components/finance/debts-table";
 
 export const dynamic = "force-dynamic";
 
-interface Row {
-  id: string;
-  name: string;
-  href: string;
-  amount: number;
-  currency: string;
-  note?: string;
-}
+const SIZES = [25, 50, 100];
+const SORTS = [
+  { key: "amount_desc", label: "Qarz: kattadan kichikka" },
+  { key: "amount_asc", label: "Qarz: kichikdan kattaga" },
+  { key: "name_asc", label: "Nom: A-Z" },
+  { key: "name_desc", label: "Nom: Z-A" },
+  { key: "orders_desc", label: "Buyurtmalar soni: ko'pdan kamga" },
+];
+const CURRENCIES = ["UZS", "USD", "EUR", "RUB"];
 
-export default async function DebtsPage() {
-  // Debitorlar - buyurtmalar bo'yicha (kelishilgan - to'langan). Bosh sahifadagi
-  // «Debitor qarz» ham shu manbadan hisoblanadi, shuning uchun raqamlar mos.
-  // Kreditorlar - yetkazib beruvchi/qarz beruvchilarning balansi.
-  const [orders, creditorParties] = await Promise.all([
-    prisma.order.findMany({
-      where: { status: { not: "CANCELLED" } },
-      select: {
-        id: true,
-        clientId: true,
-        clientNameSnapshot: true,
-        agreedAmount: true,
-        paidAmount: true,
-        orderCurrency: true,
-        client: { select: { name: true } },
-      },
-    }),
-    prisma.counterparty.findMany({
-      where: { deletedAt: null, balanceValue: { gt: 0 }, type: { in: ["SUPPLIER", "LENDER", "OTHER"] } },
-      orderBy: { balanceValue: "desc" },
-      take: 100,
-    }),
+type SP = { tab?: string; q?: string; cur?: string; sort?: string; size?: string; page?: string };
+
+// Qarzdorliklar: debitor (mijozlar bizga) va kreditor (biz yetkazib beruvchilarga).
+// Debitor qarzi - YAGONA hisob (`lib/debts.ts`): har valyuta alohida, so'm va
+// dollar hech qachon qo'shilmaydi. Har qatordan to'g'ridan-to'g'ri to'lov qilinadi.
+export default async function DebtsPage({ searchParams }: { searchParams: Promise<SP> }) {
+  const sp = await searchParams;
+  const session = await getSession();
+  const canWrite = hasPermission(session, "finance.write");
+  const tab = sp.tab === "creditors" ? "creditors" : "debtors";
+  const size = parsePageSize(sp.size, SIZES, 50);
+  const pageNum = Math.max(1, Number(sp.page) || 1);
+  const cur = sp.cur && CURRENCIES.includes(sp.cur) ? sp.cur : undefined;
+
+  const [debtors, creditors, options, usdRate] = await Promise.all([
+    loadDebtors(),
+    loadCreditors(),
+    loadFinanceOptions(),
+    latestUsdRate("UZS"),
   ]);
 
-  const byClient = new Map<string, Row & { orders: number }>();
-  for (const o of orders) {
-    const debt = (o.agreedAmount ?? 0) - o.paidAmount;
-    if (debt <= 0.009) continue;
-    const key = `${o.clientId ?? `snap:${o.clientNameSnapshot ?? o.id}`}:${o.orderCurrency}`;
-    const prev = byClient.get(key);
-    if (prev) {
-      prev.amount += debt;
-      prev.orders += 1;
-    } else {
-      byClient.set(key, {
-        id: key,
-        name: o.client?.name ?? o.clientNameSnapshot ?? "Noma'lum mijoz",
-        href: o.clientId ? `/mijozlar/${o.clientId}` : `/buyurtmalar/${o.id}`,
-        amount: debt,
-        currency: o.orderCurrency,
-        orders: 1,
-      });
-    }
-  }
-  const debtors = [...byClient.values()]
-    .map((d) => ({ ...d, note: `${d.orders} ta buyurtma` }))
-    .sort((a, b) => b.amount - a.amount);
-  const creditors: Row[] = creditorParties.map((p) => ({
-    id: p.id,
-    name: p.name,
-    href: `/kontragentlar/${p.id}`,
-    amount: p.balanceValue,
-    currency: p.balanceCurrency,
-  }));
+  const all = tab === "debtors" ? debtors : creditors;
+  const filtered = sortDebtRows(filterDebtRows(all, { q: sp.q, cur }), sp.sort, usdRate);
+  const totalPages = Math.max(1, Math.ceil(filtered.length / size));
+  const page = Math.min(pageNum, totalPages);
+  const rows = filtered.slice((page - 1) * size, page * size);
+  const isFiltered = !!(sp.q?.trim() || cur);
 
-  const uzs = (rows: Row[]) => rows.filter((r) => r.currency === "UZS").reduce((s, r) => s + r.amount, 0);
-  const totalDebt = uzs(debtors);
-  const totalCredit = uzs(creditors);
+  const keep = (extra: Record<string, string>) => {
+    const p = new URLSearchParams(
+      Object.entries(sp).filter(([k, v]) => typeof v === "string" && v && k !== "page") as [string, string][]
+    );
+    for (const [k, v] of Object.entries(extra)) p.set(k, v);
+    return `/moliya/qarzdorliklar?${p.toString()}`;
+  };
 
   return (
     <div>
-      <PageHeader title="Qarzdorliklar" subtitle="Kim qancha qarzdor, kimga qancha qarzimiz bor" />
+      <PageHeader
+        title="Qarzdorliklar"
+        subtitle="Kim qancha qarzdor, kimga qancha qarzimiz bor - to'lovni shu yerdan qabul qiling"
+        actions={tab === "creditors" && canWrite ? <AddCreditorDebtButton options={options} /> : undefined}
+      />
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
         <Kpi
+          href={keep({ tab: "debtors" })}
+          active={tab === "debtors"}
           icon={<ArrowDownLeft size={16} />}
           label="Debitor qarz"
           hint="Bizga qarzdorlar - mijozlarning to'lanmagan buyurtmalari"
-          value={totalDebt}
+          totals={debtTotals(debtors)}
           count={debtors.length}
-          tone={totalDebt > 0 ? "text-success" : "text-ink"}
+          tone="text-success"
         />
         <Kpi
+          href={keep({ tab: "creditors" })}
+          active={tab === "creditors"}
           icon={<ArrowUpRight size={16} />}
           label="Kreditor qarz"
           hint="Biz qarzdormiz - yetkazib beruvchilar va qarz beruvchilarga"
-          value={totalCredit}
+          totals={debtTotals(creditors)}
           count={creditors.length}
-          tone={totalCredit > 0 ? "text-danger" : "text-ink"}
+          tone="text-danger"
         />
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-        <List title="Debitorlar" rows={debtors} tone="text-success" empty="Qarzdor mijoz yo'q" />
-        <List title="Kreditorlar" rows={creditors} tone="text-danger" empty="Biz hech kimga qarzdor emasmiz" />
-      </div>
+      <ListToolbar
+        searchPlaceholder={tab === "debtors" ? "Mijoz ismi yoki telefon..." : "Kontragent nomi yoki telefon..."}
+        selects={[
+          {
+            key: "cur",
+            label: "Valyuta",
+            options: [{ value: "", label: "Hammasi" }, ...CURRENCIES.map((c) => ({ value: c, label: c }))],
+          },
+        ]}
+        settings={{
+          pageKey: "qarzdorliklar",
+          title: tab === "debtors" ? "Debitorlar" : "Kreditorlar",
+          sorts: tab === "debtors" ? SORTS : SORTS.filter((s) => s.key !== "orders_desc"),
+          defaultSort: "amount_desc",
+          sizes: SIZES,
+          defaultSize: 50,
+        }}
+      />
+
+      <section className="panel overflow-hidden">
+        <h3 className="px-5 py-3 border-b border-border font-bold text-[15px] flex items-center justify-between">
+          {tab === "debtors" ? "Debitorlar" : "Kreditorlar"}
+          <span className="chip bg-slate-100 text-slate-700">{filtered.length} ta</span>
+        </h3>
+        <DebtsTable kind={tab} rows={rows} options={options} canWrite={canWrite} filtered={isFiltered} />
+        <Pagination
+          page={page}
+          totalPages={totalPages}
+          totalCount={filtered.length}
+          pageSize={size}
+          buildHref={(p) => keep({ page: String(p) })}
+        />
+      </section>
     </div>
   );
 }
 
 function Kpi({
+  href,
+  active,
   icon,
   label,
   hint,
-  value,
+  totals,
   count,
   tone,
 }: {
+  href: string;
+  active: boolean;
   icon: React.ReactNode;
   label: string;
   hint: string;
-  value: number;
+  totals: Record<string, number>;
   count: number;
   tone: string;
 }) {
+  const entries = Object.entries(totals).sort((a, b) => b[1] - a[1]);
   return (
-    <div className="panel p-5">
+    <Link
+      href={href}
+      className={`panel p-5 block transition-colors ${active ? "ring-2 ring-primary/40" : "hover:bg-panel-2"}`}
+      aria-current={active ? "page" : undefined}
+    >
       <div className="flex items-center gap-2.5 mb-3">
         <span className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 grid place-items-center">{icon}</span>
         <span className="text-[11px] font-bold uppercase tracking-wider text-ink-soft">{label}</span>
       </div>
-      <p className={`text-2xl font-extrabold tabular-nums ${tone}`}>
-        <AnimatedNumber value={value} kind="money" />
-      </p>
+      {entries.length === 0 ? (
+        <p className="text-2xl font-extrabold tabular-nums text-ink">{formatMoney(0, "UZS")}</p>
+      ) : (
+        <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1">
+          {entries.map(([c, v], i) => (
+            <p key={c} className={`font-extrabold tabular-nums ${i === 0 ? "text-2xl" : "text-lg"} ${tone}`}>
+              {formatMoney(v, c)}
+            </p>
+          ))}
+        </div>
+      )}
       <p className="text-xs text-ink-soft mt-1">
         {hint} · {count} ta
       </p>
-    </div>
-  );
-}
-
-function List({ title, rows, tone, empty }: { title: string; rows: Row[]; tone: string; empty: string }) {
-  return (
-    <section className="panel overflow-hidden">
-      <h3 className="px-5 py-3 border-b border-border font-bold text-[15px] flex items-center justify-between">
-        {title}
-        <span className="chip bg-slate-100 text-slate-700">{rows.length} ta</span>
-      </h3>
-      {rows.length === 0 ? (
-        <p className="px-5 py-6 text-[13px] text-ink-soft text-center">{empty}</p>
-      ) : (
-        <ul className="divide-y divide-border">
-          {rows.slice(0, 50).map((r) => (
-            <li key={r.id}>
-              <Link href={r.href} className="flex items-center justify-between gap-3 px-5 py-2.5 hover:bg-panel-2">
-                <span className="min-w-0">
-                  <span className="block text-[13px] font-semibold truncate">{r.name}</span>
-                  {r.note && <span className="block text-xs text-ink-soft">{r.note}</span>}
-                </span>
-                <span className={`text-[13px] font-bold tabular-nums whitespace-nowrap ${tone}`}>
-                  {formatMoney(r.amount, r.currency)}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
+    </Link>
   );
 }

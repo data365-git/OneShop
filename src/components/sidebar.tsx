@@ -2,12 +2,51 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, Menu, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { NAV_GROUPS, isNavActive, pathMatches, type NavItem } from "@/components/nav-items";
+import ThemeToggle from "@/components/theme-toggle";
+import { lockScroll, useFocusTrap } from "@/components/use-focus-trap";
 
 const BUILD_ID = process.env.NEXT_PUBLIC_BUILD_ID ?? "dev";
+
+// Menyuning yig'ilgan/yoyilgan holati shu brauzerda eslab qolinadi
+const COLLAPSE_KEY = "oneshop:sidebar:collapsed";
+const collapseListeners = new Set<() => void>();
+function subscribeCollapsed(cb: () => void) {
+  collapseListeners.add(cb);
+  const onStorage = (e: StorageEvent) => e.key === COLLAPSE_KEY && cb();
+  window.addEventListener("storage", onStorage);
+  return () => {
+    collapseListeners.delete(cb);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+function readCollapsed() {
+  try {
+    return localStorage.getItem(COLLAPSE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+function writeCollapsed(v: boolean) {
+  try {
+    localStorage.setItem(COLLAPSE_KEY, v ? "1" : "0");
+  } catch {
+    // saqlanmasa ham joriy oynada ishlaydi
+  }
+  collapseListeners.forEach((l) => l());
+}
+
+// Telefon kengligi (md dan kichik) - menyu chiquvchi oyna bo'ladi
+const MOBILE_Q = "(max-width: 767px)";
+function subscribeMobile(cb: () => void) {
+  const mq = window.matchMedia(MOBILE_Q);
+  mq.addEventListener("change", cb);
+  return () => mq.removeEventListener("change", cb);
+}
+const readMobile = () => window.matchMedia(MOBILE_Q).matches;
 
 // Chap menyu: to'q ko'k-qora, ekran chetiga yopishgan (desktop'da sticky,
 // telefonda chapdan chiqadigan oyna). Faol band - to'q ko'k fon va chapda
@@ -21,7 +60,8 @@ export default function Sidebar({ allowedHrefs }: { allowedHrefs: string[] }) {
       .map((i) => (i.children ? { ...i, children: i.children.filter((c) => allowed.has(c.href)) } : i)),
   })).filter((g) => g.items.length > 0);
   const pathname = usePathname();
-  const [collapsed, setCollapsed] = useState(false);
+  const collapsed = useSyncExternalStore(subscribeCollapsed, readCollapsed, () => false);
+  const setCollapsed = writeCollapsed;
   const [mobileOpen, setMobileOpen] = useState(false);
   // Ichki bandli bo'limlar: foydalanuvchi o'zi ochib-yopgan holat; tanlanmagan
   // bo'lsa - shu bo'lim ichida turgan bo'lsak ochiq
@@ -33,20 +73,37 @@ export default function Sidebar({ allowedHrefs }: { allowedHrefs: string[] }) {
     setMobileOpen(false);
   }
 
+  const isMobile = useSyncExternalStore(subscribeMobile, readMobile, () => false);
+  const drawer = isMobile && mobileOpen;
+  const asideRef = useRef<HTMLElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  // Ochilganda fokus menyuga o'tadi, Tab ichida aylanadi, yopilganda
+  // fokus «Menyu» tugmasiga qaytadi
+  useFocusTrap(asideRef, drawer, { initialFocus: closeRef });
+
   useEffect(() => {
-    document.body.style.overflow = mobileOpen ? "hidden" : "";
-    return () => {
-      document.body.style.overflow = "";
+    if (!drawer) return;
+    const unlock = lockScroll();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented) setMobileOpen(false);
     };
-  }, [mobileOpen]);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      unlock();
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [drawer]);
 
   return (
     <>
       <button
+        type="button"
         onClick={() => setMobileOpen(true)}
-        className="md:hidden fixed top-[11px] left-3 z-30 w-[42px] h-[42px] grid place-items-center rounded-xl bg-panel border border-border text-ink"
+        className="md:hidden fixed top-[calc(11px+env(safe-area-inset-top))] left-3 z-30 w-[42px] h-[42px] grid place-items-center rounded-xl bg-panel border border-border text-ink print:hidden"
         aria-label="Menyu"
         title="Menyu"
+        aria-expanded={mobileOpen}
+        aria-controls="app-sidebar"
       >
         <Menu size={18} />
       </button>
@@ -54,13 +111,22 @@ export default function Sidebar({ allowedHrefs }: { allowedHrefs: string[] }) {
       {mobileOpen && (
         <div
           onClick={() => setMobileOpen(false)}
-          className="md:hidden fixed inset-0 z-40 bg-[#0f172a]/60 backdrop-blur-xs animate-fadeIn"
+          className="md:hidden fixed inset-0 z-40 bg-scrim backdrop-blur-xs animate-fadeIn overscroll-contain"
           aria-hidden
         />
       )}
 
       <aside
+        ref={asideRef}
+        id="app-sidebar"
+        tabIndex={-1}
+        // Telefonda yopiq menyu ekrandan tashqarida - Tab unga kirmasin
+        inert={isMobile && !mobileOpen}
+        role={drawer ? "dialog" : undefined}
+        aria-modal={drawer || undefined}
+        aria-label={drawer ? "Menyu" : undefined}
         className={cn(
+          "outline-none",
           "fixed md:sticky left-0 top-0 h-dvh shrink-0 bg-sidebar border-r border-sidebar-border flex flex-col z-50 transition-[width,translate] duration-200 ease-out print:hidden",
           collapsed ? "md:w-[76px] w-[270px]" : "w-[270px]",
           mobileOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"
@@ -68,7 +134,7 @@ export default function Sidebar({ allowedHrefs }: { allowedHrefs: string[] }) {
       >
         <div className={cn("flex items-center h-[72px] shrink-0 gap-2", collapsed ? "md:justify-center px-4 md:px-0" : "px-4 justify-between")}>
           <Link href="/" className="flex items-center gap-3 min-w-0 rounded-[13px] outline-none focus-visible:ring-2 focus-visible:ring-blue-400/60" aria-label="OneShop ERP">
-            <span className="w-[42px] h-[42px] shrink-0 rounded-[13px] bg-gradient-to-br from-[#60a5fa] to-[#2563eb] text-white grid place-items-center text-lg font-extrabold">
+            <span className="w-[42px] h-[42px] shrink-0 rounded-[13px] bg-gradient-to-br from-sidebar-accent to-primary text-white grid place-items-center text-lg font-extrabold">
               O
             </span>
             <span className={cn("min-w-0", collapsed && "md:hidden")}>
@@ -77,8 +143,10 @@ export default function Sidebar({ allowedHrefs }: { allowedHrefs: string[] }) {
             </span>
           </Link>
           <button
+            ref={closeRef}
+            type="button"
             onClick={() => setMobileOpen(false)}
-            className="md:hidden w-8 h-8 grid place-items-center rounded-lg text-sidebar-ink hover:bg-sidebar-hover hover:text-white"
+            className="md:hidden w-9 h-9 grid place-items-center rounded-lg text-sidebar-ink hover:bg-sidebar-hover hover:text-white"
             aria-label="Yopish"
             title="Yopish"
           >
@@ -86,13 +154,13 @@ export default function Sidebar({ allowedHrefs }: { allowedHrefs: string[] }) {
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto overflow-x-hidden px-3 pb-3 [scrollbar-color:#1e293b_transparent]">
+        <nav aria-label="Asosiy menyu" className="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-3 pb-3 [scrollbar-color:var(--sidebar-border)_transparent]">
           {groups.map((g) => (
             <div key={g.title} className="mb-2">
               {collapsed ? (
                 <div className="hidden md:block mx-3 my-2 border-t border-sidebar-border" />
               ) : null}
-              <div className={cn("text-[10px] uppercase tracking-widest font-bold text-sidebar-muted px-2.5 pt-2 pb-1", collapsed && "md:hidden")}>
+              <div className={cn("text-[11px] uppercase tracking-widest font-bold text-sidebar-muted px-2.5 pt-2 pb-1", collapsed && "md:hidden")}>
                 {g.title}
               </div>
               <div className="space-y-0.5">
@@ -113,7 +181,7 @@ export default function Sidebar({ allowedHrefs }: { allowedHrefs: string[] }) {
                         className={cn(
                           "w-full flex items-center gap-2.5 rounded-[11px] px-3 py-2.5 text-[13px] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-blue-400/60",
                           collapsed && "md:hidden",
-                          on ? "text-white font-semibold" : "text-sidebar-ink font-medium hover:bg-sidebar-hover hover:text-white"
+                          on ? "text-white font-semibold bg-sidebar-hover/60" : "text-sidebar-ink font-medium hover:bg-sidebar-hover hover:text-white"
                         )}
                       >
                         <item.icon size={18} className="shrink-0" />
@@ -122,9 +190,16 @@ export default function Sidebar({ allowedHrefs }: { allowedHrefs: string[] }) {
                       </button>
                       {open && (
                         <div className={cn("ml-[21px] pl-2.5 border-l border-sidebar-border space-y-0.5 py-0.5", collapsed && "md:hidden")}>
-                          {item.children.map((c) => (
-                            <NavLink key={c.href} item={c} on={pathMatches(pathname, c.href)} collapsed={false} small />
-                          ))}
+                          {(() => {
+                            // Faqat eng aniq mos keladigan band yonadi
+                            // (/omborxona/prognoz'da «Qoldiqlar» emas, «Prognoz»)
+                            const best = item.children
+                              .filter((c) => pathMatches(pathname, c.href))
+                              .sort((a, b) => b.href.length - a.href.length)[0]?.href;
+                            return item.children.map((c) => (
+                              <NavLink key={c.href} item={c} on={c.href === best} collapsed={false} small />
+                            ));
+                          })()}
                         </div>
                       )}
                     </div>
@@ -135,6 +210,11 @@ export default function Sidebar({ allowedHrefs }: { allowedHrefs: string[] }) {
           ))}
         </nav>
 
+        {/* Telefonda: mavzu almashtirgich shu yerda (yuqori panel tor) */}
+        <div className="md:hidden flex items-center justify-between shrink-0 border-t border-sidebar-border px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <span className="text-[11px] text-sidebar-muted tabular-nums truncate">Versiya {BUILD_ID.split("-").pop()}</span>
+          <ThemeToggle className="border-sidebar-border bg-transparent text-sidebar-ink hover:bg-sidebar-hover hover:text-white" />
+        </div>
         <div className={cn("hidden md:flex items-center shrink-0 border-t border-sidebar-border h-12 px-3", collapsed ? "justify-center" : "justify-between")}>
           {!collapsed && (
             <span className="text-[11px] text-sidebar-muted tabular-nums truncate pl-1" title="Joriy versiya">
@@ -142,6 +222,7 @@ export default function Sidebar({ allowedHrefs }: { allowedHrefs: string[] }) {
             </span>
           )}
           <button
+            type="button"
             onClick={() => setCollapsed(!collapsed)}
             className="w-8 h-8 grid place-items-center rounded-lg text-sidebar-ink hover:bg-sidebar-hover hover:text-white transition-colors"
             aria-label={collapsed ? "Menyuni kengaytirish" : "Menyuni yig'ish"}

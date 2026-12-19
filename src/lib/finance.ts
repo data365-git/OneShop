@@ -7,12 +7,15 @@ import type { Payment, PaymentMethod, PaymentStatus, PaymentTxType, Prisma } fro
 import { prisma } from "./prisma";
 import { ApiError } from "./api";
 import {
+  checkOrderPayment,
+  diffCreditorEffects,
   diffEffects,
   directionOf,
   hasAtMostTwoDecimals,
   missingRate,
   nextRecurrenceDate,
   parseSeqQuery,
+  paymentEffects,
   PERIODS,
   periodRange,
   receiptLabel,
@@ -27,6 +30,7 @@ import {
   txTypeFor,
   usdAmountFor,
   validateSplit,
+  type CreditorParty,
   type Direction,
   type EffectInput,
   type Period,
@@ -95,6 +99,8 @@ export const createPaymentBody = z.object({
   /** Ro'yxatda yo'q kontragent - matn */
   counterpartyName: optText(200),
   orderId: z.string().optional(),
+  /** Buyurtma qolgan qarzidan ko'p to'lashni tasdiqlash */
+  allowOverpay: z.boolean().optional(),
   description: z.string().trim().max(1000).optional(),
   date: dateOnly.optional(),
   time: timeOnly.optional(),
@@ -123,6 +129,8 @@ export const createPaymentBody = z.object({
     .optional(),
   /** "Takroriy to'lovlar" dan "To'landi" */
   recurringPaymentId: z.string().min(1).optional(),
+  /** "Rejalangan to'lovlar" dan "To'landi": to'lov yaratilgach shu reja "to'langan" bo'ladi */
+  plannedPaymentId: z.string().min(1).optional(),
 });
 export type CreatePaymentBody = z.infer<typeof createPaymentBody>;
 
@@ -136,6 +144,9 @@ export const patchPaymentBody = z.object({
   subcategoryId: z.string().min(1).nullable().optional(),
   counterpartyId: z.string().min(1).nullable().optional(),
   counterpartyName: optText(200),
+  /** Buyurtmaga bog'lash / uzish (null) */
+  orderId: z.string().min(1).nullable().optional(),
+  allowOverpay: z.boolean().optional(),
   department: optText(60),
   project: optText(120),
   responsibleId: z.string().min(1).nullable().optional(),
@@ -184,6 +195,9 @@ export const batchTrashBody = z.object({
 
 // ── Balans ──────────────────────────────────────────────────────
 
+/** Balans va kreditor qarziga ta'sir qiladigan maydonlar */
+export type PaymentEffectRow = Pick<Payment, keyof EffectInput | "counterpartyId" | "currency"> & { usdAmount?: number | null };
+
 function effectInput(p: Pick<Payment, keyof EffectInput>): EffectInput {
   return {
     type: p.type,
@@ -199,16 +213,18 @@ function effectInput(p: Pick<Payment, keyof EffectInput>): EffectInput {
 }
 
 /**
- * Operatsiya o'zgarganda hisoblar balansini va buyurtmaning to'langan
- * summasini yangilaydi. Chiqim hisobni manfiyga tushirsa - xato (OneShop
- * qoidasi: "naqd kassada yo'q bo'lsa, olmadi").
+ * Operatsiya o'zgarganda hisoblar balansini, buyurtmaning to'langan
+ * summasini va (yetkazib beruvchi / qarz beruvchi bo'lsa) kontragentga
+ * qarzimizni yangilaydi. Chiqim hisobni manfiyga tushirsa - xato (OneShop
+ * qoidasi: "naqd kassada yo'q bo'lsa, olmadi"). Foydalanuvchiga aytiladigan
+ * ogohlantirishlarni qaytaradi (masalan qarz valyutasi mos emas).
  */
 export async function applyPaymentChange(
   tx: Tx,
-  before: Pick<Payment, keyof EffectInput> | null,
-  after: Pick<Payment, keyof EffectInput> | null,
+  before: PaymentEffectRow | null,
+  after: PaymentEffectRow | null,
   opts: { allowNegative?: boolean } = {}
-) {
+): Promise<{ warnings: string[] }> {
   const diff = diffEffects(before && effectInput(before), after && effectInput(after));
   for (const [accountId, delta] of Object.entries(diff.accounts)) {
     const acc = await tx.account.update({
@@ -228,6 +244,32 @@ export async function applyPaymentChange(
   for (const [orderId, delta] of Object.entries(diff.orders)) {
     await tx.order.update({ where: { id: orderId }, data: { paidAmount: { increment: delta } } });
   }
+
+  // Kreditorlar: kontragentga qarzimiz (faqat SUPPLIER / LENDER / OTHER)
+  const warnings: string[] = [];
+  const cpIds = [...new Set([before?.counterpartyId, after?.counterpartyId].filter((v): v is string => !!v))];
+  if (cpIds.length > 0) {
+    const cps = await tx.counterparty.findMany({
+      where: { id: { in: cpIds } },
+      select: { id: true, name: true, type: true, balanceCurrency: true },
+    });
+    const parties: Record<string, CreditorParty> = {};
+    const names: Record<string, string> = {};
+    for (const c of cps) {
+      parties[c.id] = {
+        type: c.type,
+        balanceCurrency: c.balanceCurrency,
+        usdRate: c.balanceCurrency === "USD" ? null : await latestUsdRate(c.balanceCurrency),
+      };
+      names[c.id] = c.name;
+    }
+    const eff = diffCreditorEffects(before, after, parties, names);
+    for (const [id, delta] of Object.entries(eff.deltas)) {
+      await tx.counterparty.update({ where: { id }, data: { balanceValue: { increment: delta } } });
+    }
+    warnings.push(...eff.warnings);
+  }
+  return { warnings };
 }
 
 export async function ensureSystemCategory(tx: Tx, name: string, type: "income" | "expense") {
@@ -295,6 +337,18 @@ function resolveOccurredAt(date?: string, time?: string): Date {
  * alohida operatsiya; komissiya - alohida chiqim. Hammasi bitta tranzaksiyada.
  */
 export async function createPayments(userId: string, body: CreatePaymentBody): Promise<Payment[]> {
+  return (await createPaymentsDetailed(userId, body)).payments;
+}
+
+/** `createPayments` + foydalanuvchiga aytiladigan ogohlantirishlar (kreditor valyutasi va h.k.) */
+export async function createPaymentsDetailed(
+  userId: string,
+  body: CreatePaymentBody
+): Promise<{ payments: Payment[]; warnings: string[] }> {
+  const warnings: string[] = [];
+  if (body.orderId && body.kind !== "IN") {
+    throw new ApiError("Buyurtmaga faqat mijozdan kirim bog'lanadi", 422, "ORDER_MISMATCH");
+  }
   const account = await prisma.account.findUnique({ where: { id: body.accountId } });
   if (!account) throw new ApiError("Hisob topilmadi", 404, "ACCOUNT_NOT_FOUND");
   if (!account.isActive) throw new ApiError("Faol bo'lmagan (arxivdagi) hisobga yozib bo'lmaydi", 409, "ACCOUNT_ARCHIVED");
@@ -375,7 +429,7 @@ export async function createPayments(userId: string, body: CreatePaymentBody): P
         : cross && target.currency === "USD"
           ? round2(targetAmount!)
           : usdAmountFor(amount, account.currency, rate);
-    return prisma.$transaction(async (tx) => {
+    const payments = await prisma.$transaction(async (tx) => {
       const att = attachment ? await tx.paymentAttachment.create({ data: attachment }) : null;
       const created = await tx.payment.create({
         data: {
@@ -394,8 +448,10 @@ export async function createPayments(userId: string, body: CreatePaymentBody): P
       await applyPaymentChange(tx, null, created);
       const extra = await createCommission(tx, body, account, common, att?.id ?? null, rate);
       await advanceRecurring(tx, body.recurringPaymentId);
+      await markPlannedPaid(tx, body.plannedPaymentId, created.id);
       return [created, ...extra];
     });
+    return { payments, warnings };
   }
 
   // ── Kirim / chiqim ──
@@ -435,15 +491,34 @@ export async function createPayments(userId: string, body: CreatePaymentBody): P
     }
   }
 
-  // Buyurtmaga bog'lash: faqat mijozdan kirim va buyurtma shu mijozniki bo'lsa
+  // Buyurtmaga bog'lash: faqat mijozdan kirim, buyurtma shu mijozniki,
+  // valyutasi mos va qarzdan ortiq bo'lmasligi kerak. Sababsiz jimgina
+  // tashlab yuborilmaydi - foydalanuvchi aniq xabar oladi.
   let linkedOrderId: string | null = null;
-  if (body.orderId && body.kind === "IN" && body.counterpartyId && counterpartyType === "CLIENT") {
+  if (body.orderId) {
+    if (!body.counterpartyId || counterpartyType !== "CLIENT") {
+      throw new ApiError("Buyurtmaga to'lov qabul qilish uchun mijozni tanlang", 422, "ORDER_MISMATCH");
+    }
     const order = await prisma.order.findUnique({ where: { id: body.orderId } });
-    if (order && order.clientId === body.counterpartyId) linkedOrderId = order.id;
+    if (!order) throw new ApiError("Buyurtma topilmadi", 404, "ORDER_NOT_FOUND");
+    if (order.clientId !== body.counterpartyId) {
+      throw new ApiError(`${order.orderNumber} tanlangan mijozning buyurtmasi emas`, 422, "ORDER_MISMATCH");
+    }
+    if (order.status === "CANCELLED") {
+      throw new ApiError(`${order.orderNumber} bekor qilingan - unga to'lov qabul qilib bo'lmaydi`, 409, "ORDER_CANCELLED");
+    }
+    const issue = checkOrderPayment(
+      order,
+      account.currency,
+      parts.reduce((s, p) => s + p.amount, 0),
+      { allowOverpay: body.allowOverpay }
+    );
+    if (issue) throw new ApiError(issue.message, 422, issue.code);
+    linkedOrderId = order.id;
   }
 
   const type = txTypeFor(account.type, body.kind);
-  return prisma.$transaction(async (tx) => {
+  const payments = await prisma.$transaction(async (tx) => {
     const att = attachment ? await tx.paymentAttachment.create({ data: attachment }) : null;
     const created: Payment[] = [];
     for (const part of parts) {
@@ -462,13 +537,16 @@ export async function createPayments(userId: string, body: CreatePaymentBody): P
           attachmentId: att?.id ?? null,
         },
       });
-      await applyPaymentChange(tx, null, p);
+      const r = await applyPaymentChange(tx, null, p);
+      warnings.push(...r.warnings);
       created.push(p);
     }
     const extra = await createCommission(tx, body, account, common, att?.id ?? null, rate);
     await advanceRecurring(tx, body.recurringPaymentId);
+    await markPlannedPaid(tx, body.plannedPaymentId, created[0]?.id);
     return [...created, ...extra];
   });
+  return { payments, warnings: [...new Set(warnings)] };
 }
 
 async function createCommission(
@@ -518,6 +596,15 @@ async function advanceRecurring(tx: Tx, id?: string) {
   });
 }
 
+/** "Rejalangan to'lovlar" dagi yozuvni to'langan deb belgilaydi (to'lov yaratilgan tranzaksiyada) */
+async function markPlannedPaid(tx: Tx, id?: string, paymentId?: string) {
+  if (!id) return;
+  const r = await tx.plannedPayment.findFirst({ where: { id, deletedAt: null } });
+  if (!r) throw new ApiError("Rejalangan to'lov topilmadi", 404, "PLANNED_NOT_FOUND");
+  if (r.status === "PAID") throw new ApiError("Bu reja allaqachon to'langan", 409, "PLANNED_ALREADY_PAID");
+  await tx.plannedPayment.update({ where: { id }, data: { status: "PAID", paidAt: new Date(), paymentId: paymentId ?? null } });
+}
+
 // ── Tahrirlash ──────────────────────────────────────────────────
 
 /** Boshqa bo'lim bilan bog'langan (oylik) operatsiyada pulga tegadigan maydonlar o'zgarmaydi */
@@ -531,6 +618,14 @@ export function lockReason(p: Pick<Payment, "sourceType">): string | null {
 const MONEY_FIELDS = ["amount", "accountId", "targetAccountId", "targetAmount", "kind", "status"] as const;
 
 export async function updatePayment(userId: string, id: string, body: PatchPaymentBody): Promise<Payment> {
+  return (await updatePaymentDetailed(userId, id, body)).payment;
+}
+
+export async function updatePaymentDetailed(
+  userId: string,
+  id: string,
+  body: PatchPaymentBody
+): Promise<{ payment: Payment; warnings: string[] }> {
   void userId;
   const before = await prisma.payment.findUnique({ where: { id } });
   if (!before || before.purgedAt) throw new ApiError("Operatsiya topilmadi", 404, "PAYMENT_NOT_FOUND");
@@ -566,10 +661,10 @@ export async function updatePayment(userId: string, id: string, body: PatchPayme
       data.subcategoryId = null;
     }
   }
+  if (dir === "TRANSFER" && (body.targetAccountId ?? before.targetAccountId) === accountId) {
+    throw new ApiError("Manba va manzil hisob bir xil bo'lishi mumkin emas", 422, "TRANSFER_SAME_ACCOUNT");
+  }
   if (dir === "TRANSFER" && body.targetAccountId !== undefined) {
-    if (body.targetAccountId === accountId) {
-      throw new ApiError("Manba va manzil hisob bir xil bo'lishi mumkin emas", 422, "TRANSFER_SAME_ACCOUNT");
-    }
     const t = await prisma.account.findUnique({ where: { id: body.targetAccountId } });
     if (!t) throw new ApiError("Qabul qiluvchi hisob topilmadi", 404, "ACCOUNT_NOT_FOUND");
     data.targetAccountId = t.id;
@@ -604,6 +699,40 @@ export async function updatePayment(userId: string, id: string, body: PatchPayme
     data.counterpartyNameSnapshot = body.counterpartyName;
     data.counterpartyId = null;
   }
+
+  // Buyurtma bilan bog'lanish: mijoz yoki yo'nalish o'zgarsa eski buyurtma
+  // bog'lanishi uziladi (boshqa mijozning buyurtmasiga yopishib qolmasin)
+  const finalDir: Direction = data.type ? directionOf(data.type as PaymentTxType) : dir;
+  const finalCounterpartyId =
+    body.counterpartyId !== undefined
+      ? body.counterpartyId
+      : body.counterpartyName !== undefined
+        ? null
+        : before.counterpartyId;
+  let finalOrderId: string | null = before.orderId;
+  if (before.orderId && (finalCounterpartyId !== before.counterpartyId || finalDir !== "IN")) finalOrderId = null;
+  if (body.orderId !== undefined) finalOrderId = body.orderId;
+  if (finalOrderId) {
+    const order = await prisma.order.findUnique({ where: { id: finalOrderId } });
+    if (!order) throw new ApiError("Buyurtma topilmadi", 404, "ORDER_NOT_FOUND");
+    if (finalDir !== "IN") throw new ApiError("Buyurtmaga faqat mijozdan kirim bog'lanadi", 422, "ORDER_MISMATCH");
+    if (!finalCounterpartyId || order.clientId !== finalCounterpartyId) {
+      throw new ApiError(`${order.orderNumber} tanlangan mijozning buyurtmasi emas`, 422, "ORDER_MISMATCH");
+    }
+    if (order.status === "CANCELLED" && finalOrderId !== before.orderId) {
+      throw new ApiError(`${order.orderNumber} bekor qilingan - unga to'lov bog'lab bo'lmaydi`, 409, "ORDER_CANCELLED");
+    }
+    const finalAmt = body.amount !== undefined ? round2(body.amount) : before.amount;
+    if (finalOrderId !== before.orderId || body.amount !== undefined || accountCurrency !== before.currency) {
+      const wasCounted = before.orderId === finalOrderId && !!paymentEffects(effectInput(before)).orders[finalOrderId];
+      const issue = checkOrderPayment(order, accountCurrency, finalAmt, {
+        allowOverpay: body.allowOverpay,
+        previousAmount: wasCounted ? before.amount : 0,
+      });
+      if (issue) throw new ApiError(issue.message, 422, issue.code);
+    }
+  }
+  if (finalOrderId !== before.orderId) data.orderId = finalOrderId;
 
   if (body.categoryId !== undefined) {
     if (dir === "TRANSFER" && body.categoryId) {
@@ -649,10 +778,27 @@ export async function updatePayment(userId: string, id: string, body: PatchPayme
           : before.exchangeRateSnapshot;
     data.exchangeRateSnapshot = accountCurrency === "USD" ? null : rate;
     data.usdAmount = usdAmountFor(finalAmount, accountCurrency, rate);
-  } else if (body.amount !== undefined || body.targetAmount !== undefined) {
-    const ta = (data.targetAmount as number | null | undefined) ?? before.targetAmount;
-    if (ta && finalAmount) data.exchangeRateSnapshot = Math.round((ta / finalAmount) * 1e6) / 1e6;
-    if (accountCurrency === "USD") data.usdAmount = finalAmount;
+  } else if (body.amount !== undefined || body.targetAmount !== undefined || body.exchangeRate !== undefined) {
+    const finalTargetId = (data.targetAccountId as string | undefined) ?? before.targetAccountId;
+    const t = finalTargetId
+      ? await prisma.account.findUnique({ where: { id: finalTargetId }, select: { currency: true } })
+      : null;
+    const cross = !!t && t.currency !== accountCurrency;
+    const ta = data.targetAmount !== undefined ? (data.targetAmount as number | null) : before.targetAmount;
+    if (cross && ta && finalAmount) data.exchangeRateSnapshot = Math.round((ta / finalAmount) * 1e6) / 1e6;
+    if (accountCurrency === "USD") data.usdAmount = round2(finalAmount);
+    else if (cross && t!.currency === "USD" && ta) data.usdAmount = round2(ta);
+    else {
+      // Bir valyutali (yoki dollarsiz) ko'chirish: dollar ekvivalenti summaga qarab qayta hisoblanadi
+      const rate =
+        body.exchangeRate !== undefined
+          ? body.exchangeRate
+          : before.targetAmount || !before.exchangeRateSnapshot
+            ? await latestUsdRate(accountCurrency)
+            : before.exchangeRateSnapshot;
+      data.usdAmount = usdAmountFor(finalAmount, accountCurrency, rate);
+      if (!cross) data.exchangeRateSnapshot = rate;
+    }
   }
 
   return prisma.$transaction(async (tx) => {
@@ -667,8 +813,8 @@ export async function updatePayment(userId: string, id: string, body: PatchPayme
         after.targetAmount = null;
       }
     }
-    await applyPaymentChange(tx, before, after);
-    return after;
+    const r = await applyPaymentChange(tx, before, after);
+    return { payment: after, warnings: r.warnings };
   });
 }
 
@@ -755,10 +901,30 @@ export async function trashPayments(userId: string, ids: string[], reason?: stri
       // Korzinaga tushganda pul hisobga qaytadi - manfiy bo'lsa ham ruxsat
       // (masalan, kirimni o'chirish hisobni minusga tushirishi mumkin)
       await applyPaymentChange(tx, before, after, { allowNegative: true });
+      // Shu to'lov yopgan reja qayta "rejada" bo'ladi (bog'lanish saqlanadi - tiklansa yana yopiladi)
+      await tx.plannedPayment.updateMany({
+        where: { paymentId: before.id, status: "PAID" },
+        data: { status: "PLANNED", paidAt: null },
+      });
       count++;
     }
     return count;
   });
+}
+
+export const PAYROLL_RESTORE_BLOCK =
+  "Oylik yozuvi o'chirilgan - to'lovni Xodimlar -> Oyliklar bo'limidan qayta kiriting";
+
+/** Oylik yozuvi (PayrollAccrual) o'chirilgan oylik to'lovini tiklab bo'lmaydi - yetim operatsiya bo'lib qoladi */
+export async function payrollOrphanIds(rows: { id: string; sourceType: string; sourceId: string | null }[]): Promise<Set<string>> {
+  const payroll = rows.filter((r) => r.sourceType === "PAYROLL");
+  if (payroll.length === 0) return new Set();
+  const accruals = await prisma.payrollAccrual.findMany({
+    where: { id: { in: payroll.map((r) => r.sourceId).filter((v): v is string => !!v) } },
+    select: { id: true },
+  });
+  const alive = new Set(accruals.map((a) => a.id));
+  return new Set(payroll.filter((r) => !r.sourceId || !alive.has(r.sourceId)).map((r) => r.id));
 }
 
 export async function restorePayment(id: string) {
@@ -766,13 +932,37 @@ export async function restorePayment(id: string) {
   if (!before || before.purgedAt || !before.deletedAt) {
     throw new ApiError("Korzinada bunday operatsiya yo'q", 404, "PAYMENT_NOT_FOUND");
   }
+  if ((await payrollOrphanIds([before])).has(before.id)) throw new ApiError(PAYROLL_RESTORE_BLOCK, 409, "PAYROLL_ORPHAN");
   return prisma.$transaction(async (tx) => {
     const after = await tx.payment.update({
       where: { id },
       data: { deletedAt: null, deletedById: null, deletedReason: null },
     });
     await applyPaymentChange(tx, before, after);
+    await reclosePlans(tx, [id]);
     return after;
+  });
+}
+
+/** Bir nechta operatsiyani birdan tiklash (bitta tranzaksiya: biri xato bersa hech biri tiklanmaydi) */
+export async function restorePayments(ids: string[]) {
+  const rows = await prisma.payment.findMany({ where: { id: { in: ids }, purgedAt: null, deletedAt: { not: null } } });
+  if (rows.length !== ids.length) throw new ApiError("Ba'zi operatsiyalar korzinada topilmadi", 404, "PAYMENT_NOT_FOUND");
+  const orphans = await payrollOrphanIds(rows);
+  if (orphans.size > 0) {
+    const first = rows.find((r) => orphans.has(r.id))!;
+    throw new ApiError(`${transactionNumber(first.seq)}: ${PAYROLL_RESTORE_BLOCK}`, 409, "PAYROLL_ORPHAN");
+  }
+  return prisma.$transaction(async (tx) => {
+    for (const before of rows) {
+      const after = await tx.payment.update({
+        where: { id: before.id },
+        data: { deletedAt: null, deletedById: null, deletedReason: null },
+      });
+      await applyPaymentChange(tx, before, after);
+    }
+    await reclosePlans(tx, rows.map((r) => r.id));
+    return rows.length;
   });
 }
 
@@ -780,8 +970,23 @@ export async function restorePayment(id: string) {
 export async function purgePayments(ids?: string[]) {
   const where: Prisma.PaymentWhereInput = { deletedAt: { not: null }, purgedAt: null };
   if (ids) where.id = { in: ids };
-  const res = await prisma.payment.updateMany({ where, data: { purgedAt: new Date() } });
+  const gone = await prisma.payment.findMany({ where, select: { id: true } });
+  if (gone.length === 0) return 0;
+  const goneIds = gone.map((p) => p.id);
+  const [res] = await prisma.$transaction([
+    prisma.payment.updateMany({ where: { id: { in: goneIds } }, data: { purgedAt: new Date() } }),
+    // Butunlay o'chirilgan to'lov endi rejani qayta yopa olmaydi - bog'lanish uziladi
+    prisma.plannedPayment.updateMany({ where: { paymentId: { in: goneIds }, status: { not: "PAID" } }, data: { paymentId: null } }),
+  ]);
   return res.count;
+}
+
+/** Korzinadan tiklangan to'lov o'zi yopgan (hali ochiq) rejani yana "to'langan" qiladi */
+async function reclosePlans(tx: Tx, paymentIds: string[]) {
+  await tx.plannedPayment.updateMany({
+    where: { paymentId: { in: paymentIds }, status: "PLANNED", deletedAt: null },
+    data: { status: "PAID", paidAt: new Date() },
+  });
 }
 
 // ── Filtrlar ────────────────────────────────────────────────────
@@ -798,6 +1003,14 @@ export interface PaymentFilters {
   from?: string;
   to?: string;
   norate?: string;
+  /** Kontragent (mijoz, yetkazib beruvchi, xodim...) id */
+  counterparty?: string;
+  /** Buyurtma id */
+  order?: string;
+  /** Mas'ul xodim (User) id */
+  responsible?: string;
+  /** Takroriy to'lov yozuvi id */
+  recurring?: string;
 }
 
 /** Faol filtrlar (sahifa, eksport va ommaviy amallar uchun bir xil) */
@@ -817,6 +1030,10 @@ export function buildPaymentWhere(f: PaymentFilters, opts: { trash?: boolean } =
     else if (f.category.startsWith("sub:")) and.push({ subcategoryId: f.category.slice(4) });
     else and.push({ categoryId: f.category });
   }
+  if (f.counterparty) and.push({ counterpartyId: f.counterparty });
+  if (f.order) and.push({ orderId: f.order });
+  if (f.responsible) and.push({ responsibleId: f.responsible });
+  if (f.recurring) and.push({ recurringPaymentId: f.recurring });
   if (f.department) and.push(f.department === "none" ? { department: null } : { department: f.department });
   if (f.method && ["CASH", "CARD", "BANK", "PAYME", "CLICK"].includes(f.method)) {
     and.push({ paymentMethod: f.method as PaymentMethod });
@@ -866,7 +1083,7 @@ export function buildPaymentWhere(f: PaymentFilters, opts: { trash?: boolean } =
 export const paymentInclude = {
   account: { select: { id: true, name: true, currency: true } },
   targetAccount: { select: { id: true, name: true, currency: true } },
-  counterparty: { select: { id: true, name: true } },
+  counterparty: { select: { id: true, name: true, type: true } },
   category: { select: { id: true, name: true, color: true, icon: true } },
   subcategory: { select: { id: true, name: true } },
   responsible: { select: { id: true, name: true } },
@@ -905,6 +1122,8 @@ export interface PaymentRow {
   subcategoryName: string | null;
   counterpartyId: string | null;
   counterpartyName: string | null;
+  /** CLIENT / SUPPLIER / EMPLOYEE ... - havola qaysi sahifaga olib borishini aniqlaydi */
+  counterpartyType: string | null;
   department: string | null;
   project: string | null;
   responsibleId: string | null;
@@ -928,6 +1147,8 @@ export interface PaymentRow {
   deletedByName: string | null;
   voided: boolean;
   lockReason: string | null;
+  /** Korzinada: nega tiklab bo'lmaydi (bo'sh - tiklash mumkin). Sahifa to'ldiradi */
+  restoreBlock: string | null;
 }
 
 export function toPaymentRow(p: PaymentWithRelations): PaymentRow {
@@ -959,6 +1180,7 @@ export function toPaymentRow(p: PaymentWithRelations): PaymentRow {
     subcategoryName: p.subcategory?.name ?? null,
     counterpartyId: p.counterpartyId,
     counterpartyName: p.counterparty?.name ?? p.counterpartyNameSnapshot ?? null,
+    counterpartyType: p.counterparty?.type ?? null,
     department: p.department,
     project: p.project,
     responsibleId: p.responsibleId,
@@ -983,11 +1205,86 @@ export function toPaymentRow(p: PaymentWithRelations): PaymentRow {
     deletedByName: p.deletedBy?.name ?? null,
     voided: !!p.voidedAt,
     lockReason: lockReason(p),
+    restoreBlock: null,
   };
 }
 
 export async function logFinance(userId: string, action: "CREATE" | "UPDATE" | "DELETE", description: string) {
   await prisma.log.create({
     data: { userId, screen: "/moliya/tranzaksiyalar", action, description },
+  });
+}
+
+// ── Kirimda ta'minotchi qarzi ───────────────────────────────────
+
+const LOT_DEBT_KIND = "SUPPLIER_LOT_DEBT";
+
+/**
+ * Ta'minotchidan tovar kirim qilinganda unga qarzimiz oshadi (miqdor x
+ * tannarx). Qarz bitta valyutada yuritiladi: boshqa valyutadagi kirim joriy
+ * kurs bilan aylantiriladi; kurs bo'lmasa qarz yozilmaydi va ogohlantirish
+ * qaytadi. Partiya o'chirilsa `reverseSupplierLotDebt` aynan shu summani
+ * qaytaradi (yozuv Log.metadata'da saqlanadi).
+ */
+export async function addSupplierLotDebt(
+  tx: Tx,
+  data: { supplierId: string; lotId: string; amount: number; currency: string; userId?: string; label: string }
+): Promise<string | null> {
+  if (!(data.amount > 0)) return null;
+  const party = await tx.counterparty.findUnique({
+    where: { id: data.supplierId },
+    select: { id: true, name: true, balanceCurrency: true, balanceValue: true },
+  });
+  if (!party) return null;
+  let amount: number | null = round2(data.amount);
+  let currency = party.balanceCurrency;
+  if (Math.abs(party.balanceValue) <= 0.009) {
+    currency = data.currency as typeof currency;
+  } else if (party.balanceCurrency !== data.currency) {
+    const fromRate = data.currency === "USD" ? 1 : await latestUsdRate(data.currency);
+    const toRate = party.balanceCurrency === "USD" ? 1 : await latestUsdRate(party.balanceCurrency);
+    amount = fromRate && toRate ? round2((data.amount / fromRate) * toRate) : null;
+  }
+  if (amount == null) {
+    return `${party.name} qarzi ${party.balanceCurrency}da, kirim ${data.currency}da va kurs yo'q - qarz yozilmadi`;
+  }
+  await tx.counterparty.update({
+    where: { id: party.id },
+    data: {
+      balanceCurrency: currency,
+      balanceValue: currency === party.balanceCurrency ? { increment: amount } : amount,
+    },
+  });
+  await tx.log.create({
+    data: {
+      userId: data.userId,
+      screen: "/moliya/kreditorlar",
+      action: "UPDATE",
+      description: `Kirim qarzi: ${party.name} +${amount.toLocaleString("ru-RU")} ${currency} (${data.label})`,
+      metadata: { kind: LOT_DEBT_KIND, lotId: data.lotId, counterpartyId: party.id, amount, currency },
+    },
+  });
+  return null;
+}
+
+/** Partiya o'chirilganda kirimda yozilgan ta'minotchi qarzini qaytaradi */
+export async function reverseSupplierLotDebt(tx: Tx, lotId: string, userId?: string): Promise<void> {
+  const rec = await tx.log.findFirst({
+    where: { metadata: { path: ["lotId"], equals: lotId }, AND: [{ metadata: { path: ["kind"], equals: LOT_DEBT_KIND } }] },
+    orderBy: { createdAt: "desc" },
+  });
+  const m = rec?.metadata as { counterpartyId?: string; amount?: number; currency?: string } | null;
+  if (!m?.counterpartyId || !m.amount) return;
+  const party = await tx.counterparty.findUnique({ where: { id: m.counterpartyId }, select: { name: true, balanceCurrency: true } });
+  if (!party || party.balanceCurrency !== m.currency) return;
+  await tx.counterparty.update({ where: { id: m.counterpartyId }, data: { balanceValue: { decrement: m.amount } } });
+  await tx.log.create({
+    data: {
+      userId,
+      screen: "/moliya/kreditorlar",
+      action: "UPDATE",
+      description: `Kirim qarzi qaytarildi (partiya o'chirildi): ${party.name} -${m.amount.toLocaleString("ru-RU")} ${m.currency}`,
+      metadata: { kind: "SUPPLIER_LOT_DEBT_REVERSED", lotId, counterpartyId: m.counterpartyId, amount: m.amount, currency: m.currency },
+    },
   });
 }

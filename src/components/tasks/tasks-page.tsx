@@ -1,10 +1,12 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { CalendarDays, Columns3, List, Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import PageHeader from "@/components/page-header";
 import { useDialog } from "@/components/use-dialog";
+import { toast } from "@/components/toast";
 import { postJson } from "@/components/finance/ui";
 import { DEPARTMENT_LABEL, compareTasks, isTodayTask, type TaskDepartment } from "@/lib/tasks-core";
 import type { TaskListData } from "@/lib/tasks";
@@ -15,6 +17,32 @@ import { BoardView, CalendarView, ListView } from "./task-views";
 import { DEFAULT_CARD_FIELDS, useLocalPref, type CardFields, type TaskStatusView, type TaskView } from "./task-ui";
 import Select from "@/components/select";
 import { FilterButton, FilterChips, FilterField, FilterPanel, SearchBox, type FilterChip } from "@/components/filters";
+import PageSettings from "@/components/page-settings";
+
+// Ro'yxat tartibi (⚙ sozlamalari): standart tartib - muddati o'tganlar, ustuvorlik, muddat
+const TASK_SORTS = [
+  { key: "default", label: "Standart (ustuvorlik va muddat)" },
+  { key: "due", label: "Muddat bo'yicha (yaqini avval)" },
+  { key: "new", label: "Yangi qo'shilgan avval" },
+  { key: "old", label: "Eski qo'shilgan avval" },
+  { key: "name", label: "Nomi (A-Z)" },
+];
+
+function sortTasks(list: TaskView[], sort: string): TaskView[] {
+  const out = [...list];
+  switch (sort) {
+    case "due":
+      return out.sort((a, b) => (a.dueDate === b.dueDate ? b.number - a.number : !a.dueDate ? 1 : !b.dueDate ? -1 : a.dueDate < b.dueDate ? -1 : 1));
+    case "new":
+      return out.sort((a, b) => b.number - a.number);
+    case "old":
+      return out.sort((a, b) => a.number - b.number);
+    case "name":
+      return out.sort((a, b) => a.title.localeCompare(b.title, "uz"));
+    default:
+      return out.sort(compareTasks);
+  }
+}
 
 type View = "list" | "board" | "calendar";
 
@@ -41,22 +69,35 @@ export default function TasksPage({
   today,
   canWrite,
   initialTask,
+  initialFilters,
 }: {
   initial: TaskListData;
   me: string;
   today: string;
   canWrite: boolean;
   initialTask: string | null;
+  /** Bosh sahifadagi kartochkadan kelganda: ?mine=1&overdue=1 */
+  initialFilters?: { mine?: boolean; overdue?: boolean };
 }) {
   const [data, setData] = useState(initial);
   const [view, setView] = useLocalPref<View>("tasks.view", "list");
-  const [deptPref, setDept] = useLocalPref<string>("tasks.dept", "all");
+  const sp = useSearchParams();
+  const [deptStored, setDeptStored] = useLocalPref<string>("tasks.dept", "all");
+  // ?dept= bo'lsa shu bo'lim, bo'lmasa brauzerda eslab qolingani
+  const [deptUrl, setDeptUrl] = useState<string | null>(sp.get("dept"));
+  const deptPref = deptUrl ?? deptStored;
+  const setDept = (v: string) => {
+    setDeptUrl(v);
+    setDeptStored(v);
+  };
   const [fields, setFields] = useLocalPref<CardFields>("tasks.cardFields", DEFAULT_CARD_FIELDS);
-  const [mine, setMine] = useState(false);
-  const [bugs, setBugs] = useState(false);
-  const [overdue, setOverdue] = useState(false);
-  const [q, setQ] = useState("");
-  const [assignee, setAssignee] = useState("");
+  const [mine, setMine] = useState(!!initialFilters?.mine || sp.get("mine") === "1");
+  const [todayOnly, setTodayOnly] = useState(sp.get("today") === "1");
+  const [bugs, setBugs] = useState(sp.get("bug") === "1");
+  const [overdue, setOverdue] = useState(!!initialFilters?.overdue || sp.get("overdue") === "1");
+  const sort = sp.get("sort") ?? "default";
+  const [q, setQ] = useState(sp.get("q") ?? "");
+  const [assignee, setAssignee] = useState(sp.get("assignee") ?? "");
   const [openId, setOpenId] = useState<string | null>(initialTask);
   const [preset, setPreset] = useState<TaskPreset | null>(null);
   const [month, setMonth] = useState(today.slice(0, 7));
@@ -65,6 +106,20 @@ export default function TasksPage({
   const { confirm, alert, Dialog } = useDialog();
 
   const dept = deptPref === "all" || data.departments.includes(deptPref as TaskDepartment) ? deptPref : "all";
+
+  // Filtrlar URL da: sahifani yangilash va havolani ulashish ularni yo'qotmaydi
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const put = (k: string, v: string | null) => (v ? url.searchParams.set(k, v) : url.searchParams.delete(k));
+    put("q", q.trim() || null);
+    put("assignee", assignee || null);
+    put("dept", dept !== "all" ? dept : null);
+    put("mine", mine ? "1" : null);
+    put("today", todayOnly ? "1" : null);
+    put("overdue", overdue ? "1" : null);
+    put("bug", bugs ? "1" : null);
+    if (url.href !== window.location.href) window.history.replaceState(window.history.state, "", url);
+  }, [q, assignee, dept, mine, todayOnly, overdue, bugs]);
 
   const reload = useCallback(async () => {
     try {
@@ -94,10 +149,11 @@ export default function TasksPage({
 
   // ── Filtr ──
   const term = q.trim().toLowerCase();
-  const filtered = data.tasks
+  const filteredRaw = data.tasks
     .filter((t) => {
       if (dept !== "all" && t.department !== dept) return false;
       if (mine && t.assignee?.id !== me) return false;
+      if (todayOnly && !isTodayTask({ assigneeId: t.assignee?.id ?? null, dueDate: t.dueDate, priority: t.priority, done: isDone(t) }, me, today)) return false;
       if (bugs && !t.isBug) return false;
       if (overdue && (!t.dueDate || t.dueDate >= today || isDone(t))) return false;
       if (assignee === "none" ? t.assignee : assignee && t.assignee?.id !== assignee) return false;
@@ -106,8 +162,8 @@ export default function TasksPage({
         if (!hay.includes(term)) return false;
       }
       return true;
-    })
-    .sort(compareTasks);
+    });
+  const filtered = sortTasks(filteredRaw, sort);
   const topLevel = filtered.filter((t) => !t.parentId);
   const columns: TaskStatusView[] = dept === "all" ? data.statuses : statusesForDept(data.statuses, dept as TaskDepartment);
 
@@ -120,22 +176,35 @@ export default function TasksPage({
   ).length;
 
   // ── Amallar ──
-  const move = async (taskId: string, statusId: string) => {
+  const move = async (taskId: string, statusId: string, doneMessage?: string) => {
     const t = data.tasks.find((x) => x.id === taskId);
     const st = statusById.get(statusId);
     if (!t || !st || t.statusId === statusId) return;
     if (st.department && st.department !== t.department) {
-      alert(`"${st.name}" ustuni faqat ${DEPARTMENT_LABEL[st.department]} bo'limi uchun`);
+      toast.error(`"${st.name}" ustuni faqat ${DEPARTMENT_LABEL[st.department]} bo'limi uchun`);
       return;
     }
     upsert({ ...t, statusId });
     try {
       const r = await postJson<{ task: TaskView }>(`/api/vazifalar/${taskId}`, { statusId }, "PATCH");
       upsert(r.task);
+      toast.success(doneMessage ?? `#${t.number}: "${st.name}" ustuniga o'tdi`);
     } catch (e) {
-      alert(e instanceof Error ? e.message : "Xatolik");
+      toast.error(e instanceof Error ? e.message : "Xatolik");
       reload();
     }
+  };
+
+  // Bir bosishda bajarildi / qayta ochish
+  const toggleDone = (t: TaskView) => {
+    const list = statusesForDept(data.statuses, t.department);
+    const wasDone = isDone(t);
+    const target = list.find((s) => s.isDone === !wasDone);
+    if (!target) {
+      toast.error("Bu bo'limda \"Bajarilgan\" holati yo'q");
+      return;
+    }
+    void move(t.id, target.id, wasDone ? `#${t.number} qayta ochildi` : `#${t.number} bajarildi`);
   };
 
   const statusActions: StatusActions = {
@@ -189,11 +258,13 @@ export default function TasksPage({
       onRemove: () => setAssignee(""),
     });
   if (mine) chips.push({ key: "mine", label: "Faqat meniki", onRemove: () => setMine(false) });
+  if (todayOnly) chips.push({ key: "today", label: "Bugun menga", onRemove: () => setTodayOnly(false) });
   if (overdue) chips.push({ key: "overdue", label: "Muddati o'tgan", onRemove: () => setOverdue(false) });
   if (bugs) chips.push({ key: "bugs", label: "Xato (bug)", onRemove: () => setBugs(false) });
   const resetFilters = () => {
     setAssignee("");
     setMine(false);
+    setTodayOnly(false);
     setOverdue(false);
     setBugs(false);
   };
@@ -220,19 +291,22 @@ export default function TasksPage({
           <div className="text-[11px] font-bold uppercase tracking-wider text-ink-soft">Ochiq vazifalar</div>
           <div className="text-[22px] font-extrabold tabular-nums mt-0.5">{openCount}</div>
         </div>
-        <button onClick={() => setOverdue(!overdue)} className={cn("panel px-4 py-3 text-left", overdue && "!border-danger")}>
+        <button type="button" aria-pressed={overdue} onClick={() => setOverdue(!overdue)} className={cn("panel px-4 py-3 text-left hover:border-primary/40 cursor-pointer", overdue && "!border-danger")}>
           <div className="text-[11px] font-bold uppercase tracking-wider text-ink-soft">Muddati o&apos;tgan</div>
           <div className={cn("text-[22px] font-extrabold tabular-nums mt-0.5", overdueCount > 0 && "text-danger")}>{overdueCount}</div>
         </button>
         <button
+          type="button"
+          aria-pressed={todayOnly}
           onClick={() => {
-            setMine(true);
+            // Qayta bosilsa filtr o'chadi ("Muddati o'tgan" kartochkasidagidek)
+            setTodayOnly(!todayOnly);
             setView("list");
           }}
-          className={cn("panel px-4 py-3 text-left", mine && "!border-primary")}
+          className={cn("panel px-4 py-3 text-left hover:border-primary/40 cursor-pointer", todayOnly && "!border-primary")}
         >
           <div className="text-[11px] font-bold uppercase tracking-wider text-ink-soft">Bugun menga</div>
-          <div className={cn("text-[22px] font-extrabold tabular-nums mt-0.5", myToday > 0 && "text-amber-600")}>{myToday}</div>
+          <div className={cn("text-[22px] font-extrabold tabular-nums mt-0.5", myToday > 0 && "text-warning")}>{myToday}</div>
         </button>
       </div>
 
@@ -246,10 +320,11 @@ export default function TasksPage({
           <button
             key={t.key}
             type="button"
+            aria-pressed={dept === t.key}
             onClick={() => setDept(t.key)}
             className={cn(
-              "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[13px] font-semibold whitespace-nowrap transition-colors",
-              dept === t.key ? "bg-[#0f172a] text-white dark:bg-slate-800 dark:text-[#0f172a]" : "text-slate-600 hover:text-ink hover:bg-slate-100"
+              "inline-flex items-center gap-1.5 px-3 py-1.5 min-h-8 rounded-lg text-[13px] font-semibold whitespace-nowrap transition-colors",
+              dept === t.key ? "bg-inverse text-inverse-ink" : "text-slate-600 hover:text-ink hover:bg-slate-100"
             )}
           >
             {t.label}
@@ -260,12 +335,14 @@ export default function TasksPage({
 
       <div className="mb-4 space-y-3">
         <div className="flex items-center gap-2">
-          <SearchBox value={q} onChange={setQ} placeholder="Qidirish: nom, #raqam, buyurtma..." />
+          <SearchBox value={q} onChange={setQ} placeholder="Qidirish: nom, #raqam, buyurtma…" />
           <FilterButton open={filtersOpen} activeCount={chips.length} onToggle={() => setFiltersOpen((o) => !o)} />
+          <PageSettings pageKey="vazifalar" title="Vazifalar" sorts={TASK_SORTS} defaultSort="default" noColumns />
           <div className="inline-flex shrink-0 rounded-xl border border-border bg-panel-2 p-1 gap-1" role="group" aria-label="Ko'rinish">
             {VIEWS.map((v) => (
               <button
                 key={v.key}
+                type="button"
                 onClick={() => setView(v.key)}
                 title={v.label}
                 aria-pressed={view === v.key}
@@ -274,7 +351,7 @@ export default function TasksPage({
                   view === v.key ? "bg-panel text-ink shadow-sm" : "text-ink-soft hover:text-ink"
                 )}
               >
-                <v.icon size={15} />
+                <v.icon size={15} aria-hidden />
                 <span className="hidden lg:inline">{v.label}</span>
               </button>
             ))}
@@ -325,8 +402,42 @@ export default function TasksPage({
         )}
       </div>
 
+      {/* Excel uchun: ekrandagi (filtrlangan) vazifalar jadvali - ko'rinmaydi */}
+      <table className="hidden" data-page-table="vazifalar" data-sheet="Vazifalar">
+        <thead>
+          <tr>
+            <th>Raqam</th>
+            <th>Nomi</th>
+            <th>Bo&apos;lim</th>
+            <th>Holat</th>
+            <th>Mas&apos;ul</th>
+            <th>Muddat</th>
+          </tr>
+        </thead>
+        <tbody>
+          {topLevel.map((t) => (
+            <tr key={t.id}>
+              <td>#{t.number}</td>
+              <td>{t.title}</td>
+              <td>{DEPARTMENT_LABEL[t.department]}</td>
+              <td>{statusById.get(t.statusId)?.name ?? ""}</td>
+              <td>{t.assignee?.name ?? ""}</td>
+              <td>{t.dueDate ?? ""}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
       {view === "list" && (
-        <ListView tasks={topLevel} statuses={columns} today={today} onOpen={open} onAdd={(statusId) => newTask({ statusId })} canWrite={canWrite} />
+        <ListView
+          tasks={topLevel}
+          statuses={columns}
+          today={today}
+          onOpen={open}
+          onAdd={(statusId) => newTask(statusId ? { statusId } : {})}
+          onToggleDone={toggleDone}
+          canWrite={canWrite}
+        />
       )}
       {view === "board" && (
         <BoardView
@@ -335,8 +446,9 @@ export default function TasksPage({
           today={today}
           fields={fields}
           onOpen={open}
-          onMove={move}
+          onMove={(id, statusId) => void move(id, statusId)}
           onAdd={(statusId) => newTask({ statusId })}
+          onToggleDone={toggleDone}
           canWrite={canWrite}
           canManageStatus={canManageStatus}
           statusActions={statusActions}
@@ -374,8 +486,9 @@ export default function TasksPage({
           preset={preset}
           me={me}
           onClose={() => setPreset(null)}
-          onCreated={(t) => {
+          onCreated={(t, again) => {
             upsert(t);
+            if (again) return;
             setPreset(null);
             open(t.id);
           }}

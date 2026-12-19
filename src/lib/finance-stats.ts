@@ -1,6 +1,15 @@
 // Hisob kartalari uchun: "bu oy" o'zgarishi va oxirgi harakat sanasi
 import { prisma } from "./prisma";
-import { EFFECTIVE_PAYMENT_WHERE, paymentEffects, tashkentDayStart, tashkentToday } from "./finance-core";
+import {
+  CREDITOR_TYPES,
+  EFFECTIVE_PAYMENT_WHERE,
+  paymentEffects,
+  round2,
+  tashkentDayStart,
+  tashkentToday,
+  type DebtRow,
+} from "./finance-core";
+import { clientDebts, hasDebt } from "./debts";
 
 /** Shuncha kun operatsiyasiz hisob - "harakatsiz" */
 export const IDLE_DAYS = 30;
@@ -87,5 +96,42 @@ export async function loadManagedAccounts() {
     notes: a.notes,
     sortOrder: a.sortOrder,
     usage: usage.get(a.id) ?? 0,
+  }));
+}
+
+// ── Qarzdorliklar ───────────────────────────────────────────────
+
+/** Debitorlar: mijoz qarzi - YAGONA hisob `clientDebts` (valyuta bo'yicha alohida) */
+export async function loadDebtors(): Promise<DebtRow[]> {
+  const debts = await clientDebts(prisma);
+  if (debts.size === 0) return [];
+  const clients = await prisma.counterparty.findMany({
+    where: { id: { in: [...debts.keys()] }, deletedAt: null },
+    select: { id: true, name: true, phone: true },
+  });
+  const rows: DebtRow[] = [];
+  for (const c of clients) {
+    const d = debts.get(c.id);
+    if (!d || !hasDebt(d.byCurrency)) continue;
+    const debt: Record<string, number> = {};
+    for (const [cur, v] of Object.entries(d.byCurrency)) if ((v ?? 0) > 0.009) debt[cur] = round2(v!);
+    rows.push({ id: c.id, name: c.name, href: `/mijozlar/${c.id}`, phone: c.phone, debt, orders: d.orders });
+  }
+  return rows;
+}
+
+/** Kreditorlar: yetkazib beruvchi / qarz beruvchi / boshqa - biz ularga qarzdormiz */
+export async function loadCreditors(): Promise<DebtRow[]> {
+  const parties = await prisma.counterparty.findMany({
+    where: { deletedAt: null, balanceValue: { gt: 0.009 }, type: { in: [...CREDITOR_TYPES] } },
+    select: { id: true, name: true, phone: true, balanceValue: true, balanceCurrency: true },
+  });
+  return parties.map((p) => ({
+    id: p.id,
+    name: p.name,
+    href: `/kontragentlar/${p.id}`,
+    phone: p.phone,
+    debt: { [p.balanceCurrency]: round2(p.balanceValue) },
+    orders: 0,
   }));
 }

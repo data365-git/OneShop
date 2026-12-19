@@ -16,54 +16,56 @@ datasource db {
 // ─────────────────────────────────────────────────────────────
 
 model User {
-  id                 String      @id @default(cuid())
-  username           String      @unique
-  name               String
-  email              String?     @unique
-  password           String // bcrypt hash
-  role               Role        @default(USER)
-  customRoleId       String?
-  customRole         CustomRole? @relation(fields: [customRoleId], references: [id])
-  isActive           Boolean     @default(true)
+  id                    String          @id @default(cuid())
+  purchaseOrdersCreated PurchaseOrder[] @relation("PurchaseOrderCreatedBy")
+  username              String          @unique
+  name                  String
+  email                 String?         @unique
+  password              String // bcrypt hash
+  role                  Role            @default(USER)
+  customRoleId          String?
+  customRole            CustomRole?     @relation(fields: [customRoleId], references: [id])
+  isActive              Boolean         @default(true)
   /// Vaqtinchalik parol bilan kirgan - avval parolni almashtirishi shart
-  mustChangePassword Boolean     @default(false)
-  lastLoginAt        DateTime?
+  mustChangePassword    Boolean         @default(false)
+  lastLoginAt           DateTime?
   /// Shu paytdan oldin berilgan tokenlar yaroqsiz (bloklash, parol tiklash)
-  tokensValidAfter   DateTime?
+  tokensValidAfter      DateTime?
   /// Ikki bosqichli kirish (@mardonbek_2fa_bot): ulangan Telegram chat
-  telegramChatId     String?     @unique
-  telegramLinkedAt   DateTime?
+  telegramChatId        String?         @unique
+  telegramLinkedAt      DateTime?
   /// Xato kodlar yoki "Bu men emasman" - rahbar ochmaguncha / muddat tugaguncha
-  lockedUntil        DateTime?
-  lockReason         String?
+  lockedUntil           DateTime?
+  lockReason            String?
   /// Tokendagi `sv` shu qiymatga teng bo'lmasa - token yaroqsiz (bloklash, Telegramni uzish)
-  sessionVersion     Int         @default(0)
-  metadata           Json?
-  createdAt          DateTime    @default(now())
-  updatedAt          DateTime    @updatedAt
+  sessionVersion        Int             @default(0)
+  metadata              Json?
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
 
   employee            Employee?
   sessions            Session[]
   permissionOverrides UserPermissionOverride[] @relation("UserPermissionOverrides")
   logs                Log[]
   notifications       Notification[]
+  notificationStates  NotificationState[]
   dashboardSettings   UserDashboardSetting?
-  paymentsCreated     Payment[]             @relation("PaymentCreatedBy")
-  paymentsVoided      Payment[]             @relation("PaymentVoidedBy")
-  paymentsResponsible Payment[]             @relation("PaymentResponsible")
-  paymentsDeleted     Payment[]             @relation("PaymentDeletedBy")
-  budgetsCreated      Budget[]              @relation("BudgetAuthor")
-  budgetsApproved     Budget[]              @relation("BudgetApprover")
-  plannedPayments     PlannedPayment[]      @relation("PlannedPaymentAuthor")
-  tasksAssigned       Task[]                @relation("TaskAssignee")
-  tasksCreated        Task[]                @relation("TaskCreator")
-  taskEvents          TaskEvent[]           @relation("TaskEventAuthor")
+  paymentsCreated     Payment[]                @relation("PaymentCreatedBy")
+  paymentsVoided      Payment[]                @relation("PaymentVoidedBy")
+  paymentsResponsible Payment[]                @relation("PaymentResponsible")
+  paymentsDeleted     Payment[]                @relation("PaymentDeletedBy")
+  budgetsCreated      Budget[]                 @relation("BudgetAuthor")
+  budgetsApproved     Budget[]                 @relation("BudgetApprover")
+  plannedPayments     PlannedPayment[]         @relation("PlannedPaymentAuthor")
+  tasksAssigned       Task[]                   @relation("TaskAssignee")
+  tasksCreated        Task[]                   @relation("TaskCreator")
+  taskEvents          TaskEvent[]              @relation("TaskEventAuthor")
   stockMovements      StockMovement[]
   stockTransfers      StockTransfer[]
   loginChallenges     LoginChallenge[]
   securityEvents      SecurityEvent[]
-  devices             UserDevice[]          @relation("UserDeviceOwner")
-  devicesReviewed     UserDevice[]          @relation("UserDeviceReviewer")
+  devices             UserDevice[]             @relation("UserDeviceOwner")
+  devicesReviewed     UserDevice[]             @relation("UserDeviceReviewer")
 
   @@index([customRoleId])
 }
@@ -235,6 +237,7 @@ model UserDevice {
 
 model Counterparty {
   id              String           @id @default(cuid())
+  purchaseOrders  PurchaseOrder[]
   type            CounterpartyType
   name            String
   displayName     String?
@@ -384,11 +387,12 @@ model CounterpartyExpense {
 // ─────────────────────────────────────────────────────────────
 
 model Warehouse {
-  id        String   @id @default(cuid())
-  name      String   @unique
-  address   String?
-  isActive  Boolean  @default(true)
-  createdAt DateTime @default(now())
+  id             String          @id @default(cuid())
+  purchaseOrders PurchaseOrder[]
+  name           String          @unique
+  address        String?
+  isActive       Boolean         @default(true)
+  createdAt      DateTime        @default(now())
 
   catalogProducts CatalogProduct[]
   inventoryLots   InventoryLot[]
@@ -419,41 +423,42 @@ model ProductCategory {
 }
 
 model CatalogProduct {
-  id                String           @id @default(cuid())
-  sku               String           @unique
-  code              String?
-  name              String
-  displayName       String?
-  categoryId        String?
-  category          ProductCategory? @relation(fields: [categoryId], references: [id])
-  unitType          UnitType         @default(DONA)
-  unitQuantity      Float            @default(1)
-  baseCost          Float?
-  baseCostCurrency  Currency         @default(UZS)
-  basePrice         Float?
-  basePriceCurrency Currency         @default(UZS)
-  minPrice          Float?
-  minPriceCurrency  Currency         @default(UZS)
-  color             String?
-  thicknessMm       Float?
-  model             String?
-  type              String?
-  weight            Float?
-  volume            Float?
-  imageUrl          String?
-  extraExpenses     Json?
-  supplierId        String?
-  warehouseId       String?
-  warehouse         Warehouse?       @relation(fields: [warehouseId], references: [id])
-  status            String           @default("active")
-  lowStockThreshold Float            @default(0)
+  id                 String              @id @default(cuid())
+  purchaseOrderItems PurchaseOrderItem[]
+  sku                String              @unique
+  code               String?
+  name               String
+  displayName        String?
+  categoryId         String?
+  category           ProductCategory?    @relation(fields: [categoryId], references: [id])
+  unitType           UnitType            @default(DONA)
+  unitQuantity       Float               @default(1)
+  baseCost           Float?
+  baseCostCurrency   Currency            @default(UZS)
+  basePrice          Float?
+  basePriceCurrency  Currency            @default(UZS)
+  minPrice           Float?
+  minPriceCurrency   Currency            @default(UZS)
+  color              String?
+  thicknessMm        Float?
+  model              String?
+  type               String?
+  weight             Float?
+  volume             Float?
+  imageUrl           String?
+  extraExpenses      Json?
+  supplierId         String?
+  warehouseId        String?
+  warehouse          Warehouse?          @relation(fields: [warehouseId], references: [id])
+  status             String              @default("active")
+  lowStockThreshold  Float               @default(0)
   // Mijozga sotiladigan tayyor mahsulotmi (true) yoki faqat retseptda
   // ishlatiladigan xomashyo (false)?  Xomashyo (bitum, folga, mel...)
   // "Yangi buyurtma" va "Kassa" mahsulot ro'yxatida ko'rinmasligi kerak —
   // ular faqat Retsept (BOM) ingredient sifatida tanlanadi.
-  isSellable        Boolean          @default(true)
-  createdAt         DateTime         @default(now())
-  updatedAt         DateTime         @updatedAt
+  isSellable         Boolean             @default(true)
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
 
   lots           InventoryLot[]
   rolls          InventoryRoll[]
@@ -514,10 +519,14 @@ model InventoryLot {
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
 
+  purchaseOrderItemId String?
+  purchaseOrderItem   PurchaseOrderItem? @relation(fields: [purchaseOrderItemId], references: [id])
+
   stockMovements StockMovement[]
 
   @@index([catalogProductId])
   @@index([warehouseId])
+  @@index([purchaseOrderItemId])
 }
 
 // Specialized roll lot (Beltech roll-cutting)
@@ -632,10 +641,15 @@ enum MovementType {
 model Order {
   id              String           @id @default(cuid())
   orderNumber     String           @unique
+  /// POS/buyurtma formasidan takroriy yuborishdan himoya kaliti (mijoz yaratadi)
+  idempotencyKey  String?          @unique
   proposalNumber  String?          @unique
   contractNumber  String?
   type            OrderType        @default(RETAIL)
   status          OrderStatus      @default(YANGI_SOROV)
+  /// Kanban ustuni (bosqich). null = shu holatning tizim ustuni
+  stageId         String?
+  stage           OrderStage?      @relation(fields: [stageId], references: [id], onDelete: SetNull)
   priority        OrderPriority    @default(NORMAL)
   channel         OrderChannel?
   fulfillmentType FulfillmentType?
@@ -697,6 +711,7 @@ model Order {
   additionalItems OrderAdditionalItem[]
   payments        Payment[]
   statusHistory   OrderStatusHistory[]
+  telegramCard    TelegramOrderCard?
   remnantsCreated Remnant[]             @relation("SourceOrder")
   remnantsUsed    Remnant[]             @relation("UsedInOrder")
   stockMovements  StockMovement[]
@@ -707,6 +722,27 @@ model Order {
   @@index([status])
   @@index([type])
   @@index([createdAt])
+  @@index([stageId])
+}
+
+/// Buyurtmalar kanbanidagi ustun. Har bir OrderStatus uchun bitta tizim ustuni (isSystem)
+/// bor; qo'shimcha (custom) ustunlar shu holatning ichki bosqichlari. Biznes mantiq
+/// (o'tishlar, ombor, bot) faqat `status`ga bog'liq.
+model OrderStage {
+  id         String      @id @default(cuid())
+  status     OrderStatus
+  isSystem   Boolean     @default(false)
+  name       String
+  color      String      @default("slate")
+  sortOrder  Int         @default(0)
+  hidden     Boolean     @default(false)
+  archivedAt DateTime?
+  createdAt  DateTime    @default(now())
+
+  orders Order[]
+
+  @@index([status])
+  @@index([sortOrder])
 }
 
 enum OrderType {
@@ -958,6 +994,7 @@ model RecurringPayment {
 
 model Payment {
   id                       String             @id @default(cuid())
+  plannedPayments          PlannedPayment[]   @relation("PlannedPaymentPayment")
   // Odam o'qiydigan ketma-ket raqam: ekranda TR-1001
   seq                      Int                @unique @default(autoincrement())
   date                     DateTime           @default(now())
@@ -1168,6 +1205,9 @@ model PlannedPayment {
   status     PlannedPaymentStatus @default(PLANNED)
   note       String?
   paidAt     DateTime?
+  /// Rejani yopgan haqiqiy to'lov (to'lov korzinaga tushsa reja qayta ochiladi)
+  paymentId  String?
+  payment    Payment?             @relation("PlannedPaymentPayment", fields: [paymentId], references: [id], onDelete: SetNull)
 
   createdById String?
   createdBy   User?   @relation("PlannedPaymentAuthor", fields: [createdById], references: [id])
@@ -1296,18 +1336,32 @@ model CallLog {
 // ─────────────────────────────────────────────────────────────
 
 model Notification {
-  id        String           @id @default(cuid())
+  id        String              @id @default(cuid())
   userId    String?
-  user      User?            @relation(fields: [userId], references: [id])
-  type      NotificationType @default(INFO)
+  user      User?               @relation(fields: [userId], references: [id])
+  type      NotificationType    @default(INFO)
   title     String
   body      String?
   link      String?
   readAt    DateTime?
-  createdAt DateTime         @default(now())
+  createdAt DateTime            @default(now())
+  /// Umumiy (userId = null) xabarnoma uchun har bir foydalanuvchining o'qigan / yashirgan holati
+  states    NotificationState[]
 
   @@index([userId, readAt])
   @@index([createdAt])
+}
+
+model NotificationState {
+  notificationId String
+  notification   Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  readAt         DateTime?
+  hiddenAt       DateTime?
+
+  @@id([notificationId, userId])
+  @@index([userId])
 }
 
 enum NotificationType {
@@ -1574,4 +1628,64 @@ model TelegramFinanceDraft {
 
   @@index([userId, status])
   @@map("telegram_finance_drafts")
+}
+
+/// Mijozga Telegramda yuborilgan jonli buyurtma kartasi: bosqich o'zgarsa shu xabar yangilanadi.
+model TelegramOrderCard {
+  orderId   String   @id
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  chatId    String
+  messageId Int
+  createdAt DateTime @default(now())
+
+  @@map("telegram_order_cards")
+}
+
+enum PurchaseOrderStatus {
+  ORDERED
+  PARTIAL
+  RECEIVED
+  CANCELLED
+}
+
+// Ta'minotchiga zakaz (kirimdan oldin)
+model PurchaseOrder {
+  id           String              @id @default(cuid())
+  orderNumber  String              @unique
+  supplierId   String?
+  supplier     Counterparty?       @relation(fields: [supplierId], references: [id])
+  warehouseId  String
+  warehouse    Warehouse           @relation(fields: [warehouseId], references: [id])
+  status       PurchaseOrderStatus @default(ORDERED)
+  expectedDate DateTime?
+  note         String?
+  createdById  String?
+  createdBy    User?               @relation("PurchaseOrderCreatedBy", fields: [createdById], references: [id])
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+  receivedAt   DateTime?
+  cancelledAt  DateTime?
+  cancelReason String?
+
+  items PurchaseOrderItem[]
+
+  @@index([supplierId])
+  @@index([warehouseId])
+  @@index([status])
+}
+
+model PurchaseOrderItem {
+  id               String         @id @default(cuid())
+  purchaseOrderId  String
+  purchaseOrder    PurchaseOrder  @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  catalogProductId String
+  catalogProduct   CatalogProduct @relation(fields: [catalogProductId], references: [id])
+  qty              Float
+  receivedQty      Float          @default(0)
+  cost             Float?
+  costCurrency     Currency       @default(UZS)
+
+  lots InventoryLot[]
+
+  @@index([purchaseOrderId])
 }

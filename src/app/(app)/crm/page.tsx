@@ -1,99 +1,126 @@
-import { prisma } from "@/lib/prisma";
+import { redirect } from "next/navigation";
+import { CRM_ENABLED } from "@/lib/features";
+import type { Prisma } from "@prisma/client";
 import PageHeader from "@/components/page-header";
-import Link from "next/link";
-import { formatDate, formatPhone } from "@/lib/utils";
-import { Target } from "lucide-react";
+import ListToolbar from "@/components/list-toolbar";
+import { prisma } from "@/lib/prisma";
+import { getSession, hasPermission } from "@/lib/auth";
+import { formatDate } from "@/lib/utils";
+import { ensureStages } from "@/app/api/crm/stages";
+import LeadsKanban from "./leads-kanban";
 
-export default async function CrmPage() {
-  const [stages, clients] = await Promise.all([
-    prisma.crmStageConfig.findMany({
-      where: { funnel: "LEAD" },
-      orderBy: { order: "asc" },
-    }),
+export const dynamic = "force-dynamic";
+
+const CAP = 1000;
+const SORTS = [
+  { key: "new", label: "Avval yangilari" },
+  { key: "old", label: "Avval eskilari" },
+  { key: "az", label: "Ism: A-Z" },
+  { key: "za", label: "Ism: Z-A" },
+];
+
+export default async function CrmPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string; source?: string; sort?: string }>;
+}) {
+  if (!CRM_ENABLED) redirect("/");
+  const sp = await searchParams;
+  const session = await getSession();
+  const canWrite = !!session && hasPermission(session, "clients.write");
+  const canOrder = !!session && hasPermission(session, "orders.write");
+
+  const stages = await ensureStages("LEAD");
+
+  const where: Prisma.CounterpartyWhereInput = {
+    type: "CLIENT",
+    deletedAt: null,
+    clientProfile: { is: { funnel: "LEAD", ...(sp.source ? { source: sp.source } : {}) } },
+    ...(sp.q
+      ? {
+          OR: [
+            { name: { contains: sp.q, mode: "insensitive" } },
+            { phone: { contains: sp.q } },
+            { notes: { contains: sp.q, mode: "insensitive" } },
+          ],
+        }
+      : {}),
+  };
+
+  const [fetched, total, sourceRows] = await Promise.all([
     prisma.counterparty.findMany({
-      where: {
-        type: "CLIENT",
-        deletedAt: null,
-        clientProfile: { funnel: "LEAD" },
-      },
+      where,
       include: { clientProfile: true },
-      take: 200,
+      orderBy:
+        sp.sort === "old"
+          ? { createdAt: "asc" }
+          : sp.sort === "az"
+            ? { name: "asc" }
+            : sp.sort === "za"
+              ? { name: "desc" }
+              : { createdAt: "desc" },
+      take: CAP + 1,
+    }),
+    prisma.counterparty.count({ where }),
+    prisma.clientProfile.findMany({
+      where: { funnel: "LEAD", source: { not: null }, counterparty: { deletedAt: null } },
+      select: { source: true },
+      distinct: ["source"],
     }),
   ]);
-
-  const byStage = new Map<string, typeof clients>();
-  for (const s of stages) byStage.set(s.stageKey, []);
-  for (const c of clients) {
-    const k = c.clientProfile?.stage ?? "new";
-    if (!byStage.has(k)) byStage.set(k, []);
-    byStage.get(k)!.push(c);
-  }
+  const capped = fetched.length > CAP;
+  const leads = capped ? fetched.slice(0, CAP) : fetched;
+  const filtered = !!(sp.q || sp.source);
 
   return (
     <div>
-      <PageHeader
-        title="CRM - Lead voronka"
-        subtitle="Mijozlarning bosqichma-bosqich holati"
+      <PageHeader title="CRM - Lid voronkasi" subtitle={`Lidlar (${total})`} />
+
+      <ListToolbar
+        searchPlaceholder="Ism, telefon yoki izoh bo'yicha qidirish..."
+        selects={[
+          {
+            key: "source",
+            label: "Manba",
+            options: sourceRows.filter((r) => r.source).map((r) => ({ value: r.source!, label: r.source! })),
+          },
+        ]}
+        settings={{
+          pageKey: "crm",
+          title: "CRM lidlar",
+          sorts: SORTS,
+          defaultSort: "new",
+          noColumns: true,
+        }}
       />
 
-      {stages.length === 0 ? (
-        <div className="panel p-10 text-center">
-          <div className="mx-auto w-14 h-14 rounded-2xl bg-slate-100 grid place-items-center text-ink-soft mb-4">
-            <Target size={24} />
-          </div>
-          <h3 className="font-semibold">CRM bosqichlari sozlanmagan</h3>
-          <p className="text-sm text-ink-soft mt-1">
-            Sozlamalar sahifasidan yoki seed skriptidan bosqichlarni yarating
-          </p>
-        </div>
-      ) : (
-        <div className="overflow-x-auto pb-4">
-          {/* Ustunlar sig'sa - teng to'ladi, sig'masa - yonga suriladi */}
-          <div className="flex gap-3 items-start">
-            {stages.map((s, i) => {
-              const list = byStage.get(s.stageKey) ?? [];
-              return (
-                <div
-                  key={s.id}
-                  className="flex-1 basis-0 min-w-[240px] max-w-[360px] rounded-2xl bg-panel border border-border overflow-hidden"
-                >
-                  <div className={`border-l-[3px] ${stripeFor(s.stageKey, i, stages.length)} border-b border-b-border px-4 py-3 flex items-center justify-between gap-2`}>
-                    <span className="font-bold text-[13px] truncate">{s.label}</span>
-                    <span className="chip bg-slate-100 text-slate-700 tabular-nums shrink-0">{list.length}</span>
-                  </div>
-                  <div className="space-y-2 p-3 bg-panel-2 max-h-[65vh] overflow-y-auto">
-                    {list.slice(0, 50).map((c) => (
-                      <Link
-                        key={c.id}
-                        href={`/mijozlar/${encodeURIComponent(c.id)}`}
-                        className="block p-3 rounded-xl bg-panel border border-border hover:border-blue-300 transition-colors"
-                      >
-                        <p className="font-semibold text-[13px] truncate">{c.name}</p>
-                        {c.phone && <p className="text-xs text-ink-soft">{formatPhone(c.phone)}</p>}
-                        <p className="text-xs text-ink-soft mt-1">{formatDate(c.createdAt)}</p>
-                      </Link>
-                    ))}
-                    {list.length === 0 && (
-                      <p className="text-xs text-ink-soft text-center py-3">Bo&apos;sh</p>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+      {capped && (
+        <p className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-[13px] text-amber-800">
+          Faqat dastlabki {CAP} ta lid ko&apos;rsatilmoqda (jami {total} ta). Qidiruv yoki filtrni toraytiring.
+        </p>
       )}
+
+      <LeadsKanban
+        canWrite={canWrite}
+        canOrder={canOrder}
+        filtered={filtered}
+        stages={stages.map((s) => ({
+          key: s.stageKey,
+          label: s.label,
+          isTerminal: s.isTerminal,
+          requiresReason: s.requiresReason,
+          reasons: s.reasons.map((r) => r.reasonLabel),
+        }))}
+        leads={leads.map((c) => ({
+          id: c.id,
+          name: c.name,
+          phone: c.phone,
+          note: c.notes,
+          source: c.clientProfile?.source ?? null,
+          stage: c.clientProfile?.stage ?? stages[0]?.stageKey ?? "new",
+          createdAtLabel: formatDate(c.createdAt),
+        }))}
+      />
     </div>
   );
-}
-
-// Bosqich rangi faqat chapdagi 3px chiziqda, ruxsat etilgan ranglardan:
-// rad etilgan - qizil, yutilgan - yashil, birinchisi - kulrang, qolganlari -
-// ko'k/sariq navbatma-navbat
-function stripeFor(key: string, i: number, total: number): string {
-  const k = key.toLowerCase();
-  if (/(lost|rad|cancel|bekor|yutqaz)/.test(k)) return "border-l-rose-500";
-  if (/(won|yutil|success|yakun|done|mijoz)/.test(k) || i === total - 1) return "border-l-emerald-500";
-  if (i === 0) return "border-l-slate-400";
-  return i % 2 ? "border-l-blue-500" : "border-l-amber-500";
 }

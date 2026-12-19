@@ -6,7 +6,7 @@ import {
   paymentInclude,
   purgePayments,
   toPaymentRow,
-  updatePayment,
+  updatePaymentDetailed,
 } from "@/lib/finance";
 import { transactionNumber } from "@/lib/finance-core";
 
@@ -30,10 +30,10 @@ export async function PATCH(req: Request, { params }: Ctx) {
     const session = await requireApiPermission("finance.write");
     const { id } = await params;
     const body = patchPaymentBody.parse(await req.json());
-    const updated = await updatePayment(session.id, id, body);
+    const { payment: updated, warnings } = await updatePaymentDetailed(session.id, id, body);
     await logFinance(session.id, "UPDATE", `Operatsiya tahrirlandi: ${transactionNumber(updated.seq)}`);
     const full = await prisma.payment.findUniqueOrThrow({ where: { id }, include: paymentInclude });
-    return jsonOk({ payment: toPaymentRow(full) });
+    return jsonOk({ payment: toPaymentRow(full), warnings });
   } catch (e) {
     return handleError(e);
   }

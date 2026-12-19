@@ -3,27 +3,21 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getSession, hasPermission } from "@/lib/auth";
 import { EFFECTIVE_PAYMENT_WHERE, tashkentToday } from "@/lib/finance-core";
+import { latestUsdRate } from "@/lib/finance";
+import { clientDebt, formatDebt, hasDebt, type DebtByCurrency } from "@/lib/debts";
 import PageHeader from "@/components/page-header";
 import LinkedTasks from "@/components/tasks/linked-tasks";
-import { formatMoney, formatDate, formatDateTime, formatPhone } from "@/lib/utils";
-import {
-  customerKindLabel,
-  orderStatusLabel,
-  orderStatusColor,
-  paymentTxLabel,
-} from "@/lib/labels";
-import {
-  ArrowLeft,
-  Phone,
-  MessageCircle,
-  MapPin,
-  Building2,
-  Star,
-  ShoppingCart,
-  CreditCard,
-  ShieldAlert,
-} from "lucide-react";
+import { formatDate } from "@/lib/utils";
+import { customerKindLabel } from "@/lib/labels";
+import { Star } from "lucide-react";
+import type { Currency } from "@prisma/client";
 import CreditLimitPanel from "./credit-limit-panel";
+import { loadFinanceOptions } from "@/lib/finance-options";
+import ClientDebtPayButton from "@/components/finance/client-debt-pay-button";
+import { EditPartyButton, DeletePartyButton, RestorePartyButton } from "../../kontragentlar/[id]/party-actions";
+import PartyNotes from "../../kontragentlar/[id]/party-notes";
+import { ContactPanel, PartyOrdersPanel, PartyPaymentsPanel } from "../../kontragentlar/[id]/party-sections";
+import { fmtDateTime } from "@/lib/date-format";
 
 export const dynamic = "force-dynamic";
 
@@ -38,40 +32,61 @@ export default async function ClientDetailPage({
     where: { id },
     include: {
       clientProfile: true,
-      counterpartyNotes: {
-        orderBy: { createdAt: "desc" },
-        take: 20,
-      },
-      extraExpenses: {
-        orderBy: { date: "desc" },
-        take: 10,
-      },
+      counterpartyNotes: { orderBy: { createdAt: "desc" }, take: 50 },
     },
   });
   if (!client || client.type !== "CLIENT") notFound();
 
   const session = await getSession();
-  const [orders, payments, ordersAggregate] = await Promise.all([
+  const canWrite = hasPermission(session, "counterparties.write") || hasPermission(session, "clients.write");
+  const canCredit = hasPermission(session, "clients.write");
+  const archived = !!client.deletedAt;
+
+  const [orders, orderTotal, payments, paymentTotal, byCurrency, debt, usdRate] = await Promise.all([
     prisma.order.findMany({
       where: { clientId: id },
       orderBy: { createdAt: "desc" },
       take: 20,
+      select: { id: true, orderNumber: true, createdAt: true, status: true, agreedAmount: true, paidAmount: true, orderCurrency: true },
     }),
+    prisma.order.count({ where: { clientId: id } }),
     prisma.payment.findMany({
       where: { counterpartyId: id, ...EFFECTIVE_PAYMENT_WHERE },
       orderBy: { date: "desc" },
       take: 20,
+      select: {
+        id: true, seq: true, type: true, date: true, amount: true, currency: true, description: true,
+        account: { select: { name: true } },
+        order: { select: { id: true, orderNumber: true } },
+      },
     }),
-    prisma.order.aggregate({
+    prisma.payment.count({ where: { counterpartyId: id, ...EFFECTIVE_PAYMENT_WHERE } }),
+    prisma.order.groupBy({
+      by: ["orderCurrency"],
       where: { clientId: id, status: { not: "CANCELLED" } },
       _sum: { agreedAmount: true, paidAmount: true },
       _count: true,
     }),
+    // Yagona qarz hisobi (valyuta bo'yicha, har bir buyurtmaning musbat qarzi)
+    clientDebt(prisma, id),
+    latestUsdRate("UZS"),
   ]);
 
-  const totalOrdered = ordersAggregate._sum.agreedAmount ?? 0;
-  const totalPaid = ordersAggregate._sum.paidAmount ?? 0;
-  const debt = totalOrdered - totalPaid;
+  const ordered: DebtByCurrency = {};
+  const paid: DebtByCurrency = {};
+  let orderCount = 0;
+  for (const g of byCurrency) {
+    ordered[g.orderCurrency as Currency] = g._sum.agreedAmount ?? 0;
+    paid[g.orderCurrency as Currency] = g._sum.paidAmount ?? 0;
+    orderCount += g._count;
+  }
+  const indebted = hasDebt(debt.byCurrency);
+  const canFinance = !!session && hasPermission(session, "finance.write");
+  const financeOptions = canFinance && indebted && !archived ? await loadFinanceOptions() : null;
+  const hasHistory = orderTotal > 0 || paymentTotal > 0;
+  const lockReason = hasHistory
+    ? `Buyurtma (${orderTotal}) yoki to'lov (${paymentTotal}) tarixi bor - turini o'zgartirib bo'lmaydi`
+    : null;
 
   return (
     <div>
@@ -79,125 +94,114 @@ export default async function ClientDetailPage({
         back="/mijozlar"
         title={client.name}
         subtitle={
-          client.clientProfile
-            ? customerKindLabel[client.clientProfile.customerKind]
-            : "Mijoz"
+          (client.clientProfile ? customerKindLabel[client.clientProfile.customerKind] : "Mijoz") +
+          (archived ? " - arxivda" : client.status !== "active" ? " - nofaol" : "")
         }
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             {/* Qarz bo'lsagina ko'rsatiladi - "Qarz: 0" ortiqcha shovqin */}
-            {debt > 0 && (
+            {indebted && (
               <span className="chip bg-rose-50 text-rose-700 py-1.5 px-3">
                 <span className="font-semibold">Qarz:</span>
-                <span className="font-bold ml-1 tabular-nums">{formatMoney(debt, client.balanceCurrency)}</span>
+                <span className="font-bold ml-1 tabular-nums">{formatDebt(debt.byCurrency)}</span>
               </span>
             )}
-            <Link
-              href={`/buyurtmalar/yangi?client=${client.id}`}
-              className="btn-primary"
-            >
-              + Yangi buyurtma
-            </Link>
+            {financeOptions && (
+              <ClientDebtPayButton
+                options={financeOptions}
+                clientId={client.id}
+                clientName={client.name}
+                debt={debt.byCurrency as Record<string, number>}
+                orders={debt.orders}
+              />
+            )}
+            {!archived && hasPermission(session, "orders.write") && (
+              <Link href={`/buyurtmalar/yangi?clientId=${client.id}`} className="btn-primary">
+                + Yangi buyurtma
+              </Link>
+            )}
+            {canWrite && archived && <RestorePartyButton id={client.id} name={client.name} />}
+            {canWrite && !archived && (
+              <>
+                <EditPartyButton
+                  party={{
+                    id: client.id,
+                    name: client.name,
+                    type: client.type,
+                    phone: client.phone,
+                    phone2: client.phone2,
+                    email: client.email,
+                    telegram: client.telegram,
+                    address: client.address,
+                    inn: client.inn,
+                    status: client.status,
+                    customerKind: client.clientProfile?.customerKind ?? "RETAIL",
+                    rating: client.clientProfile?.rating ?? null,
+                  }}
+                  typeLockedReason={lockReason}
+                />
+                <DeletePartyButton id={client.id} name={client.name} hasHistory={hasHistory} redirectTo="/mijozlar" noun="mijoz" />
+              </>
+            )}
           </div>
         }
       />
 
+      {archived && (
+        <div className="alert-strip is-info mb-4 text-[13px]">
+          Bu mijoz arxivda - ro&apos;yxatlarda ko&apos;rinmaydi, lekin buyurtma va to&apos;lovlar tarixi saqlangan.
+        </div>
+      )}
+
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
         <div className="space-y-4">
-          <div className="panel p-5">
-            <h3 className="font-bold text-[15px] mb-3">Kontakt</h3>
-            <dl className="space-y-2 text-[13px]">
-              {client.phone && (
+          <ContactPanel
+            c={client}
+            extra={
+              client.clientProfile?.rating ? (
                 <div className="flex items-center gap-2">
-                  <Phone size={14} className="text-ink-soft" />
-                  <a
-                    href={`tel:${client.phone}`}
-                    className="font-semibold text-primary"
-                  >
-                    {formatPhone(client.phone)}
-                  </a>
-                </div>
-              )}
-              {client.phone2 && (
-                <div className="flex items-center gap-2">
-                  <Phone size={14} className="text-ink-soft" />
-                  <span>{formatPhone(client.phone2)}</span>
-                </div>
-              )}
-              {client.telegram && (
-                <div className="flex items-center gap-2">
-                  <MessageCircle size={14} className="text-ink-soft" />
-                  <span>{client.telegram}</span>
-                </div>
-              )}
-              {client.email && (
-                <div className="flex items-center gap-2">
-                  <span className="text-ink-soft w-4">@</span>
-                  <span>{client.email}</span>
-                </div>
-              )}
-              {client.address && (
-                <div className="flex items-start gap-2">
-                  <MapPin size={14} className="text-ink-soft mt-0.5" />
-                  <span>{client.address}</span>
-                </div>
-              )}
-              {client.inn && (
-                <div className="flex items-center gap-2">
-                  <Building2 size={14} className="text-ink-soft" />
-                  <span>INN: {client.inn}</span>
-                </div>
-              )}
-              {client.clientProfile?.rating && (
-                <div className="flex items-center gap-2">
-                  <Star size={14} className="text-warning" />
+                  <Star size={14} className="text-warning" aria-hidden />
                   <span>Reyting: {client.clientProfile.rating}/5</span>
                 </div>
-              )}
-            </dl>
-          </div>
+              ) : null
+            }
+          />
 
           <CreditLimitPanel
             clientId={client.id}
+            canWrite={canCredit && !archived}
             initial={{
               creditLimit: client.clientProfile?.creditLimit ?? 0,
               creditLimitCurrency: client.clientProfile?.creditLimitCurrency ?? "UZS",
               creditLimitEnabled: client.clientProfile?.creditLimitEnabled ?? false,
             }}
-            currentDebt={debt}
+            debt={debt.byCurrency}
+            usdRate={usdRate}
           />
 
           <div className="panel p-5">
-            <h3 className="font-bold text-[15px] mb-3">Statistika</h3>
+            <h2 className="font-bold text-[15px] mb-3">Statistika</h2>
             <dl className="space-y-2 text-[13px]">
               <div className="flex justify-between">
                 <dt className="text-ink-soft">Buyurtmalar</dt>
-                <dd className="font-semibold">{ordersAggregate._count} ta</dd>
+                <dd className="font-semibold">{orderCount} ta</dd>
               </div>
-              <div className="flex justify-between">
+              <div className="flex justify-between gap-3">
                 <dt className="text-ink-soft">Umumiy summa</dt>
-                <dd className="font-semibold">
-                  {formatMoney(totalOrdered, client.balanceCurrency)}
-                </dd>
+                <dd className="font-semibold tabular-nums text-right">{formatDebt(ordered, "0")}</dd>
               </div>
-              <div className="flex justify-between">
-                <dt className="text-ink-soft">To'landi</dt>
-                <dd className="font-semibold text-success">
-                  {formatMoney(totalPaid, client.balanceCurrency)}
-                </dd>
+              <div className="flex justify-between gap-3">
+                <dt className="text-ink-soft">To&apos;landi</dt>
+                <dd className="font-semibold text-success tabular-nums text-right">{formatDebt(paid, "0")}</dd>
               </div>
-              <div className="pt-2 border-t border-border flex justify-between">
+              <div className="pt-2 border-t border-border flex justify-between gap-3">
                 <dt className="font-bold">Qarz</dt>
-                <dd
-                  className={`font-bold ${
-                    debt > 0 ? "text-danger" : "text-success"
-                  }`}
-                >
-                  {formatMoney(debt, client.balanceCurrency)}
+                <dd className={`font-bold tabular-nums text-right ${indebted ? "text-danger" : "text-success"}`}>
+                  {formatDebt(debt.byCurrency, "0")}
                 </dd>
               </div>
               <div className="flex justify-between">
-                <dt className="text-ink-soft">Qo'shildi</dt>
+                <dt className="text-ink-soft">Qo&apos;shildi</dt>
                 <dd>{formatDate(client.createdAt)}</dd>
               </div>
             </dl>
@@ -205,106 +209,8 @@ export default async function ClientDetailPage({
         </div>
 
         <div className="lg:col-span-2 space-y-4">
-          <div className="panel overflow-hidden">
-            <div className="p-4 border-b border-border flex items-center gap-2">
-              <ShoppingCart size={16} className="text-primary" />
-              <h3 className="font-bold">Buyurtmalar ({orders.length})</h3>
-            </div>
-            {orders.length === 0 ? (
-              <p className="p-6 text-center text-ink-soft text-sm">
-                Buyurtmalar yo'q
-              </p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-[13px]">
-                  <thead>
-                    <tr className="text-[11px] tracking-wider font-bold text-ink-soft uppercase border-b border-border bg-panel-2">
-                      <th className="text-left px-5 py-2">Raqami</th>
-                      <th className="text-left px-5 py-2">Sana</th>
-                      <th className="text-left px-5 py-2">Holat</th>
-                      <th className="text-right px-5 py-2">Summa</th>
-                      <th className="text-right px-5 py-2">Qarz</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {orders.map((o) => {
-                      const d = (o.agreedAmount ?? 0) - o.paidAmount;
-                      return (
-                        <tr key={o.id} className="border-b border-border/50">
-                          <td className="px-5 py-2">
-                            <Link
-                              href={`/buyurtmalar/${o.id}`}
-                              className="font-semibold text-primary"
-                            >
-                              {o.orderNumber}
-                            </Link>
-                          </td>
-                          <td className="px-5 py-2 text-ink-soft">
-                            {formatDate(o.createdAt)}
-                          </td>
-                          <td className="px-5 py-2">
-                            <span className={`chip ${orderStatusColor[o.status]}`}>
-                              {orderStatusLabel[o.status]}
-                            </span>
-                          </td>
-                          <td className="px-5 py-2 text-right font-semibold whitespace-nowrap tabular-nums">
-                            {formatMoney(o.agreedAmount ?? 0, o.orderCurrency)}
-                          </td>
-                          <td
-                            className={`px-5 py-2 text-right font-semibold whitespace-nowrap tabular-nums ${
-                              d > 0 ? "text-danger" : "text-ink-soft"
-                            }`}
-                          >
-                            {d > 0 ? formatMoney(d, o.orderCurrency) : "-"}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-
-          <div className="panel overflow-hidden">
-            <div className="p-4 border-b border-border flex items-center gap-2">
-              <CreditCard size={16} className="text-primary" />
-              <h3 className="font-bold">To'lovlar tarixi ({payments.length})</h3>
-            </div>
-            {payments.length === 0 ? (
-              <p className="p-6 text-center text-ink-soft text-sm">
-                To'lovlar yo'q
-              </p>
-            ) : (
-              <div className="space-y-1 p-3">
-                {payments.map((p) => (
-                  <div
-                    key={p.id}
-                    className="flex justify-between items-center p-2 rounded-lg hover:bg-panel-2"
-                  >
-                    <div>
-                      <p className="text-sm font-semibold">
-                        {paymentTxLabel[p.type]}
-                      </p>
-                      <p className="text-xs text-ink-soft">
-                        {formatDateTime(p.date)}
-                      </p>
-                    </div>
-                    <span
-                      className={`text-[13px] font-semibold whitespace-nowrap tabular-nums ${
-                        ["CASH_IN", "BANK_IN"].includes(p.type)
-                          ? "text-success"
-                          : "text-danger"
-                      }`}
-                    >
-                      {["CASH_IN", "BANK_IN"].includes(p.type) ? "+" : "-"}
-                      {formatMoney(p.amount, p.currency)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+          <PartyOrdersPanel orders={orders} total={orderTotal} partyName={client.name} showDebt />
+          <PartyPaymentsPanel payments={payments} total={paymentTotal} partyName={client.name} />
 
           {session && hasPermission(session, "tasks.read") && (
             <LinkedTasks
@@ -316,21 +222,16 @@ export default async function ClientDetailPage({
             />
           )}
 
-          {client.counterpartyNotes.length > 0 && (
-            <div className="panel p-5">
-              <h3 className="font-bold text-[15px] mb-3">Izohlar</h3>
-              <ul className="space-y-2">
-                {client.counterpartyNotes.map((n) => (
-                  <li key={n.id} className="text-[13px] p-2 rounded-lg border border-border">
-                    <p>{n.text}</p>
-                    <p className="text-xs text-ink-soft mt-1">
-                      {formatDateTime(n.createdAt)}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
+          <PartyNotes
+            partyId={client.id}
+            canWrite={canWrite && !archived}
+            notes={client.counterpartyNotes.map((n) => ({
+              id: n.id,
+              text: n.text,
+              createdAt: fmtDateTime(n.createdAt.toISOString()),
+              createdBy: n.createdBy,
+            }))}
+          />
         </div>
       </div>
     </div>

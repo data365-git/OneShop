@@ -12,6 +12,13 @@ export async function PATCH(req: Request, { params }: Ctx) {
     const body = plannedBody.partial().parse(await req.json());
     const current = await prisma.plannedPayment.findFirst({ where: { id, deletedAt: null } });
     if (!current) return jsonErr("Rejalangan to'lov topilmadi", 404);
+    if (body.status === "PAID" && current.status !== "PAID") {
+      return jsonErr(
+        "\"To'landi\" belgisi faqat haqiqiy to'lov yaratilganda qo'yiladi - rejadagi \"To'landi\" tugmasini bosib to'lovni kiriting",
+        422,
+        "PLANNED_NEEDS_PAYMENT"
+      );
+    }
     const type = body.type ?? current.type;
     const categoryId = body.categoryId === undefined ? current.categoryId : body.categoryId;
     if (categoryId) {

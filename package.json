@@ -14,7 +14,8 @@
     "prisma:studio": "prisma studio",
     "db:seed": "tsx prisma/seed.ts",
     "postinstall": "prisma generate",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:telegram": "vitest run --config vitest.e2e.config.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.2.1",

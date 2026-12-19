@@ -270,3 +270,33 @@ export function fmtDuration(minutes: number): string {
   if (h === 0) return `${r} daq`;
   return r === 0 ? `${h} soat` : `${h} soat ${String(r).padStart(2, "0")} daq`;
 }
+
+// ── Oylik: bir oy bo'yicha hisob-kitob ─────────────────────────
+
+export interface PayrollPaid {
+  amount: number;
+  currency: string;
+}
+
+/**
+ * Xodimning bir oydagi oyligi: belgilangan oylik (asos), to'langani va
+ * qoldiq. Qoldiq faqat xodim oyligi valyutasidagi to'lovlardan hisoblanadi;
+ * boshqa valyutadagi to'lovlar `paidOther`da alohida ko'rsatiladi (kurs bilan
+ * aralashtirmaymiz). Qoldiq manfiy bo'lmaydi - ortiqcha to'langani `over`da.
+ */
+export function payrollRemaining(base: number, salaryCurrency: string, payments: readonly PayrollPaid[]) {
+  let paid = 0;
+  const paidOther: Record<string, number> = {};
+  for (const p of payments) {
+    if (p.currency === salaryCurrency) paid += p.amount;
+    else paidOther[p.currency] = (paidOther[p.currency] ?? 0) + p.amount;
+  }
+  const diff = Math.round((base - paid) * 100) / 100;
+  return {
+    base,
+    paid: Math.round(paid * 100) / 100,
+    paidOther,
+    remaining: diff > 0 ? diff : 0,
+    over: diff < 0 ? -diff : 0,
+  };
+}

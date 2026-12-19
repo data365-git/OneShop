@@ -1,14 +1,15 @@
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { handleError, jsonErr, jsonOk, requireApiPermission } from "@/lib/api";
+import { ApiError, handleError, jsonErr, jsonOk, requireApiPermission } from "@/lib/api";
 import { canTransition } from "@/lib/state-machine";
-import {
-  computeRecipeRequirements,
-  consumeMaterialsForOrder,
-  restoreMaterialsForOrder,
-  type LowStockHit,
-} from "@/lib/production";
-import { sendGroupMessage, escape } from "@/lib/telegram";
+import { orderStatusLabel } from "@/lib/labels";
+import { sellerScope } from "../../helpers";
+import { applyPaymentChange } from "@/lib/finance";
+import { txTypeFor, EFFECTIVE_PAYMENT_WHERE, directionOf } from "@/lib/finance-core";
+import { computeRecipeRequirements, type LowStockHit } from "@/lib/production";
+import { applyOrderStockEffects } from "@/lib/order-stock";
+import { notifyGroup, escape } from "@/lib/telegram";
+import { orderStatusChanged } from "@/lib/bot/notify";
 
 function itemsSummary(items: { productNameSnapshot: string; quantity: number }[]): string {
   if (items.length === 0) return "-";
@@ -16,6 +17,8 @@ function itemsSummary(items: { productNameSnapshot: string; quantity: number }[]
     .map((it) => `${it.quantity}× ${it.productNameSnapshot}`)
     .join(", ");
 }
+
+const REFUND_PREFIX = "Bekor qilindi - qaytarildi";
 
 const Body = z.object({
   to: z.enum([
@@ -33,6 +36,8 @@ const Body = z.object({
     "CANCELLED",
   ]),
   reason: z.string().optional(),
+  /** Kanban ustuni (OrderStage.id) - berilmasa holatning tizim ustuni */
+  stageId: z.string().min(1).nullish(),
 });
 
 export async function POST(
@@ -42,25 +47,44 @@ export async function POST(
   try {
     const session = await requireApiPermission("orders.write");
     const { id } = await params;
-    const { to, reason } = Body.parse(await req.json());
+    const { to, reason, stageId } = Body.parse(await req.json());
 
-    const order = await prisma.order.findUnique({
-      where: { id },
+    const order = await prisma.order.findFirst({
+      where: { id, ...sellerScope(session) },
       include: { items: true },
     });
     if (!order) return jsonErr("Buyurtma topilmadi", 404);
 
+    if (order.status === to) {
+      return jsonErr("Buyurtma allaqachon shu holatda", 409, "SAME_STATUS");
+    }
+
     if (!canTransition(order.type, order.status, to)) {
       return jsonErr(
-        `${order.status} → ${to} o'tishga ruxsat yo'q`,
+        `"${orderStatusLabel[order.status]}" holatidan "${orderStatusLabel[to]}" holatiga o'tishga ruxsat yo'q`,
         422,
         "INVALID_TRANSITION"
       );
     }
 
+    // Ustun berilsa: u shu holatning (to) faol ustuni bo'lishi kerak. Tizim ustuni = null.
+    let targetStageId: string | null = null;
+    if (stageId) {
+      const st = await prisma.orderStage.findUnique({ where: { id: stageId } });
+      if (!st || st.archivedAt || st.status !== to) {
+        return jsonErr("Bosqich tanlangan holatga mos emas", 422, "STAGE_STATUS_MISMATCH");
+      }
+      targetStageId = st.isSystem ? null : st.id;
+    }
+
+    const cancelling = to === "CANCELLED";
+    const cancelReason = reason?.trim() || "";
+    if (cancelling && cancelReason.length < 3) {
+      return jsonErr("Bekor qilish sababini yozing", 422, "REASON_REQUIRED");
+    }
+
     const isManufacturing = order.type === "MANUFACTURING";
     const enteringReady = to === "READY" && order.status !== "READY";
-    const leavingReady = order.status === "READY" && to !== "READY";
     const enteringProcessing =
       to === "PROCESSING" && order.status !== "PROCESSING";
 
@@ -68,17 +92,37 @@ export async function POST(
     let lowStockHits: LowStockHit[] = [];
 
     await prisma.$transaction(async (tx) => {
-      await tx.order.update({
-        where: { id },
-        data: { status: to },
+      // Holat shu orada o'zgarmagan bo'lsagina yoziladi (ikki marta bosish,
+      // bir vaqtda ikki foydalanuvchi) - aks holda hech narsa o'zgarmaydi.
+      const upd = await tx.order.updateMany({
+        where: { id, status: order.status },
+        data: {
+          status: to,
+          // Holat o'zgarganda ustun ham yangilanadi (berilmasa tizim ustuni)
+          stageId: targetStageId,
+          // Yetkazilgan sana: oxirgi bosqichga kirganda yoziladi, orqaga
+          // qaytarilsa tozalanadi
+          ...(to === "YAKUNLANDI" || to === "DELIVERED"
+            ? { deliveredAt: new Date() }
+            : order.status === "YAKUNLANDI" || order.status === "DELIVERED"
+              ? { deliveredAt: null }
+              : {}),
+        },
       });
+      if (upd.count !== 1) {
+        throw new ApiError("Buyurtma holati boshqa joyda o'zgartirildi - sahifani yangilang", 409, "STATUS_CHANGED");
+      }
       await tx.orderStatusHistory.create({
         data: {
           orderId: id,
           fromStatus: order.status,
           toStatus: to,
           changedById: session.id,
-          reason,
+          reason: cancelling
+            ? cancelReason
+            : order.status === "CANCELLED"
+              ? "Bekor qilingan buyurtma qayta tiklandi"
+              : reason,
         },
       });
       await tx.log.create({
@@ -86,9 +130,55 @@ export async function POST(
           userId: session.id,
           screen: `/buyurtmalar/${id}`,
           action: "TRANSITION",
-          description: `${order.orderNumber}: ${order.status} → ${to}`,
+          description: `${order.orderNumber}: ${orderStatusLabel[order.status]} -> ${orderStatusLabel[to]}${cancelling ? ` (sabab: ${cancelReason})` : ""}`,
         },
       });
+
+      // Bekor qilish: olingan pul hisoblarga qaytariladi (har bir kirim
+      // operatsiyasi uchun teskari chiqim), to'langan summa 0 bo'ladi.
+      // Hisob bo'yicha "kirim - oldingi qaytarishlar" olinadi, shuning uchun
+      // tiklab qayta bekor qilinsa pul ikki marta qaytmaydi.
+      if (cancelling) {
+        const pays = await tx.payment.findMany({
+          where: { orderId: id, ...EFFECTIVE_PAYMENT_WHERE, accountId: { not: null } },
+          include: { account: true },
+        });
+        const net = new Map<string, number>();
+        for (const p of pays) {
+          const k = p.accountId!;
+          const isRefund = directionOf(p.type) === "OUT" && (p.description ?? "").startsWith(REFUND_PREFIX);
+          if (directionOf(p.type) === "IN") net.set(k, (net.get(k) ?? 0) + p.amount);
+          else if (isRefund) net.set(k, (net.get(k) ?? 0) - p.amount);
+        }
+        for (const [accountId, amount] of net) {
+          if (amount <= 0.009) continue;
+          const acc = pays.find((p) => p.accountId === accountId)!.account!;
+          const refund = await tx.payment.create({
+            data: {
+              type: txTypeFor(acc.type, "OUT"),
+              accountId,
+              amount,
+              currency: acc.currency,
+              sourceType: "ORDER",
+              sourceId: id,
+              sourceLabel: order.orderNumber,
+              orderId: id,
+              counterpartyId: order.clientId,
+              counterpartyNameSnapshot: order.clientNameSnapshot,
+              description: `${REFUND_PREFIX} - ${order.orderNumber}`,
+              createdById: session.id,
+            },
+          });
+          // Hisob yetmasa ham qaytarish to'xtamasin: balans manfiyga tushishi mumkin
+          await applyPaymentChange(tx, null, refund, { allowNegative: true });
+        }
+        await tx.order.update({ where: { id }, data: { paidAmount: 0 } });
+      }
+
+      // Ombor (xomashyo, tayyor mahsulot, sotuv) - lib/order-stock.ts
+      const stock = await applyOrderStockEffects(tx, order, order.status, to, session.id);
+      shortageWarning = stock.shortageWarning;
+      lowStockHits = stock.lowStockHits;
 
       if (!isManufacturing) return;
 
@@ -111,17 +201,10 @@ export async function POST(
           });
         }
       }
-
-      // READY'ga kirganda - xomashyoni haqiqatda ayiradi (StockMovement OUT)
-      if (enteringReady) {
-        lowStockHits = await consumeMaterialsForOrder(tx, id, session.id);
-      }
-
-      // READY'dan chiqib ketilganda (orqaga yoki bekor) - qaytaradi
-      if (leavingReady) {
-        await restoreMaterialsForOrder(tx, id, session.id);
-      }
     });
+
+    // Mijoz (jonli karta, "yo'lda", "oldingizmi?") va haydovchiga xabar - fonda
+    orderStatusChanged(id, order.status, to);
 
     // Guruhga xabar - bazaga yozilgandan keyin, tashqi so'rov sifatida
     // (muvaffaqiyatsiz bo'lsa ham asosiy jarayonga ta'sir qilmasin).
@@ -131,18 +214,18 @@ export async function POST(
     const enteringYetkazilmoqda =
       !isManufacturing && to === "YETKAZILMOQDA" && order.status !== "YETKAZILMOQDA";
     if ((isManufacturing && enteringReady) || enteringYetkazilmoqda) {
-      await sendGroupMessage(
+      notifyGroup(
         `🎉 <b>Buyurtma tayyor!</b>\n` +
           `📦 ${escape(order.orderNumber)}\n` +
           `👤 ${escape(order.clientNameSnapshot ?? "-")} - ${escape(order.clientPhoneSnapshot ?? "-")}\n` +
           `🧾 ${escape(itemsSummary(order.items))}\n` +
           `💰 ${(order.agreedAmount ?? 0).toLocaleString("ru-RU")} ${order.orderCurrency}`
-      ).catch(() => {});
+      );
     }
     if (shortageWarning) {
-      await sendGroupMessage(
+      notifyGroup(
         `⚠️ <b>Xomashyo yetmaydi</b> - ${escape(order.orderNumber)}\n${escape(shortageWarning)}`
-      ).catch(() => {});
+      );
     }
     if (lowStockHits.length > 0) {
       const lines = lowStockHits
@@ -151,9 +234,9 @@ export async function POST(
             `${escape(h.materialName)} - qoldi ${h.remainingQty.toFixed(1)} ${h.unit.toLowerCase()}`
         )
         .join("\n");
-      await sendGroupMessage(
+      notifyGroup(
         `📉 <b>Kam qoldiq!</b>\n${lines}`
-      ).catch(() => {});
+      );
     }
 
     return jsonOk({ ok: true, shortageWarning });

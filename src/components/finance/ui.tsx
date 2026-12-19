@@ -1,6 +1,7 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { Children, cloneElement, isValidElement, useId, type ReactElement, type ReactNode } from "react";
+import Link from "next/link";
 import { ArrowDownLeft, ArrowUpRight, ArrowLeftRight, CheckCircle2, Clock, XCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { paymentDirLabel, paymentStatusLabel } from "@/lib/labels";
@@ -9,27 +10,56 @@ import type { FinanceCategoryOption } from "@/lib/finance-options";
 export const inputClass =
   "w-full px-3 py-2.5 rounded-xl border border-border bg-panel text-[13px] font-medium outline-none focus:border-primary focus:ring-2 focus:ring-primary/30 disabled:opacity-50";
 
+// Yorliq maydon bilan bog'lanadi (htmlFor + id): yorliqni bosish maydonga
+// o'tkazadi, ekran o'quvchi maydon nomini o'qiydi. Bitta element bo'lsa id
+// o'zi beriladi (Select, MoneyInput, DatePicker, input, textarea).
 export function Field({
   label,
   children,
   hint,
   className,
+  required,
+  error,
 }: {
   label: string;
   children: ReactNode;
   hint?: ReactNode;
   className?: string;
+  required?: boolean;
+  /** Maydon ostidagi xato matni (qizil) */
+  error?: string;
 }) {
+  const autoId = useId();
+  const only = Children.count(children) === 1 ? Children.toArray(children)[0] : null;
+  let fieldId: string | undefined;
+  let content = children;
+  if (isValidElement(only) && typeof only.type !== "symbol" && !["div", "fieldset", "p", "span"].includes(only.type as string)) {
+    const props = (only as ReactElement<{ id?: string }>).props;
+    fieldId = props.id ?? autoId;
+    if (!props.id) content = cloneElement(only as ReactElement<{ id?: string }>, { id: fieldId });
+  }
   return (
     <div className={className}>
-      <label className="block text-[11px] font-bold text-ink-soft mb-1">{label}</label>
-      {children}
-      {hint && <p className="text-[11px] text-slate-400 mt-1">{hint}</p>}
+      <label htmlFor={fieldId} className="block text-[11px] font-bold text-ink-soft mb-1">
+        {label}
+        {required && (
+          <span className="text-danger" aria-hidden>
+            {" "}
+            *
+          </span>
+        )}
+      </label>
+      {content}
+      {error ? (
+        <p className="text-[11px] font-semibold text-danger mt-1">{error}</p>
+      ) : (
+        hint && <p className="text-[11px] text-ink-soft mt-1">{hint}</p>
+      )}
     </div>
   );
 }
 
-export { COLOR_NAMES, COLOR_DOT } from "./colors";
+export { COLOR_NAMES, COLOR_DOT, COLOR_LABEL } from "./colors";
 import { COLOR_DOT } from "./colors";
 
 export function ColorDot({ color, className }: { color: string | null | undefined; className?: string }) {
@@ -120,4 +150,58 @@ export function fileToBase64(file: File): Promise<string> {
     reader.onerror = () => reject(new Error("Faylni o'qib bo'lmadi"));
     reader.readAsDataURL(file);
   });
+}
+
+// ── Havolalar: ism bosilsa o'sha sahifaga o'tadi ────────────────
+
+/** Kontragent turiga qarab sahifa: mijoz, xodim yoki kontragent */
+export function counterpartyHref(id: string, type: string | null | undefined): string {
+  if (type === "CLIENT") return `/mijozlar/${id}`;
+  if (type === "EMPLOYEE") return `/xodimlar/${id}`;
+  return `/kontragentlar/${id}`;
+}
+
+const linkClass = "hover:text-primary hover:underline underline-offset-2";
+
+/**
+ * Qatorni bosganda oyna ochiladigan jadvallarda ham ishlaydi: havolani
+ * bosish qatorning o'ziga o'tmaydi (stopPropagation).
+ */
+export function EntityLink({
+  href,
+  children,
+  className,
+  title,
+}: {
+  href: string;
+  children: ReactNode;
+  className?: string;
+  title?: string;
+}) {
+  return (
+    <Link href={href} title={title} className={cn(linkClass, className)} onClick={(e) => e.stopPropagation()}>
+      {children}
+    </Link>
+  );
+}
+
+/** Kontragent nomi (bo'lsa havola, matnli yozuv bo'lsa oddiy matn) */
+export function CounterpartyLink({
+  id,
+  type,
+  name,
+  className,
+}: {
+  id: string | null;
+  type?: string | null;
+  name: string | null;
+  className?: string;
+}) {
+  if (!name) return <span className="text-ink-soft">-</span>;
+  if (!id) return <span className={className}>{name}</span>;
+  return (
+    <EntityLink href={counterpartyHref(id, type)} className={className}>
+      {name}
+    </EntityLink>
+  );
 }

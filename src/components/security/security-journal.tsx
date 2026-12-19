@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { History } from "lucide-react";
-import { inputClass } from "@/components/finance/ui";
-import { EVENT_LABELS, describeDetail, fmtDateTime, secApi } from "./labels";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { History, Loader2 } from "lucide-react";
+import DatePicker from "@/components/date-picker";
+import Select from "@/components/select";
+import { EVENT_LABELS, describeDetail, fmtDateTime, fmtIp, secApi } from "./labels";
 
 interface EventRow {
   id: string;
@@ -28,9 +29,17 @@ export default function SecurityJournal({ staff }: { staff: { id: string; name: 
   const [cursor, setCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const uid = useId();
+  // Eskirgan javob yangisini bosib ketmasin
+  const abortRef = useRef<AbortController | null>(null);
+  const rangeBad = !!from && !!to && from > to;
+  const hasFilters = !!(userId || type || from || to);
 
   const fetchPage = useCallback(
     async (before: string | null) => {
+      abortRef.current?.abort();
+      const ctl = new AbortController();
+      abortRef.current = ctl;
       setLoading(true);
       const q = new URLSearchParams({ limit: "50" });
       if (userId) q.set("userId", userId);
@@ -38,7 +47,8 @@ export default function SecurityJournal({ staff }: { staff: { id: string; name: 
       if (from) q.set("from", from);
       if (to) q.set("to", to);
       if (before) q.set("before", before);
-      const r = await secApi<{ events: EventRow[]; nextCursor: string | null }>(`/api/security/events?${q}`);
+      const r = await secApi<{ events: EventRow[]; nextCursor: string | null }>(`/api/security/events?${q}`, { signal: ctl.signal });
+      if (ctl.signal.aborted) return;
       setLoading(false);
       if (!r.ok) {
         setError(r.error);
@@ -52,15 +62,17 @@ export default function SecurityJournal({ staff }: { staff: { id: string; name: 
   );
 
   useEffect(() => {
+    if (rangeBad) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- filtr o'zgarsa qayta yuklash
     void fetchPage(null);
-  }, [fetchPage]);
+    return () => abortRef.current?.abort();
+  }, [fetchPage, rangeBad]);
 
   return (
     <section className="panel p-5" data-section="journal">
       <header className="flex items-start gap-3 mb-4">
         <span className="w-8 h-8 shrink-0 rounded-xl bg-blue-50 text-blue-600 grid place-items-center">
-          <History size={16} />
+          <History size={16} aria-hidden />
         </span>
         <div>
           <h2 className="text-[15px] font-bold">Kirishlar va xavfsizlik jurnali</h2>
@@ -68,44 +80,70 @@ export default function SecurityJournal({ staff }: { staff: { id: string; name: 
         </div>
       </header>
       <div className="mb-3 grid grid-cols-2 lg:grid-cols-4 gap-2">
-        <label className="block">
-          <span className={LABEL}>Xodim</span>
-          <select value={userId} onChange={(e) => setUserId(e.target.value)} aria-label="Xodim" className={inputClass}>
-            <option value="">Barcha xodimlar</option>
-            {staff.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="block">
-          <span className={LABEL}>Hodisa</span>
-          <select value={type} onChange={(e) => setType(e.target.value)} aria-label="Hodisa" className={inputClass}>
-            <option value="">Barcha hodisalar</option>
-            {Object.entries(EVENT_LABELS).map(([k, v]) => (
-              <option key={k} value={k}>
-                {v}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="block">
-          <span className={LABEL}>Dan</span>
-          <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className={inputClass} />
-        </label>
-        <label className="block">
-          <span className={LABEL}>Gacha</span>
-          <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className={inputClass} />
-        </label>
+        <div>
+          <label htmlFor={`${uid}-user`} className={LABEL}>Xodim</label>
+          <Select
+            id={`${uid}-user`}
+            value={userId}
+            onChange={setUserId}
+            options={[{ value: "", label: "Barcha xodimlar" }, ...staff.map((u) => ({ value: u.id, label: u.name }))]}
+          />
+        </div>
+        <div>
+          <label htmlFor={`${uid}-type`} className={LABEL}>Hodisa</label>
+          <Select
+            id={`${uid}-type`}
+            value={type}
+            onChange={setType}
+            options={[{ value: "", label: "Barcha hodisalar" }, ...Object.entries(EVENT_LABELS).map(([k, v]) => ({ value: k, label: v }))]}
+          />
+        </div>
+        <div>
+          <label htmlFor={`${uid}-from`} className={LABEL}>Dan</label>
+          <DatePicker id={`${uid}-from`} value={from} onChange={setFrom} placeholder="Boshlanish sanasi" />
+        </div>
+        <div>
+          <label htmlFor={`${uid}-to`} className={LABEL}>Gacha</label>
+          <DatePicker id={`${uid}-to`} value={to} onChange={setTo} placeholder="Tugash sanasi" />
+        </div>
       </div>
-      {error && <p className="mb-3 text-sm text-danger">{error}</p>}
+      <div className="mb-3 flex flex-wrap items-center gap-3 min-h-6">
+        {hasFilters && (
+          <button
+            type="button"
+            className="text-[13px] font-semibold text-primary hover:underline"
+            onClick={() => {
+              setUserId("");
+              setType("");
+              setFrom("");
+              setTo("");
+            }}
+          >
+            Filtrlarni tozalash
+          </button>
+        )}
+        {loading && rows !== null && (
+          <span role="status" className="inline-flex items-center gap-1.5 text-[12px] text-ink-soft">
+            <Loader2 size={13} className="animate-spin" aria-hidden /> Yangilanmoqda…
+          </span>
+        )}
+        {rangeBad && (
+          <p role="alert" className="text-sm text-danger">
+            Boshlanish sanasi tugash sanasidan keyin bo&apos;lishi mumkin emas.
+          </p>
+        )}
+      </div>
+      {error && (
+        <p role="alert" className="mb-3 text-sm text-danger">
+          {error}
+        </p>
+      )}
       {rows === null ? (
-        <p className="text-sm text-ink-soft">Yuklanmoqda...</p>
+        <p className="text-sm text-ink-soft">Yuklanmoqda…</p>
       ) : rows.length === 0 ? (
-        <p className="text-sm text-ink-soft">Hodisa yo&apos;q.</p>
+        <p className="text-sm text-ink-soft">{hasFilters ? "Tanlangan filtr bo'yicha hodisa yo'q." : "Hodisa yo'q."}</p>
       ) : (
-        <div className="overflow-x-auto">
+        <div className={`overflow-x-auto transition-opacity ${loading ? "opacity-50" : ""}`} aria-busy={loading}>
           <table className="w-full min-w-[720px] text-left text-[13px]">
             <thead className="text-[11px] text-ink-soft">
               <tr>
@@ -127,7 +165,7 @@ export default function SecurityJournal({ staff }: { staff: { id: string; name: 
                   </td>
                   <td className="py-1.5 pr-3">
                     {r.place ?? ""}
-                    {r.ip && <span className="block text-[12px] text-ink-soft">{r.ip}</span>}
+                    {r.ip && <span className="block text-[12px] text-ink-soft">{fmtIp(r.ip)}</span>}
                   </td>
                   <td className="py-1.5">{r.device ?? ""}</td>
                 </tr>
@@ -138,8 +176,8 @@ export default function SecurityJournal({ staff }: { staff: { id: string; name: 
       )}
       {cursor && (
         <div className="mt-3 flex justify-center">
-          <button type="button" className="btn-soft" disabled={loading} onClick={() => fetchPage(cursor)}>
-            {loading ? "Yuklanmoqda..." : "Yana yuklash"}
+          <button type="button" className="btn-soft" disabled={loading} aria-busy={loading} onClick={() => fetchPage(cursor)}>
+            Yana yuklash
           </button>
         </div>
       )}

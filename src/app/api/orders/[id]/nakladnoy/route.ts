@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
+import { getSession, hasPermission } from "@/lib/auth";
+import { sellerScope } from "../../helpers";
 import { NextResponse } from "next/server";
 
 // Nakladnoy - HTML sifatida qaytariladi.
@@ -7,15 +8,16 @@ import { NextResponse } from "next/server";
 // (Serverda PDF generatsiya native bo'lmasa ham, HTML → print flow yaxshi ishlaydi)
 
 export async function GET(
-  _req: Request,
+  req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const session = await getSession();
-  if (!session) return NextResponse.redirect(new URL("/login", "http://x"), 303);
+  if (!session) return NextResponse.redirect(new URL("/login", req.url), 303);
+  if (!hasPermission(session, "orders.read")) return new NextResponse("Ruxsat yo'q", { status: 403 });
 
   const { id } = await params;
-  const order = await prisma.order.findUnique({
-    where: { id },
+  const order = await prisma.order.findFirst({
+    where: { id, ...sellerScope(session) },
     include: {
       client: true,
       items: { include: { catalogProduct: true } },
@@ -148,9 +150,25 @@ export async function GET(
     `
       )
       .join("")}
+    ${
+      order.discountAmount > 0
+        ? `<tr>
+      <td colspan="5" class="num">Chegirma:</td>
+      <td class="num">-${fmt(order.discountAmount)} ${cur}</td>
+    </tr>`
+        : ""
+    }
+    ${
+      order.taxRate > 0
+        ? `<tr>
+      <td colspan="5" class="num">QQS:</td>
+      <td class="num">${fmt(((total - order.discountAmount) * order.taxRate) / 100)} ${cur}</td>
+    </tr>`
+        : ""
+    }
     <tr class="total-row">
       <td colspan="5" class="num">JAMI:</td>
-      <td class="num">${fmt(total)} ${cur}</td>
+      <td class="num">${fmt(order.agreedAmount ?? total)} ${cur}</td>
     </tr>
     ${
       order.deliveryCost

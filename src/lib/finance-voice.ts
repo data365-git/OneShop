@@ -6,26 +6,35 @@ import { prisma } from "@/lib/prisma";
 import { buildSession, hasPermission } from "@/lib/auth";
 import { ApiError } from "@/lib/api";
 import { createPaymentBody, createPayments, logFinance, type CreatePaymentBody } from "@/lib/finance";
-import { transactionNumber, tashkentToday } from "@/lib/finance-core";
+import { EFFECTIVE_PAYMENT_WHERE, directionOf, tashkentDayStart, transactionNumber, tashkentToday } from "@/lib/finance-core";
 import { loadFinanceOptions } from "@/lib/finance-options";
-import { notifyClientAboutPayment } from "@/lib/finance-notify";
+import { staffKeyboard } from "@/lib/bot/menus";
+import { notifyPayment } from "@/lib/finance-notify";
 import { parseFinanceText, isGeminiConfigured } from "@/lib/gemini";
 import {
   HELP_TEXT,
+  INPUT_PROMPT,
   LIST_TITLE,
+  addDays,
   buildDraft,
+  dateKeyboard,
+  dateLabel,
   detectAmount,
+  detectCurrency,
   detectKind,
   draftKeyboard,
   draftText,
   fmtMoney,
   listKeyboard,
+  pickBest,
+  resolveAccount,
   type AiHints,
   type Draft,
+  type DraftInput,
   type Kind,
   type Options,
 } from "@/lib/finance-voice-core";
-import { answerCallbackQuery, editMessageText, sendMessage, escape } from "@/lib/telegram";
+import { answerCallbackQuery, appUrl, editMessageText, editOrSend, escape, sendMessage, type InlineMarkup } from "@/lib/telegram";
 
 export const DRAFT_TTL_MS = 30 * 60 * 1000;
 
@@ -33,6 +42,7 @@ export interface StaffUser {
   id: string;
   name: string;
   canWrite: boolean;
+  canRead: boolean;
 }
 
 /** Telegram ID -> tizim xodimi (User.telegramChatId), finance.write ruxsati bilan. */
@@ -42,9 +52,9 @@ export async function findStaffByTelegramId(tgId: number): Promise<StaffUser | n
     select: { id: true, name: true, lockedUntil: true },
   });
   if (!u) return null;
-  if (u.lockedUntil && u.lockedUntil > new Date()) return { id: u.id, name: u.name, canWrite: false };
+  if (u.lockedUntil && u.lockedUntil > new Date()) return { id: u.id, name: u.name, canWrite: false, canRead: false };
   const session = await buildSession(u.id);
-  return { id: u.id, name: u.name, canWrite: hasPermission(session, "finance.write") };
+  return { id: u.id, name: u.name, canWrite: hasPermission(session, "finance.write"), canRead: hasPermission(session, "finance.read") };
 }
 
 /** Matnda summa bor-yo'qligi. */
@@ -57,7 +67,7 @@ export function looksFinancial(text: string): boolean {
   return detectAmount(text) !== null && detectKind(text) !== null;
 }
 
-async function optionsForParse(): Promise<Options> {
+export async function optionsForParse(): Promise<Options> {
   const o = await loadFinanceOptions();
   return {
     accounts: o.accounts.map((a) => ({ id: a.id, name: a.name, type: a.type, currency: a.currency, isActive: a.isActive })),
@@ -92,23 +102,37 @@ async function aiHints(text: string, options: Options, todayIso: string): Promis
   }
 }
 
-/** Ovoz/matn -> qoralama xabari. Hech narsa yozilmaydi, faqat qoralama saqlanadi. */
-export async function startFinanceDraft(chatId: number, staff: StaffUser, text: string, source: "voice" | "text") {
+export const NO_WRITE = "Sizda moliya yozuvlarini qo'shish ruxsati yo'q. Rahbarga murojaat qiling.";
+
+/**
+ * Ovoz/matn -> qoralama xabari. Hech narsa yozilmaydi, faqat qoralama saqlanadi.
+ * progress - "eshityapman" xabari: qoralama aynan o'shaning o'rniga chiqadi (chat to'lib ketmaydi).
+ */
+export async function startFinanceDraft(
+  chatId: number,
+  staff: StaffUser,
+  text: string,
+  source: "voice" | "text",
+  progress?: number,
+  preloaded?: Promise<Options>
+) {
+  const reply = (t: string, markup?: InlineMarkup) => editOrSend(chatId, progress, t, markup);
+  const heard = source === "voice" ? `🎙 <i>${escape(text.slice(0, 600))}</i>\n\n` : "";
   if (!staff.canWrite) {
-    await sendMessage(chatId, "Sizda moliya yozuvlarini qo'shish ruxsati yo'q. Rahbarga murojaat qiling.");
+    await reply(NO_WRITE);
     return;
   }
   const todayIso = tashkentToday();
-  const options = await optionsForParse();
+  const options = await (preloaded ?? optionsForParse());
   const ai = await aiHints(text, options, todayIso);
   const draft = buildDraft({ text, options, ai, todayIso });
 
   if (!(draft.amount > 0)) {
-    await sendMessage(chatId, "Summani tushunolmadim. Iltimos, summani aniq ayting, masalan: <i>500 ming so'm</i>.\n\n" + HELP_TEXT);
+    await reply(heard + "Summani tushunolmadim. Summasi bilan qayta yuboring, masalan: <i>kassadan 500 ming so'm transportga to'ladim</i>.");
     return;
   }
   if (draft.amount > 1_000_000_000_000) {
-    await sendMessage(chatId, "Summa juda katta ko'rindi. Iltimos, qayta tekshirib yuboring.");
+    await reply(heard + "Summa juda katta ko'rindi. Iltimos, qayta tekshirib yuboring.");
     return;
   }
 
@@ -122,7 +146,116 @@ export async function startFinanceDraft(chatId: number, staff: StaffUser, text: 
       expiresAt: new Date(Date.now() + DRAFT_TTL_MS),
     },
   });
-  await sendMessage(chatId, draftText(draft, todayIso), { reply_markup: draftKeyboard(row.id, draft) });
+  draft.msg = await reply(heard + draftText(draft, todayIso), draftKeyboard(row.id, draft));
+  await prisma.telegramFinanceDraft.update({ where: { id: row.id }, data: { payload: draft as unknown as object } });
+}
+
+/** Qoralama tugmasidan keyin yozilgan/aytilgan qiymat. true - matn qoralamaga tegishli edi. */
+export async function handleDraftInput(chatId: number, staff: StaffUser, text: string): Promise<boolean> {
+  const row = await prisma.telegramFinanceDraft.findFirst({
+    where: { userId: staff.id, status: "PENDING", expiresAt: { gt: new Date() }, payload: { path: ["wait"], string_contains: "" } },
+    orderBy: { updatedAt: "desc" },
+  });
+  const d = row?.payload as unknown as Draft | undefined;
+  if (!row || !d?.wait) return false;
+  const field = d.wait;
+  let note = "";
+  // To'liq yangi gap ("kassadan 500 ming transportga to'ladim") - eski qoralamaga emas, yangisiga
+  if (field !== "note" && looksFinancial(text) && text.trim().split(/\s+/).length >= 5) {
+    d.wait = null;
+    await saveDraftRow(row.id, d);
+    return false;
+  }
+
+  if (field === "amount") {
+    const amount = detectAmount(text);
+    if (!amount || amount > 1_000_000_000_000) {
+      await sendMessage(chatId, "Summani tushunolmadim. " + INPUT_PROMPT.amount);
+      return true;
+    }
+    d.amount = amount;
+    const cur = detectCurrency(text);
+    if (cur && cur !== d.currency) {
+      const acc = resolveAccount((await optionsForParse()).accounts, cur, null, "");
+      d.currency = cur;
+      d.currencyStated = true;
+      d.accountId = acc.account?.id ?? null;
+      d.accountLabel = acc.account ? `${acc.account.name} (${acc.account.currency})` : null;
+      d.lists.a = acc.candidates.slice(0, 10).map((a) => ({ id: a.id, label: `${a.name} (${a.currency})` }));
+    }
+  } else if (field === "party") {
+    const query = text.trim().slice(0, 200);
+    const found = pickBest(query, (await optionsForParse()).counterparties);
+    if (found.status === "ambiguous") {
+      d.lists.p = found.candidates.map((c) => ({ id: c.id, label: c.name }));
+      d.wait = null;
+      await saveDraftRow(row.id, d);
+      await sendMessage(chatId, "👤 Bir nechta o'xshash ism bor, birini tanlang:", { reply_markup: listKeyboard(row.id, "p", d) });
+      return true;
+    }
+    d.counterpartyId = found.status === "match" ? found.item.id : null;
+    d.counterpartyName = found.status === "match" ? found.item.name : query;
+    if (found.status === "none") note = "ℹ️ Bu ism ro'yxatda yo'q - matn sifatida yoziladi, balansga ta'sir qilmaydi.\n\n";
+  } else {
+    d.description = text.trim().slice(0, 300);
+  }
+
+  d.wait = null;
+  // Yangi xabar pastga tushadi, eski qoralamaning tugmalari olib tashlanadi - bitta faol qoralama qoladi
+  const old = d.msg;
+  // Avval baza, keyin ekran: ekranda yangi summa turib, tugma eskisini yozib yuborishi mumkin emas
+  await saveDraftRow(row.id, d);
+  d.msg = (await sendMessage(chatId, note + draftText(d, tashkentToday()), { reply_markup: draftKeyboard(row.id, d) })).message_id;
+  await saveDraftRow(row.id, d);
+  if (old) await editMessageText(chatId, old, "✏️ Qoralama o'zgartirildi - yangisi pastda.", { reply_markup: { inline_keyboard: [] } }).catch(() => {});
+  return true;
+}
+
+const saveDraftRow = (id: string, d: Draft) =>
+  prisma.telegramFinanceDraft.update({ where: { id }, data: { payload: d as unknown as object } });
+
+// ── Xodim menyusi (faqat o'qish) ────────────────────────────────
+
+export async function sendAccounts(chatId: number, staff: StaffUser) {
+  if (!staff.canRead) return sendMessage(chatId, "Sizda moliyani ko'rish ruxsati yo'q.", { reply_markup: staffKeyboard });
+  const rows = await prisma.account.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] });
+  if (!rows.length) return sendMessage(chatId, "Faol hisoblar yo'q.", { reply_markup: staffKeyboard });
+  const total: Record<string, number> = {};
+  for (const a of rows) total[a.currency] = (total[a.currency] ?? 0) + a.balanceCache;
+  return sendMessage(
+    chatId,
+    `💼 <b>Hisoblar</b>\n\n${rows.map((a) => `${a.type === "CASH" ? "💵" : "🏦"} ${escape(a.name)}: <b>${fmtMoney(a.balanceCache, a.currency)}</b>`).join("\n")}` +
+      `\n\nJami: ${Object.entries(total).map(([c, v]) => `<b>${fmtMoney(v, c)}</b>`).join(" + ")}`,
+    { reply_markup: staffKeyboard }
+  );
+}
+
+export async function sendToday(chatId: number, staff: StaffUser) {
+  if (!staff.canRead) return sendMessage(chatId, "Sizda moliyani ko'rish ruxsati yo'q.", { reply_markup: staffKeyboard });
+  const since = tashkentDayStart(tashkentToday());
+  const rows = await prisma.payment.findMany({
+    where: { date: { gte: since }, type: { not: "TRANSFER" }, ...EFFECTIVE_PAYMENT_WHERE },
+    orderBy: { createdAt: "desc" },
+    include: { account: { select: { name: true } } },
+    take: 200,
+  });
+  if (!rows.length) return sendMessage(chatId, "🧾 Bugun hali yozuv yo'q.", { reply_markup: staffKeyboard });
+  const sum = { IN: {} as Record<string, number>, OUT: {} as Record<string, number> };
+  for (const p of rows) {
+    const k = directionOf(p.type) === "IN" ? "IN" : "OUT";
+    sum[k][p.currency] = (sum[k][p.currency] ?? 0) + p.amount;
+  }
+  const fmt = (o: Record<string, number>) => Object.entries(o).map(([c, v]) => fmtMoney(v, c)).join(" + ") || "0";
+  return sendMessage(
+    chatId,
+    `🧾 <b>Bugungi yozuvlar: ${rows.length} ta</b>\n📥 Kirim: <b>${fmt(sum.IN)}</b>\n📤 Chiqim: <b>${fmt(sum.OUT)}</b>\n\n` +
+      rows
+        .slice(0, 12)
+        .map((p) => `${directionOf(p.type) === "IN" ? "📥" : "📤"} ${fmtMoney(p.amount, p.currency)} - ${escape((p.counterpartyNameSnapshot || p.description || p.account?.name || "").slice(0, 60))}`)
+        .join("\n") +
+      (rows.length > 12 ? `\n… yana ${rows.length - 12} ta` : ""),
+    { reply_markup: staffKeyboard }
+  );
 }
 
 // ── Tasdiqlash (sinovdan o'tkaziladigan yadro) ──────────────────
@@ -173,7 +306,7 @@ export async function confirmDraft(deps: ConfirmDeps, draftId: string, userId: s
   if (!row) return { ok: false, code: "NOT_FOUND", message: "Qoralama topilmadi." };
   if (row.userId !== userId) return { ok: false, code: "FORBIDDEN", message: "Bu qoralama sizniki emas." };
   if (row.status === "DONE") return { ok: false, code: "DONE", message: "Bu yozuv allaqachon kiritilgan." };
-  if (row.status === "CONFIRMING") return { ok: false, code: "BUSY", message: "Yozilmoqda, kuting." };
+  if (row.status === "CONFIRMING") return { ok: false, code: "BUSY", message: "Yozilmoqda. Bir daqiqadan keyin ham o'zgarmasa, ERPda Tranzaksiyalarni tekshiring." };
   if (row.status !== "PENDING") return { ok: false, code: "NOT_FOUND", message: "Qoralama bekor qilingan." };
   if (row.expiresAt.getTime() < deps.now().getTime()) {
     return { ok: false, code: "EXPIRED", message: "Qoralama muddati o'tdi. Xabarni qayta yuboring." };
@@ -196,25 +329,9 @@ export async function confirmDraft(deps: ConfirmDeps, draftId: string, userId: s
     return { ok: false, code: "BUSY", message: "Bu yozuv allaqachon qayta ishlanmoqda yoki kiritilgan." };
   }
 
+  let created: Awaited<ReturnType<ConfirmDeps["create"]>>;
   try {
-    const body = bodyFromDraft(d);
-    const created = await deps.create(userId, body);
-    const ids = created.map((p) => p.id);
-    await deps.finish(draftId, "DONE", ids);
-    const main = created[0];
-    const kindLabel = d.kind === "IN" ? "kirim" : "chiqim";
-    await deps.log(
-      userId,
-      `Telegram bot orqali operatsiya qo'shildi: ${kindLabel} ${d.amount} ${main.currency} (${created.map((p) => transactionNumber(p.seq)).join(", ")})`
-    );
-    deps.after?.({ counterpartyId: d.counterpartyId, amount: d.amount, currency: main.currency, kind: d.kind });
-    const balance = main.accountId ? await deps.balanceOf(main.accountId) : null;
-    const text =
-      `✅ <b>Yozildi: ${escape(transactionNumber(main.seq))}</b>\n` +
-      `${d.kind === "IN" ? "📥 Kirim" : "📤 Chiqim"}: <b>${fmtMoney(d.amount, main.currency)}</b>\n` +
-      `🏦 ${escape(d.accountLabel ?? "")}` +
-      (balance !== null ? `\n💼 Yangi balans: <b>${fmtMoney(balance, main.currency)}</b>` : "");
-    return { ok: true, text, paymentIds: ids };
+    created = await deps.create(userId, bodyFromDraft(d));
   } catch (e) {
     await deps.finish(draftId, "PENDING");
     const message =
@@ -225,6 +342,40 @@ export async function confirmDraft(deps: ConfirmDeps, draftId: string, userId: s
           : "Yozishda xatolik. Qayta urinib ko'ring.";
     if (!(e instanceof ApiError)) console.error("[finance-voice] tasdiqlashda xato:", e);
     return { ok: false, code: "FAILED", message };
+  }
+
+  // Pul YOZILDI. Shu nuqtadan keyingi xato qoralamani qayta ochmasligi shart - aks holda ikkinchi
+  // bosish ikkinchi to'lovni yaratardi. Status CONFIRMING'da qolsa ham takror yozilmaydi.
+  const ids = created.map((p) => p.id);
+  const main = created[0];
+  const safe = async <T>(what: string, job: () => Promise<T>): Promise<T | null> => {
+    try {
+      return await job();
+    } catch (e) {
+      console.error(`[finance-voice] ${what}:`, e);
+      return null;
+    }
+  };
+  await safe("qoralama yopilmadi", () => deps.finish(draftId, "DONE", ids));
+  {
+    const kindLabel = d.kind === "IN" ? "kirim" : "chiqim";
+    await safe("jurnal", () =>
+      deps.log(
+        userId,
+        `Telegram bot orqali operatsiya qo'shildi: ${kindLabel} ${d.amount} ${main.currency} (${created.map((p) => transactionNumber(p.seq)).join(", ")})`
+      )
+    );
+    deps.after?.({ counterpartyId: d.counterpartyId, amount: d.amount, currency: main.currency, kind: d.kind });
+    const balance = main.accountId ? await safe("balans", () => deps.balanceOf(main.accountId!)) : null;
+    const text =
+      `✅ <b>Yozildi: ${escape(transactionNumber(main.seq))}</b>\n` +
+      `${d.kind === "IN" ? "📥 Kirim" : "📤 Chiqim"}: <b>${fmtMoney(d.amount, main.currency)}</b>\n` +
+      (d.counterpartyName ? `👤 ${escape(d.counterpartyName)}\n` : "") +
+      (d.categoryLabel ? `📂 ${escape(d.categoryLabel)}\n` : "") +
+      (d.date && d.date !== tashkentToday() ? `📅 ${dateLabel(d.date, tashkentToday())}\n` : "") +
+      `🏦 ${escape(d.accountLabel ?? "")}` +
+      (balance !== null ? `\n💼 Yangi balans: <b>${fmtMoney(balance, main.currency)}</b>` : "");
+    return { ok: true, text, paymentIds: ids };
   }
 }
 
@@ -240,8 +391,10 @@ const defaultDeps: ConfirmDeps = {
   balanceOf: async (id) => (await prisma.account.findUnique({ where: { id }, select: { balanceCache: true } }))?.balanceCache ?? null,
   log: (userId, description) => logFinance(userId, "CREATE", description).then(() => undefined),
   after: (info) => {
-    if (info.kind === "IN" && info.counterpartyId) {
-      notifyClientAboutPayment(info.counterpartyId, info.amount, info.currency, undefined).catch(() => {});
+    if (info.counterpartyId) {
+      notifyPayment({ counterpartyId: info.counterpartyId, kind: info.kind, amount: info.amount, currency: info.currency }).catch((e) =>
+        console.error("[finance-voice] kontragentga xabar:", e)
+      );
     }
   },
   now: () => new Date(),
@@ -274,20 +427,25 @@ export async function handleFinanceCallback(q: CbQuery): Promise<boolean> {
   }
   const chatId = q.message?.chat.id;
   const msgId = q.message?.message_id;
-  const closeMsg = async (text: string) => {
-    if (chatId && msgId) await editMessageText(chatId, msgId, text, { reply_markup: { inline_keyboard: [] } }).catch(() => {});
+  const closeMsg = async (text: string, markup?: InlineMarkup) => {
+    if (chatId) await editOrSend(chatId, msgId, text, markup).catch(() => {});
   };
+  // Bloklangan ("Bu men emasman") yoki ruxsati olingan xodim eski qoralama bilan ham yozolmaydi
+  if (!staff.canWrite) {
+    await answerCallbackQuery(q.id, NO_WRITE, true);
+    return true;
+  }
 
   if (op === "ok") {
     const res = await confirmDraft(defaultDeps, id, staff.id);
     if (res.ok) {
       await answerCallbackQuery(q.id, "Yozildi");
-      await closeMsg(res.text);
+      const url = appUrl("/moliya/tranzaksiyalar");
+      await closeMsg(res.text, url ? { inline_keyboard: [[{ text: "🔎 ERPda ko'rish", url }]] } : undefined);
     } else {
-      await answerCallbackQuery(q.id, res.message.slice(0, 190));
-      if (res.code === "FAILED" || res.code === "INCOMPLETE") {
-        if (chatId) await sendMessage(chatId, `❗ ${escape(res.message)}`).catch(() => {});
-      } else if (res.code === "EXPIRED" || res.code === "DONE" || res.code === "NOT_FOUND") {
+      // Xato ekranda oynacha bo'lib chiqadi, qoralama va tugmalari joyida qoladi
+      await answerCallbackQuery(q.id, res.message, true);
+      if (res.code === "EXPIRED" || res.code === "DONE" || res.code === "NOT_FOUND") {
         await closeMsg(`ℹ️ ${escape(res.message)}`);
       }
     }
@@ -308,7 +466,38 @@ export async function handleFinanceCallback(q: CbQuery): Promise<boolean> {
   }
 
   const d = row.payload as unknown as Draft;
-  const save = (next: Draft) => prisma.telegramFinanceDraft.update({ where: { id }, data: { payload: next as unknown as object } });
+  if (msgId) d.msg = msgId;
+  d.wait = null;
+  const save = (next: Draft) => saveDraftRow(id, next);
+
+  if (op === "e" && (a === "amount" || a === "party" || a === "note")) {
+    d.wait = a as DraftInput;
+    await save(d);
+    await answerCallbackQuery(q.id);
+    if (chatId && msgId) {
+      await editMessageText(chatId, msgId, `${draftText(d, tashkentToday())}\n\n${INPUT_PROMPT[a]}`, {
+        reply_markup: { inline_keyboard: [[{ text: "⬅️ Orqaga", callback_data: `fd:${id}:b` }]] },
+      });
+    }
+    return true;
+  }
+
+  if (op === "D") {
+    await answerCallbackQuery(q.id);
+    if (chatId && msgId) {
+      await editMessageText(chatId, msgId, `📅 Sanani tanlang\n\n${draftText(d, tashkentToday())}`, { reply_markup: dateKeyboard(id, tashkentToday()) });
+    }
+    return true;
+  }
+
+  if (op === "d") {
+    const ago = Number(a);
+    if (Number.isInteger(ago) && ago >= 0 && ago <= 31) d.date = addDays(tashkentToday(), -ago);
+    await save(d);
+    await answerCallbackQuery(q.id, "Sana tanlandi");
+    await show(q, d, id);
+    return true;
+  }
 
   if (op === "k" && (a === "i" || a === "o")) {
     const kind: Kind = a === "i" ? "IN" : "OUT";
@@ -379,6 +568,7 @@ export async function handleFinanceCallback(q: CbQuery): Promise<boolean> {
   }
 
   if (op === "b") {
+    await save(d);
     await answerCallbackQuery(q.id);
     await show(q, d, id);
     return true;

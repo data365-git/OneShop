@@ -17,6 +17,8 @@ const Patch = z.object({
   groupName: optText(60),
   notes: optText(500),
   sortOrder: z.number().int().optional(),
+  /** Faqat hali operatsiyasi bo'lmagan hisobda o'zgaradi */
+  openingBalance: z.number().finite().optional(),
 });
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -28,12 +30,23 @@ export async function PATCH(req: Request, { params }: Ctx) {
     const body = Patch.parse(await req.json());
     const current = await prisma.account.findUnique({ where: { id } });
     if (!current) return jsonErr("Hisob topilmadi", 404);
-    if (body.currency && body.currency !== current.currency) {
+    const typeChanged = !!body.type && body.type !== current.type;
+    const currencyChanged = !!body.currency && body.currency !== current.currency;
+    const openingChanged = body.openingBalance !== undefined && body.openingBalance !== current.openingBalance;
+    if (typeChanged || currencyChanged || openingChanged) {
       const used = await prisma.payment.count({
         where: { OR: [{ accountId: id }, { targetAccountId: id }] },
       });
       if (used > 0) {
-        return jsonErr("Operatsiyasi bor hisobning valyutasi o'zgarmaydi", 409, "CURRENCY_LOCKED");
+        if (currencyChanged) return jsonErr("Operatsiyasi bor hisobning valyutasi o'zgarmaydi", 409, "CURRENCY_LOCKED");
+        if (typeChanged) {
+          return jsonErr("Operatsiyasi bor hisobning turi (naqd / bank) o'zgarmaydi - eski yozuvlar aralashib ketadi", 409, "TYPE_LOCKED");
+        }
+        return jsonErr(
+          "Operatsiyasi bor hisobning boshlang'ich qoldig'i o'zgarmaydi - \"Balansni to'g'rilash\" dan foydalaning",
+          409,
+          "OPENING_LOCKED"
+        );
       }
     }
     if (body.isActive === false && current.isActive) {
@@ -44,6 +57,8 @@ export async function PATCH(req: Request, { params }: Ctx) {
       where: { id },
       data: {
         ...body,
+        // Operatsiyasiz hisobda boshlang'ich qoldiq = joriy balans
+        ...(openingChanged ? { balanceCache: body.openingBalance } : {}),
         accountNumber: body.accountNumber === undefined ? undefined : body.accountNumber || null,
         color: body.color === undefined ? undefined : body.color || null,
         groupName: body.groupName === undefined ? undefined : body.groupName || null,
@@ -53,7 +68,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
     await prisma.log.create({
       data: {
         userId: session.id,
-        screen: "/sozlamalar",
+        screen: "/moliya/hisoblar",
         action: "UPDATE",
         description: `Hisob o'zgartirildi: ${account.name}`,
       },
@@ -134,7 +149,7 @@ export async function DELETE(req: Request, { params }: Ctx) {
     await prisma.log.create({
       data: {
         userId: session.id,
-        screen: "/sozlamalar",
+        screen: "/moliya/hisoblar",
         action: "DELETE",
         description: targetName
           ? `Hisob o'chirildi: ${account.name} (operatsiyalari "${targetName}" ga ko'chirildi)`

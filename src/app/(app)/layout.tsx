@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import Sidebar from "@/components/sidebar";
@@ -9,6 +10,9 @@ import { allowedHrefs, canAccessPath } from "@/lib/access";
 import { Ban } from "lucide-react";
 import IdleLock from "@/components/security/idle-lock";
 import { securityState } from "@/lib/security/service";
+import { ToastProvider } from "@/components/toast";
+import NavProgress from "@/components/nav-progress";
+import { TopbarSkeleton } from "@/components/skeletons";
 
 export const dynamic = "force-dynamic";
 
@@ -17,12 +21,12 @@ export default async function AppShellLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const session = await getSession();
+  // Sessiya va so'rov sarlavhalari parallel o'qiladi
+  const [session, h] = await Promise.all([getSession(), headers()]);
   if (!session) redirect("/login");
   if (session.mustChangePassword) redirect("/parolni-almashtirish");
 
   // Route-level guard: joriy pathname (middleware'da o'rnatilgan)
-  const h = await headers();
   const pathname = h.get("x-pathname") ?? "/";
 
   const hrefs = Array.from(allowedHrefs(session));
@@ -33,17 +37,27 @@ export default async function AppShellLayout({
 
   return (
     <>
-      <div data-print-hide>
-        <UpdateBanner />
-      </div>
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:rounded-xl focus:bg-panel focus:px-4 focus:py-2.5 focus:text-[13px] focus:font-bold focus:text-primary focus:shadow-pop focus:border focus:border-border"
+      >
+        Asosiy mazmunga o&apos;tish
+      </a>
+      <Suspense fallback={null}>
+        <NavProgress />
+      </Suspense>
+      <UpdateBanner />
       <div className="flex min-h-dvh" data-user-id={session.id}>
         {hasPermission(session, "tasks.read") && <TodayTasksReminder />}
         <Sidebar allowedHrefs={hrefs} />
         {/* min-w-0 - keng kontent (masalan Kanban) butun sahifani yonga
             surmasin: u faqat o'z overflow-x-auto konteyneri ichida aylanadi. */}
-        <main className="flex-1 min-w-0 max-w-full">
-          <Topbar />
-          <div className="p-4 md:p-6">
+        <div className="flex-1 min-w-0 max-w-full">
+          {/* Yuqori panel o'z so'rovlarini kutayotganda sahifa to'xtab qolmasin */}
+          <Suspense fallback={<TopbarSkeleton />}>
+            <Topbar />
+          </Suspense>
+          <main id="main" tabIndex={-1} className="p-4 md:p-6 outline-none">
             {sec.reauthRequired ? null : allowed ? (
               children
             ) : (
@@ -58,9 +72,10 @@ export default async function AppShellLayout({
                 </p>
               </div>
             )}
-          </div>
-        </main>
+          </main>
+        </div>
       </div>
+      <ToastProvider />
       {sec.twoFactor && <IdleLock initialLocked={sec.reauthRequired} initialLinked={sec.telegramLinked} />}
     </>
   );

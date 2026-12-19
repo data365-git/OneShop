@@ -41,7 +41,7 @@ export default function ChangePasswordForm({ name, forced }: { name: string; for
 
   const type = show ? "text" : "password";
   return (
-    <div className="min-h-screen grid place-items-center bg-bg p-4">
+    <div className="min-h-dvh grid place-items-center bg-bg p-4">
       <form onSubmit={onSubmit} className="panel w-full max-w-sm p-6 space-y-4">
         <div className="flex items-center gap-3">
           <span className="w-11 h-11 rounded-2xl bg-primary/10 text-primary grid place-items-center">
@@ -73,7 +73,7 @@ export default function ChangePasswordForm({ name, forced }: { name: string; for
           {show ? <EyeOff size={13} /> : <Eye size={13} />} {show ? "Yashirish" : "Ko'rsatish"}
         </button>
         <p className="text-[11px] text-ink-soft">Kamida 8 belgi, harf va raqam bo&apos;lsin. Boshqa qurilmalardagi kirishlar yopiladi.</p>
-        {error && <p className="text-sm text-danger">{error}</p>}
+        {error && <p className="text-sm text-danger" role="alert">{error}</p>}
         <button type="submit" disabled={loading} className="btn-primary w-full">
           {loading ? "Saqlanmoqda..." : "Saqlash"}
         </button>

@@ -1,5 +1,852 @@
 [
   {
+    "id": "2026-12-18-qoldiqdan-kop-sotib-bolmaydi",
+    "date": "2026-12-18",
+    "area": "savdo",
+    "where": "Buyurtmalar - Yangi buyurtma, Kassa, Telegram bot",
+    "text": "Mahsulot tanlashda omborda qancha borligi birinchi ko'rinadi, 10 tadan kam bo'lsa qizil bilan belgilanadi. Sotuvda omborda bor miqdordan ko'p kiritib bo'lmaydi: formada miqdor qoldiqqa tushiriladi, server ham rad etadi (buyurtma, tahrirlash, holat o'zgarishi, kassa va Telegram bot). Ishlab chiqarish buyurtmasi bundan mustasno."
+  },
+  {
+    "id": "2026-12-18-crm-yashirildi",
+    "date": "2026-12-18",
+    "area": "crm",
+    "where": "Menyu, Sozlamalar",
+    "text": "CRM bo'limi vaqtincha yashirildi: menyuda va Sozlamalarda ko'rinmaydi. Ma'lumotlar saqlanib qoladi."
+  },
+  {
+    "id": "2026-12-18-buyurtma-bosqichlari",
+    "date": "2026-12-18",
+    "area": "savdo",
+    "where": "Sozlamalar - Buyurtma bosqichlari, Buyurtmalar kanbani",
+    "text": "Buyurtmalar kanbanidagi ustunlarni boshqarish mumkin: nomini o'zgartirish, rangini tanlash, tartibini almashtirish, yashirish, arxivga olish (qaytarish mumkin) va o'zingizning ustunlaringizni qo'shish. Yangi ustun tanlangan holatning ichki bosqichi: kartani unga tashlasangiz holat va ombor qoidalari avvalgidek ishlaydi. Ustun sarlavhasidagi «...» menyusidan tez nom o'zgartirish va yashirish ham bor."
+  },
+  {
+    "id": "2026-12-18-ta-minotchiga-zakaz",
+    "date": "2026-12-18",
+    "area": "ombor",
+    "where": "/omborxona/zakazlar",
+    "text": "Endi avval ta'minotchiga zakaz beriladi, mol kelganda esa shu zakaz bo'yicha kirim qilinadi va omborga qo'shiladi. Zakaz qisman kelsa ham bo'ladi: qolgani keyin qabul qilinadi yoki kelmasa zakaz yopiladi. Oddiy to'g'ridan-to'g'ri kirim avvalgidek ishlaydi."
+  },
+  {
+    "id": "2026-12-15-bot-jonli-karta",
+    "date": "2026-12-15",
+    "area": "savdo",
+    "where": "Telegram bot - mijoz",
+    "text": "Mijoz buyurtmasi qayerdaligini Telegramda ko'rib turadi: buyurtma yo'lga chiqsa haydovchi ismi, mashinasi va telefoni bilan xabar boradi, yetkazilgach «Oldingizmi?» deb so'raladi. Yangi Telegram ilovalarida bu bitta jonli karta bo'lib, bosqich va qolgan to'lov o'zi yangilanadi."
+  },
+  {
+    "id": "2026-12-15-bot-haydovchi",
+    "date": "2026-12-15",
+    "area": "savdo",
+    "where": "Telegram bot - haydovchi",
+    "text": "Haydovchi lavozimidagi xodim botga o'z telefoni bilan kiradi. Yetkazish biriktirilsa yoki boshqaga o'tkazilsa unga darhol xabar keladi. «Yetkazdim» bosilganda bot avval tasdiq so'raydi, shunda adashib bosish buyurtmani yopib qo'ymaydi."
+  },
+  {
+    "id": "2026-12-15-bot-katalog",
+    "date": "2026-12-15",
+    "area": "savdo",
+    "where": "Telegram bot - Yangi buyurtma",
+    "text": "Mijoz mahsulot sonini «- 0 +» tugmalari bilan bitta oynada tanlaydi (eski ilovada oddiy ro'yxat chiqadi). Miqdorni yozish yoki ovozda aytish mumkin («o'n ikkita»), manzil o'rniga joylashuv yuborsa ham bo'ladi."
+  },
+  {
+    "id": "2026-12-15-bot-ovoz",
+    "date": "2026-12-15",
+    "area": "moliya",
+    "where": "Telegram bot - ovozli kirim-chiqim",
+    "text": "Ovozli xabar bitta xabarning o'zida qoralamaga aylanadi. Summa, sana, hisob, kategoriya, kontragent va izohni tasdiqlashdan oldin tugma bilan to'g'rilash mumkin. Sana, telefon raqami va «sotib oldim» kabi gaplar endi to'g'ri tushuniladi."
+  },
+  {
+    "id": "2026-12-15-bot-xodim-menyu",
+    "date": "2026-12-15",
+    "area": "moliya",
+    "where": "Telegram bot - xodim",
+    "text": "Xodim menyusida «Hisoblar» (joriy qoldiqlar) va «Bugungi yozuvlar» tugmalari paydo bo'ldi (moliyani ko'rish ruxsati borlarga)."
+  },
+  {
+    "id": "2026-12-15-bot-taminotchi",
+    "date": "2026-12-15",
+    "area": "kontragentlar",
+    "where": "Telegram bot - ta'minotchi",
+    "text": "Ta'minotchiga to'lov qilinsa yoki undan mahsulot qabul qilinsa, unga Telegramda xabar boradi: to'lov summasi va qolgan hisob, qabulda esa mahsulotlar va hisob-faktura raqami."
+  },
+  {
+    "id": "2026-12-15-bot-kirish",
+    "date": "2026-12-15",
+    "area": "xavfsizlik",
+    "where": "Telegram bot - tanishuv",
+    "text": "Botga faqat o'z telefon raqami bilan kiriladi va qabulni faqat buyurtma egasi yoki qabul qiluvchi tasdiqlay oladi. Bot guruhdagi oddiy suhbatga aralashmaydi. Ro'yxatda yo'q odam yozsa, menejerga bildirishnoma keladi."
+  },
+  {
+    "id": "2026-12-15-bot-telefon",
+    "date": "2026-12-15",
+    "area": "sozlamalar",
+    "where": "Sozlamalar - Telegram",
+    "text": "Bosh ofis telefoni endi shu yerda kiritiladi: u botda «Menejer bilan bog'lanish» tugmasida va chekda ko'rinadi."
+  },
+  {
+    "id": "2026-12-14-sales-bosqich-qaytarish",
+    "date": "2026-12-14",
+    "area": "savdo",
+    "where": "Buyurtmalar - kanban va bosqichlar",
+    "text": "Buyurtma bosqichi o'zgargach xabarda «Qaytarish» tugmasi chiqadi: bir bosishda oldingi bosqichga qaytadi (faqat ruxsat etilgan oddiy o'tishlarda; yakunlash, bekor qilish va tiklashda emas)."
+  },
+  {
+    "id": "2026-12-14-sales-mijoz-qidiruv",
+    "date": "2026-12-14",
+    "area": "savdo",
+    "where": "Kassa va Yangi buyurtma - mijoz tanlash",
+    "text": "Mijoz endi butun bazadan (ism yoki telefon bo'yicha) qidiriladi - eski mijozlar ham topiladi. Mijoz, mahsulot, hisob kabi tanlagichlarda tugma ustida yozishni boshlasangiz ro'yxat o'zi ochilib, yozganingiz qidiruvga tushadi."
+  },
+  {
+    "id": "2026-12-14-fin-tolov-ixcham",
+    "date": "2026-12-14",
+    "area": "moliya",
+    "where": "Buyurtma to'lovi, mijoz sahifasi, Yangi to'lov",
+    "text": "Buyurtma to'lovi oynasi ixcham: Hisob, Summa (qolgan qarz bilan) va To'lov usuli, qolgani «Qo'shimcha» ichida. Mijoz sahifasida «Qarzni to'lash» tugmasi qo'shildi - eng eski ochiq buyurtma o'zi tanlanadi. Xato bo'lgan maydon qizil chegara bilan belgilanadi va fokus unga o'tadi. Yangi to'lovda vaqt, usul, bo'lim va mas'ul «Qo'shimcha»ga ko'chdi."
+  },
+  {
+    "id": "2026-12-14-fin-qaytarish-toast",
+    "date": "2026-12-14",
+    "area": "moliya",
+    "where": "Tranzaksiyalar, Byudjet, Prognoz",
+    "text": "Korzinaga yuborish va byudjet moddasini olib tashlashdan keyin xabarda «Qaytarish» tugmasi bor. Prognoz sahifasi tepasida «Rejalangan to'lovlar» havolasi paydo bo'ldi."
+  },
+  {
+    "id": "2026-12-14-shell-telefon-tugmalar",
+    "date": "2026-12-14",
+    "area": "umumiy",
+    "where": "Telefon maydonlari, sahifa sozlamalari",
+    "text": "Bo'sh telefon maydonida «+998» endi faqat namuna sifatida ko'rinadi, qiymat bo'lib yozilmaydi (90 dan boshlab yozsangiz kod o'zi qo'shiladi). Sahifa sozlamalaridagi tugmalar kattalashtirildi."
+  },
+  {
+    "id": "2026-12-14-wh-kirim-qatorlar",
+    "date": "2026-12-14",
+    "area": "omborxona",
+    "where": "Omborxona - Kirim, Prognoz, mahsulot sahifasi",
+    "text": "Kirim oynasida «Qator qo'shish» tugmasi: bir hisob-fakturadagi bir nechta mahsulotni ombor, yetkazib beruvchi, faktura va sana bir marta kiritib qabul qilish mumkin. Saqlanmagan qatorlar xatosi bilan oynada qoladi. «Tez tugaydiganlar» qatorlarida «Kirim» tugmasi, mahsulot sahifasida esa «Ko'chirish» tugmasi paydo bo'ldi."
+  },
+  {
+    "id": "2026-12-14-ppl-sozlamalar-tablar",
+    "date": "2026-12-14",
+    "area": "sozlamalar",
+    "where": "Sozlamalar",
+    "text": "Sozlamalar bo'limlarga (tablarga) bo'lindi: Foydalanuvchilar, Ombor va kategoriya, CRM bosqichlari, Valyuta kursi, Telegram. Tanlangan bo'lim havolada saqlanadi. Kategoriya tartibini o'zgartirish endi darhol ko'rinadi va bitta so'rov bilan saqlanadi. Ruxsatlarda tanlangan rol havolada (?rol=) saqlanadi."
+  },
+  {
+    "id": "2026-12-14-ppl-vazifalar-filtr",
+    "date": "2026-12-14",
+    "area": "vazifalar",
+    "where": "Vazifalar - filtrlar va doska",
+    "text": "Vazifalar filtrlari (qidiruv, bo'lim, ijrochi, muddati o'tgan va boshqalar) havolada saqlanadi: sahifani yangilasangiz yoki havolani yuborsangiz o'zgarmaydi. Telefonda doska kartochkasida matnli «Ko'chirish» tugmasi ko'rinadi."
+  },
+  {
+    "id": "2026-12-14-ppl-xodim-menyu",
+    "date": "2026-12-14",
+    "area": "xodimlar",
+    "where": "Xodimlar - xodim kartochkasi",
+    "text": "Xodim kartochkasida «Ishdan bo'shatish» va «O'chirish» xavfli amallari «...» menyusiga ko'chirildi; sarlavhada faqat «Tahrirlash» va «To'lash» qoldi. Tarixi bor xodimni o'chirib bo'lmasligi menyuda aniq ko'rinadi."
+  },
+  {
+    "id": "2026-12-14-ppl-01-ruxsatlar",
+    "date": "2026-12-14",
+    "area": "sozlamalar",
+    "where": "Sozlamalar - Ruxsatlar",
+    "text": "Ruxsatlar: saqlanmagan o'zgarish bilan rol yoki yorliq almashtirilsa tasdiq so'raladi. Xodimga alohida ruxsatda har katakcha alohida yangilanadi, butun jadval qotib qolmaydi. Qatorga sichqoncha olib borilsa yoritiladi, bo'lim nomi chapda qotadi, ustun va qator nomini bosib hammasini belgilash mumkin."
+  },
+  {
+    "id": "2026-12-14-ppl-02-vazifalar",
+    "date": "2026-12-14",
+    "area": "vazifalar",
+    "where": "Vazifalar - ro'yxat, doska, kalendar, vazifa oynasi",
+    "text": "Vazifani bir bosishda bajarildi qilish mumkin: ro'yxat va doskada belgi, vazifa oynasida «Bajarildi» tugmasi. Oynada saqlanmoqda holati ko'rinadi, yozilgan izoh bilan Esc bosilsa tasdiq so'raladi. Doska kartochkasi klaviatura bilan ochiladi va holati menyudan almashtiriladi, kalendarda «+N ta yana» bosiladi."
+  },
+  {
+    "id": "2026-12-14-ppl-03-bugungi-vazifalar",
+    "date": "2026-12-14",
+    "area": "vazifalar",
+    "where": "Bugungi vazifalar eslatmasi",
+    "text": "Bugungi vazifalar eslatmasi endi ishni to'xtatmaydi: ekran burchagida kichik xabar chiqadi va o'zi yopiladi. Kassa (POS) sahifasida umuman chiqmaydi."
+  },
+  {
+    "id": "2026-12-14-ppl-04-davomat",
+    "date": "2026-12-14",
+    "area": "xodimlar",
+    "where": "Xodimlar - Davomat",
+    "text": "Davomat qo'shishda Keldi endi hozirgi vaqt, Ketdi bo'sh (hali ishda). Davomat sahifasida bugun kim ishda, kim ketgan, kim kechikkan va kim hali kelmagani ko'rinadi, yozuvi yo'q xodimlar ham ro'yxatda."
+  },
+  {
+    "id": "2026-12-14-ppl-05-kontragent-tolov",
+    "date": "2026-12-14",
+    "area": "kontragentlar",
+    "where": "Kontragent kartochkasi",
+    "text": "Qarzimiz bor ta'minotchi kartochkasida «To'lov qilish» tugmasi paydo bo'ldi (summa va valyuta oldindan to'ldiriladi). Telegram va pochta havolaga aylandi."
+  },
+  {
+    "id": "2026-12-14-ppl-06-qurilmalar",
+    "date": "2026-12-14",
+    "area": "xavfsizlik",
+    "where": "Sozlamalar - Xavfsizlik",
+    "text": "Qurilmalar foydalanuvchi bo'yicha guruhlanadi, holat bo'yicha filtrlanadi, bir nechtasini tanlab birdan tasdiqlash yoki bloklash mumkin. Nomsiz qurilmani tasdiqlashda nom so'raladi (brauzer va tizim nomi oldindan yoziladi). Jurnal filtrida yangilanmoqda belgisi va noto'g'ri sana oralig'i haqida ogohlantirish bor."
+  },
+  {
+    "id": "2026-12-14-ppl-07-sozlamalar",
+    "date": "2026-12-14",
+    "area": "sozlamalar",
+    "where": "Sozlamalar sahifasi",
+    "text": "Sozlamalar tepasida bo'limlarga tez o'tish havolalari. Valyuta kursi katta o'zgarganda tasdiq so'raydi, Enter bilan saqlanadi. Formalar Enter bilan yuboriladi, saqlash va o'chirishdan keyin xabar chiqadi, belgilar bosish uchun kattaroq. Xavfsizlik rejimini o'chirishdan oldin tasdiq so'raladi."
+  },
+  {
+    "id": "2026-12-14-ppl-08-umumiy",
+    "date": "2026-12-14",
+    "area": "umumiy",
+    "where": "Xodimlar, Bildirishnomalar, Hisobotlar",
+    "text": "Xodim, oylik, hisobotlar va bildirishnomalar sahifalari ochilayotganda skelet ko'rsatadi. Oylik to'lovida hisob avtomatik tanlanadi, hisobotlarda davr tugmalari bosilganda yuklanish belgisi bor, o'qilmagan bildirishnomalar ajralib turadi."
+  },
+  {
+    "id": "2026-12-14-fin-01-tezlik",
+    "date": "2026-12-14",
+    "area": "moliya",
+    "where": "Moliya - hisob sahifasi va barcha bo'limlar",
+    "text": "Hisob sahifasi (ko'chirma) endi butun tarixni yuklamaydi: yig'indilar va qoldiq bazada hisoblanadi, raqamlar o'sha-o'shaligicha. Moliyaning har bir sahifasi ochilayotganda skelet ko'rsatadi, filtr va davr o'zgarganda yuklanish belgisi chiqadi."
+  },
+  {
+    "id": "2026-12-14-fin-02-korzina",
+    "date": "2026-12-14",
+    "area": "moliya",
+    "where": "Moliya - Korzina",
+    "text": "Korzinaga yuborish («Korzinaga», arxiv belgisi) va butunlay o'chirish (qizil «Butunlay o'chirish», olov belgisi) endi aniq ajratilgan. Korzinaga yuborilgach «Qaytarish» taklifi chiqadi. «Korzinani tozalash» nechta operatsiya o'chishini aytadi va faol filtrga amal qiladi."
+  },
+  {
+    "id": "2026-12-14-fin-03-tolov-oynasi",
+    "date": "2026-12-14",
+    "area": "moliya",
+    "where": "Moliya - To'lov oynasi va shakllar",
+    "text": "To'lov oynasida kursor summada turadi, Enter saqlaydi, xato matni Saqlash tugmasi yonida chiqadi, saqlangach xabar ko'rinadi. So'm to'lovida kurs maydoni «Qo'shimcha» ichida. Qarz to'lovida tur qulflanadi, qarz jami ko'rinadi va «Hammasini to'lash» tugmasi bor."
+  },
+  {
+    "id": "2026-12-14-fin-04-hisob-kategoriya",
+    "date": "2026-12-14",
+    "area": "moliya",
+    "where": "Moliya - Hisoblar va Kategoriyalar",
+    "text": "Hisob yoki kategoriyani ko'chirib o'chirishdan oldin nechta yozuv qayerga o'tishi aytiladigan tasdiq va «Bekor qilish» tugmasi qo'shildi. Boshlang'ich qoldiq va balansni to'g'rilashda manfiy son kiritish mumkin. Telefonda Hisoblar jadvalida Balans ustuni ko'rinadi. Rang tanlash tugmalari o'zbekcha nomli."
+  },
+  {
+    "id": "2026-12-14-fin-05-tranzaksiyalar",
+    "date": "2026-12-14",
+    "area": "moliya",
+    "where": "Moliya - Tranzaksiyalar",
+    "text": "Kontragent ustuni uzun nomda 4 qatorga cho'zilmaydi, «Holat» ustuni o'ng chetda kesilmaydi. CSV tugmasi tanlov bo'lmasa joriy filtrdagi hamma qatorlarni yuklaydi. Kirim, Chiqim, Farq ostida qaysi doira (filtr yoki barcha vaqt) ekani yozilgan, Farq rangli. Muddati o'tgan rejalangan to'lovlar haqida ogohlantirish chiqadi."
+  },
+  {
+    "id": "2026-12-14-fin-06-prognoz-byudjet",
+    "date": "2026-12-14",
+    "area": "moliya",
+    "where": "Moliya - Prognoz va Byudjet",
+    "text": "Prognoz tepasida muddati o'tgan rejalangan to'lovlar ogohlantirishi va «To'landi» yozuvli tugma paydo bo'ldi. Byudjet, Prognoz, Bo'limlar va rejalangan to'lovlar jadvallariga «Jami» qatori qo'shildi. Dollar va yevro summalarida tiyin kiritiladi. Byudjetni tahrirlashda Saqlash paneli pastda qotirilgan va saqlanmagan o'zgarish haqida so'raladi. Tanlangan yil belgisi tungi rejimda ham o'qiladi."
+  },
+  {
+    "id": "2026-12-14-wh-01-kirim",
+    "date": "2026-12-14",
+    "area": "omborxona",
+    "where": "Omborxona - Kirim oynasi",
+    "text": "Kirim oynasi tezlashdi: ombor o'zi tanlanadi (oxirgi ishlatilgani), kursor mahsulot qidirishda turadi, Enter bosilsa saqlanadi. «Saqlash va yana qo'shish» tugmasi ombor, yetkazib beruvchi va sanani saqlab qoladi. Mahsulot almashsa, tannarx va valyuta endi eski mahsulotdan qolib ketmaydi."
+  },
+  {
+    "id": "2026-12-14-wh-02-rulon-qoldiq",
+    "date": "2026-12-14",
+    "area": "omborxona",
+    "where": "Omborxona - qoldiq va qiymat",
+    "text": "Rulonda kelgan mahsulotlar endi «Tugagan» deb chiqmaydi: qoldiq, holat va ombor qiymatiga rulonning qolgan yuzasi (m2) ham qo'shiladi."
+  },
+  {
+    "id": "2026-12-14-wh-03-hisobdan-chiqarish",
+    "date": "2026-12-14",
+    "area": "omborxona",
+    "where": "Omborxona - hisobdan chiqarish",
+    "text": "Jadval qatorida «Hisobdan chiqarish» tugmasi paydo bo'ldi: yangi qoldiqni hisoblash shart emas, necha birlik chiqarilishini yozasiz va sababni tez tugmalardan (Singan, Brak, Sanoq farqi, Yo'qolgan) tanlaysiz."
+  },
+  {
+    "id": "2026-12-14-wh-04-jadvallar",
+    "date": "2026-12-14",
+    "area": "katalog",
+    "where": "Katalog va Omborxona jadvallari",
+    "text": "Katalogda «Amal» ustuni endi ekrandan chiqib ketmaydi (o'ng tomonda qotirilgan), tugmalar kattaroq va orasida bo'shliq bor, Arxivlash va O'chirish bir-biridan ajratilgan. Telefonda ikkala jadval kartochka ko'rinishida: qoldiq va amallar bir ekranda."
+  },
+  {
+    "id": "2026-12-14-wh-05-retsept",
+    "date": "2026-12-14",
+    "area": "katalog",
+    "where": "Katalog - Retsept",
+    "text": "Retseptda xomashyo qidiruvli ro'yxatdan tanlanadi (o'zi birinchisini qo'shib qo'ymaydi, takroriy xomashyo chiqmaydi). Telefonda qatorlar ikki qavatga bo'lingan va sahifa o'ngga cho'zilmaydi. Jadvalda kiritilgan miqdor va chiqindi bilan miqdor alohida ko'rinadi."
+  },
+  {
+    "id": "2026-12-14-wh-06-prognoz-filiallar",
+    "date": "2026-12-14",
+    "area": "filiallar",
+    "where": "Prognoz va Filiallar",
+    "text": "Prognozda «Eng ko'p sotilganlar» uchun «Hammasini ko'rish» havolasi va buyurtma tavsiyasi qatorida «Kirim» tugmasi bor. Filiallar bo'limi tablarda ko'rinadi, «Yangi o'tkazma» asosiy tugma bo'ldi, manba ombor o'zgarsa avval so'raladi."
+  },
+  {
+    "id": "2026-12-14-wh-07-formalar",
+    "date": "2026-12-14",
+    "area": "omborxona",
+    "where": "Ombor formalari",
+    "text": "Barcha ombor oynalarida Enter saqlaydi, xato xabari tugma yonida ko'rinadi, summalar mingliklarga ajratib yoziladi, miqdorda vergul (1,5) ham ishlaydi. Saqlangandan keyin qisqa xabar chiqadi. Mahsulot sahifasida harakatlar tarixini 500 tagacha ko'rish mumkin."
+  },
+  {
+    "id": "2026-12-14-sales-01-ikkilanish",
+    "date": "2026-12-14",
+    "area": "savdo",
+    "where": "Buyurtmalar - yangi buyurtma, Kassa",
+    "text": "Buyurtmani saqlash va sotuvni yakunlash tugmalari javob kelguncha band turadi, takroriy bosish yoki aloqa uzilib qayta yuborish ikkinchi buyurtma va ikkinchi to'lov yaratmaydi. Qidiruv va miqdor maydonida Enter butun buyurtmani yubormaydi."
+  },
+  {
+    "id": "2026-12-14-sales-02-kassa",
+    "date": "2026-12-14",
+    "area": "savdo",
+    "where": "Kassa (POS)",
+    "text": "Qidiruvda Enter yoki skaner aniq SKU yoki yagona mahsulotni savatga qo'shadi; F2 - qidiruv, Ctrl+Enter yoki F9 - yakunlash. Miqdorni yozishda fokus yo'qolmaydi, Olingan summa va Qaytim maydoni, \"Qarzga (nasiya)\" tugmasi, kattaroq tugmalar va chekni Enter bilan chop etish qo'shildi."
+  },
+  {
+    "id": "2026-12-14-sales-03-buyurtma-forma",
+    "date": "2026-12-14",
+    "area": "savdo",
+    "where": "Buyurtmalar - yangi va tahrirlash",
+    "text": "Mahsulot tanlagich darhol ochiq, Enter bilan qo'shiladi; telefonda qatorlar sig'adi va pastda Jami hamda Saqlash paneli turadi. Xato maydon yonida ko'rinadi, Yangi mijoz oynasi Esc va Enter bilan ishlaydi, sahifadan chiqishda ogohlantiriladi."
+  },
+  {
+    "id": "2026-12-14-sales-04-bosqich",
+    "date": "2026-12-14",
+    "area": "savdo",
+    "where": "Buyurtmalar - kanban va buyurtma sahifasi",
+    "text": "Oddiy bosqich o'tkazishda tasdiq so'ralmaydi (yakunlash, bekor qilish va tiklashda so'raladi), natija xabar bilan ko'rinadi. Buyurtma sahifasida \"Keyingi\" tugmasi va alohida \"Bekor qilish\" paydo bo'ldi; Nakladnoy tugmasi chop etish oynasini darhol ochadi."
+  },
+  {
+    "id": "2026-12-14-sales-05-kanban-menyu",
+    "date": "2026-12-14",
+    "area": "crm",
+    "where": "CRM va Buyurtmalar kanban",
+    "text": "Kartadagi \"...\" menyusi ustun chetida kesilmaydi, Esc va strelka tugmalari bilan boshqariladi. Lidni mijozga aylantirgandan so'ng buyurtma yaratish taklif qilinadi; lid oynalarida Enter saqlaydi, bo'sh voronkada bitta tushuntirish ko'rinadi."
+  },
+  {
+    "id": "2026-12-14-sales-06-mijozlar",
+    "date": "2026-12-14",
+    "area": "mijozlar",
+    "where": "Mijozlar",
+    "text": "Mijoz sahifasidagi \"Yangi buyurtma\" tugmasi mijozni oldindan tanlab ochadi. Ro'yxatda \"Barchasi / Qarzdorlar / Arxiv\" tablari qo'shildi; kredit limit Enter bilan saqlanadi. Buyurtmalar, Kassa, CRM va Mijozlar yuklanayotganda skelet ko'rinadi."
+  },
+  {
+    "id": "2026-12-14-ux-01-bildirishnomalar",
+    "date": "2026-12-14",
+    "area": "umumiy",
+    "where": "Butun ilova",
+    "text": "Saqlash, to'lov va boshqa amallardan keyin pastda qisqa xabar chiqadi (saqlandi / xato) va bir necha soniyada o'zi yo'qoladi."
+  },
+  {
+    "id": "2026-12-14-ux-02-kutish-holati",
+    "date": "2026-12-14",
+    "area": "umumiy",
+    "where": "Sahifalar va tugmalar",
+    "text": "Sahifa almashayotganda tepada ingichka ko'k chiziq, yuklanayotgan sahifa o'rnida skelet ko'rinadi; saqlanayotgan tugmada aylanuvchi belgi chiqadi va qayta bosilmaydi."
+  },
+  {
+    "id": "2026-12-14-ux-03-oynalar",
+    "date": "2026-12-14",
+    "area": "umumiy",
+    "where": "Oynalar (modal)",
+    "text": "Oyna ochilganda kursor birinchi maydonga tushadi, Tab oyna ichida aylanadi, yopilganda joyiga qaytadi. To'ldirilgan forma tasodifan yopilmaydi: avval so'raladi. Jadval ichidan ochilgan oyna endi to'g'ri tekislanadi."
+  },
+  {
+    "id": "2026-12-14-ux-04-tasdiqlash",
+    "date": "2026-12-14",
+    "area": "umumiy",
+    "where": "O'chirishni tasdiqlash",
+    "text": "Xavfli tasdiqda kursor «Bekor qilish» tugmasida turadi - tasodifiy Enter hech narsani o'chirmaydi."
+  },
+  {
+    "id": "2026-12-14-ux-05-royxatlar",
+    "date": "2026-12-14",
+    "area": "umumiy",
+    "where": "Qidiruv, filtrlar, sahifalash",
+    "text": "Qidiruv natijasi kutilayotganda qidiruv maydonida belgi chiqadi, ro'yxat xiralashadi; qidiruvni bir bosishda tozalash mumkin. Summa oralig'i filtri yozish to'xtagach qo'llanadi. Sahifa tugmalari kattalashdi."
+  },
+  {
+    "id": "2026-12-14-ux-06-maydonlar",
+    "date": "2026-12-14",
+    "area": "umumiy",
+    "where": "Sana, summa, telefon, qidiruvli tanlov",
+    "text": "Sanani yozib kiritish (kk.oo.yyyy) va «Bugun» tugmasi qo'shildi, kalendar oyna ichida kesilmaydi. Summa maydonida kursor yozilgan joyda qoladi. To'liq telefon raqamini qo'yish ishlaydi. Qidiruvli tanlovda strelkalar bilan yurish mumkin."
+  },
+  {
+    "id": "2026-12-14-ux-07-telefon",
+    "date": "2026-12-14",
+    "area": "umumiy",
+    "where": "Telefon ko'rinishi",
+    "text": "Yangi versiya banneri menyu tugmasini yopmaydi (pastda turadi), profil tugmasi telefonda ham ko'rinadi, mavzu almashtirgich menyuga o'tdi. Menyu Esc bilan yopiladi."
+  },
+  {
+    "id": "2026-12-14-ux-08-bosh-sahifa",
+    "date": "2026-12-14",
+    "area": "umumiy",
+    "where": "Bosh sahifa",
+    "text": "Bloklar tayyor bo'lishi bilan birma-bir chiqadi - sekin hisobot butun sahifani ushlab turmaydi. Ma'nosiz «0%» va «+800%» ko'rsatkichlar olib tashlandi, pul oqimi grafigini klaviatura va telefonda ham ko'rish mumkin."
+  },
+  {
+    "id": "2026-12-14-ux-09-kirish",
+    "date": "2026-12-14",
+    "area": "xavfsizlik",
+    "where": "Kirish sahifasi",
+    "text": "Bir vaqtda ikki marta kirilganda xato chiqmaydi. Parolni ko'rsatish tugmasi qo'shildi, 6 xonali kod kiritilishi bilan o'zi tasdiqlanadi, kodni qayta yuborish 30 soniyadan keyin."
+  },
+  {
+    "id": "2026-12-14-finish-01-davomat",
+    "date": "2026-12-14",
+    "area": "xodimlar",
+    "where": "Davomat",
+    "text": "Sahifa manzili to'g'rilandi: /xodimlar/davomat (eski havolalar avtomatik yangisiga o'tadi)"
+  },
+  {
+    "id": "2026-12-14-finish-02-oyliklar",
+    "date": "2026-12-14",
+    "area": "xodimlar",
+    "where": "Oyliklar",
+    "text": "Yangi «Hisob» filtri: tanlangan hisobdan to'lov qilingan oyliklar ko'rsatiladi (jami ham shu bo'yicha)"
+  },
+  {
+    "id": "2026-12-14-finish-03-sahifa-sozlamalari-shesternya",
+    "date": "2026-12-14",
+    "area": "umumiy",
+    "where": "Sahifa sozlamalari (shesternya)",
+    "text": "«Excel ga yuklab olish» endi sahifalangan ro'yxatlarda barcha filtrlangan qatorlarni yuklaydi (ko'pi bilan 5000 qator), faqat joriy sahifani emas."
+  },
+  {
+    "id": "2026-12-14-finish-04-filtrlar-paneli",
+    "date": "2026-12-14",
+    "area": "savdo",
+    "where": "Filtrlar paneli",
+    "text": "«Bekor qilinganlarni yashirish» tanlovi qo'shildi (jadval va kanban uchun)."
+  },
+  {
+    "id": "2026-12-14-finish-05-filtrlar-paneli",
+    "date": "2026-12-14",
+    "area": "savdo",
+    "where": "Filtrlar paneli",
+    "text": "Jami summa bo'yicha «dan - gacha» filtri qo'shildi (summa buyurtmaning o'z valyutasida)."
+  },
+  {
+    "id": "2026-12-14-finish-06-sotuv-oynasi",
+    "date": "2026-12-14",
+    "area": "savdo",
+    "where": "Sotuv oynasi",
+    "text": "Butun sotuvga chegirma: so'm yoki foizda, jami summada ko'rinadi"
+  },
+  {
+    "id": "2026-12-14-finish-07-to-lov",
+    "date": "2026-12-14",
+    "area": "savdo",
+    "where": "To'lov",
+    "text": "Bitta sotuvni 3 tagacha hisobga bo'lib to'lash mumkin (masalan naqd + karta)"
+  },
+  {
+    "id": "2026-12-14-finish-08-to-lov",
+    "date": "2026-12-14",
+    "area": "savdo",
+    "where": "To'lov",
+    "text": "Qarzga sotish: to'lanmagan qismi mijoz qarziga yoziladi (faqat aniq mijozga, kredit limit tekshiriladi)"
+  },
+  {
+    "id": "2026-12-14-finish-09-chek",
+    "date": "2026-12-14",
+    "area": "savdo",
+    "where": "Chek",
+    "text": "Sotuvdan keyin chek oynasi chiqadi, 80mm printerda chop etish mumkin"
+  },
+  {
+    "id": "2026-12-14-finish-10-mahsulot-sahifasi-qoldiq-bo-laklar",
+    "date": "2026-12-14",
+    "area": "katalog",
+    "where": "Mahsulot sahifasi → Qoldiq bo'laklar",
+    "text": "Qoldiq bo'lak qo'shish, tahrirlash, \"Ishlatildi\" (buyurtma raqami bilan), \"Qaytarish\" va o'chirish mumkin; bo'sh bo'laklarning umumiy yuzasi ko'rinadi"
+  },
+  {
+    "id": "2026-12-14-finish-11-katalog-kategoriyalar",
+    "date": "2026-12-14",
+    "area": "katalog",
+    "where": "Katalog → kategoriyalar",
+    "text": "Ichki kategoriyalar ota kategoriya ostida ko'rinadi; ota kategoriya tanlansa uning ichki kategoriyalaridagi mahsulotlar ham chiqadi"
+  },
+  {
+    "id": "2026-12-14-finish-12-omborxona-kategoriya-filtri",
+    "date": "2026-12-14",
+    "area": "omborxona",
+    "where": "Omborxona → Kategoriya filtri",
+    "text": "Kategoriya filtrida ichki kategoriyalar ota ostida ko'rsatiladi va ota tanlansa ular ham hisobga olinadi"
+  },
+  {
+    "id": "2026-12-14-finish-13-moliya-prognoz-rejalangan-to-lovlar",
+    "date": "2026-12-14",
+    "area": "moliya",
+    "where": "Moliya → Prognoz → Rejalangan to'lovlar",
+    "text": "To'langan reja yonida uni yopgan to'lov raqami (TR-...) ko'rinadi; to'lov korzinaga tushsa reja yana \"rejada\" bo'ladi, tiklansa qayta yopiladi."
+  },
+  {
+    "id": "2026-12-14-finish-14-bildirishnomalar",
+    "date": "2026-12-14",
+    "area": "umumiy",
+    "where": "Bildirishnomalar",
+    "text": "Umumiy bildirishnomani o'qish yoki o'chirish endi faqat sizga ta'sir qiladi - boshqa xodimlarda o'qilmagan bo'lib qoladi; rahbar uni alohida tugma bilan hamma uchun o'chira oladi."
+  },
+  {
+    "id": "2026-12-14-finish-15-moliya-tranzaksiyalar-excel",
+    "date": "2026-12-14",
+    "area": "moliya",
+    "where": "Moliya → Tranzaksiyalar → Excel",
+    "text": "Excel faylida sana va vaqt alohida ko'rinadi, faqat tugmalardan iborat \"Amallar\" ustuni tushmaydi."
+  },
+  {
+    "id": "2026-12-14-audit-01-barcha-bo-limlar",
+    "date": "2026-12-14",
+    "area": "umumiy",
+    "where": "Barcha bo'limlar",
+    "text": "O'chirish, bekor qilish va arxivlashdan oldin \"Aniq ... qilmoqchimisiz?\" tasdiq oynasi chiqadi; oynalar Esc bilan yopiladi, uzun shakllar ichida aylantiriladi."
+  },
+  {
+    "id": "2026-12-14-audit-02-ro-yxatlar",
+    "date": "2026-12-14",
+    "area": "umumiy",
+    "where": "Ro'yxatlar",
+    "text": "Jadval qatorini bosganda kartochka ochiladi (Ctrl bilan yangi oynada); ichidagi tugma va havolalar qatorni ochib yubormaydi."
+  },
+  {
+    "id": "2026-12-14-audit-03-chap-menyu-omborxona-prognoz",
+    "date": "2026-12-14",
+    "area": "omborxona",
+    "where": "Chap menyu → Omborxona → Prognoz",
+    "text": "Prognoz endi chap menyuda alohida band; kg va m2 dagi mahsulotlar sotuvi ham prognozda hisobga olinadi (avval faqat \"dona\" bo'lganlar)."
+  },
+  {
+    "id": "2026-12-14-audit-04-sozlamalar-crm-bosqichlari",
+    "date": "2026-12-14",
+    "area": "crm",
+    "where": "Sozlamalar → CRM bosqichlari",
+    "text": "CRM voronkasi bosqichlarini (lidlar va xaridorlar) nomi, rangi, tartibi va majburiy sababi bilan o'zingiz sozlashingiz mumkin."
+  },
+  {
+    "id": "2026-12-14-audit-05-sozlamalar-crm-bosqichlari",
+    "date": "2026-12-14",
+    "area": "crm",
+    "where": "Sozlamalar → CRM bosqichlari",
+    "text": "Bosqichni o'chirishda undagi lidlar soni ko'rsatiladi; lidi bor bosqich o'chirilmaydi."
+  },
+  {
+    "id": "2026-12-14-audit-06-moliya-qarzdorliklar",
+    "date": "2026-12-14",
+    "area": "moliya",
+    "where": "Moliya → Qarzdorliklar",
+    "text": "Qarzdorliklar sahifasida qidiruv, saralash va sahifalash paydo bo'ldi; \"To'lov qabul qilish\" tugmasi mijozdan to'lovni darhol yozadi."
+  },
+  {
+    "id": "2026-12-14-audit-07-moliya-qarzdorliklar-kreditorlar",
+    "date": "2026-12-14",
+    "area": "moliya",
+    "where": "Moliya → Qarzdorliklar → Kreditorlar",
+    "text": "Yetkazib beruvchi va qarz beruvchilarga qarzimiz hisoblanadi: to'lov yozilganda qarz avtomatik kamayadi, \"Qarz yozish\" tugmasi qo'shildi."
+  },
+  {
+    "id": "2026-12-14-audit-08-moliya-tranzaksiyalar",
+    "date": "2026-12-14",
+    "area": "moliya",
+    "where": "Moliya → Tranzaksiyalar",
+    "text": "Buyurtmaga to'lov valyutasi tekshiriladi, ortiqcha to'lov faqat tasdiqlansa qabul qilinadi."
+  },
+  {
+    "id": "2026-12-14-audit-09-moliya-prognoz",
+    "date": "2026-12-14",
+    "area": "moliya",
+    "where": "Moliya → Prognoz",
+    "text": "Rejalangan to'lovda \"To'landi\" bosilganda to'lov oynasi ochiladi va reja to'lov yozilgandan keyingina \"to'langan\" bo'ladi."
+  },
+  {
+    "id": "2026-12-14-audit-10-moliya-tranzaksiyalar",
+    "date": "2026-12-14",
+    "area": "moliya",
+    "where": "Moliya → Tranzaksiyalar",
+    "text": "Kontragent, buyurtma va hisob nomlari havola bo'ldi; kontragent va buyurtma bo'yicha filtr qo'shildi."
+  },
+  {
+    "id": "2026-12-14-audit-11-moliya-hisoblar-hisob-sahifasi",
+    "date": "2026-12-14",
+    "area": "moliya",
+    "where": "Moliya → Hisoblar → Hisob sahifasi",
+    "text": "Hisob ko'chirmasiga qidiruv, filtr, saralash va tez amallar (Kirim, Chiqim, Ko'chirish) qo'shildi."
+  },
+  {
+    "id": "2026-12-14-audit-12-moliya-korzina",
+    "date": "2026-12-14",
+    "area": "moliya",
+    "where": "Moliya → Korzina",
+    "text": "Korzinada qidiruv, saralash, bir nechta operatsiyani tiklash va butunlay o'chirish imkoni; o'chirilgan oylik yozuvlarining to'lovini tiklab bo'lmaydi."
+  },
+  {
+    "id": "2026-12-14-audit-13-moliya-kategoriyalar",
+    "date": "2026-12-14",
+    "area": "moliya",
+    "where": "Moliya → Kategoriyalar",
+    "text": "Kategoriyani o'chirishda byudjet qatorlari va rejalar ham hisobga olinadi."
+  },
+  {
+    "id": "2026-12-14-audit-14-mijozlar-mijoz-kartochkasi",
+    "date": "2026-12-14",
+    "area": "mijozlar",
+    "where": "Mijozlar → mijoz kartochkasi",
+    "text": "Mijoz kartochkasidan ismi, telefoni, turi va reytingini tahrirlash, arxivlash va izoh qoldirish mumkin"
+  },
+  {
+    "id": "2026-12-14-audit-15-mijozlar-ro-yxat",
+    "date": "2026-12-14",
+    "area": "mijozlar",
+    "where": "Mijozlar → ro'yxat",
+    "text": "\"Faqat qarzdorlar\" filtri va qarz bo'yicha saralash; qarz hamma joyda bir xil, so'm va dollar alohida ko'rsatiladi"
+  },
+  {
+    "id": "2026-12-14-audit-16-mijozlar-yangi-mijoz",
+    "date": "2026-12-14",
+    "area": "mijozlar",
+    "where": "Mijozlar → yangi mijoz",
+    "text": "Bir xil telefon bilan mijoz qayta qo'shilsa, mavjud mijozga havola bilan ogohlantiriladi"
+  },
+  {
+    "id": "2026-12-14-audit-17-kontragentlar-ro-yxat",
+    "date": "2026-12-14",
+    "area": "kontragentlar",
+    "where": "Kontragentlar → ro'yxat",
+    "text": "Mijoz va xodim satrlari o'zining kartochkasini ochadi; ta'minotchi va kreditor uchun \"Bizning qarzimiz\" ko'rinadi"
+  },
+  {
+    "id": "2026-12-14-audit-18-xodimlar-davomat",
+    "date": "2026-12-14",
+    "area": "xodimlar",
+    "where": "Xodimlar → Davomat",
+    "text": "Rahbar istalgan xodimga davomat qo'shishi, kelish-ketish vaqtini to'g'irlashi va o'chirishi mumkin; yozuvlar sahifalanadi"
+  },
+  {
+    "id": "2026-12-14-audit-19-xodimlar-oyliklar",
+    "date": "2026-12-14",
+    "area": "xodimlar",
+    "where": "Xodimlar → Oyliklar",
+    "text": "Har oy uchun oylik, to'langan va qoldiq ko'rinadi; \"To'lash\" qoldiq bilan to'ldirilgan holda ochiladi"
+  },
+  {
+    "id": "2026-12-14-audit-20-xodimlar-oyliklar",
+    "date": "2026-12-14",
+    "area": "xodimlar",
+    "where": "Xodimlar → Oyliklar",
+    "text": "Oylik o'chirilsa, tranzaksiya Moliya korzinasiga tushadi va pul hisobga qaytadi; to'lov \"Oyliklar\" kategoriyasida va sanasi o'zgartiriladi"
+  },
+  {
+    "id": "2026-12-14-audit-21-xodimlar-xodim-profili",
+    "date": "2026-12-14",
+    "area": "xodimlar",
+    "where": "Xodimlar → xodim profili",
+    "text": "Profildan oylik to'lash, xodimni (tarixi bo'lmasa) o'chirish, loginni o'zgartirish; rolni o'zgartirishdan oldin tasdiq so'raladi"
+  },
+  {
+    "id": "2026-12-14-audit-22-xodimlar-yangi-xodim",
+    "date": "2026-12-14",
+    "area": "xodimlar",
+    "where": "Xodimlar → yangi xodim",
+    "text": "Oylik va ishga kirgan sana bilan qo'shiladi va profil darhol ochiladi"
+  },
+  {
+    "id": "2026-12-14-audit-23-bosh-sahifa-kartochkalar",
+    "date": "2026-12-14",
+    "area": "umumiy",
+    "where": "Bosh sahifa → kartochkalar",
+    "text": "Har bir kartochka va ro'yxat qatori o'zining filtrlangan sahifasini ochadi; \"Aktiv buyurtmalar\" soni buyurtmalar ro'yxatidagi son bilan bir xil."
+  },
+  {
+    "id": "2026-12-14-audit-24-bosh-sahifa-qarz-va-qoldiq",
+    "date": "2026-12-14",
+    "area": "umumiy",
+    "where": "Bosh sahifa → Qarz va qoldiq",
+    "text": "Qarz so'm va dollarda alohida ko'rsatiladi; \"Kam qoldiq\" endi partiya emas, mahsulotlar soni; yangi \"Mening vazifalarim\" bloki."
+  },
+  {
+    "id": "2026-12-14-audit-25-bosh-sahifa",
+    "date": "2026-12-14",
+    "area": "umumiy",
+    "where": "Bosh sahifa",
+    "text": "Pul, ombor va vazifa bloklari faqat tegishli ruxsati bor xodimga ko'rinadi; sotuvchi faqat o'z buyurtmalarini ko'radi."
+  },
+  {
+    "id": "2026-12-14-audit-26-hisobotlar",
+    "date": "2026-12-14",
+    "area": "hisobotlar",
+    "where": "Hisobotlar",
+    "text": "Daromad/xarajat ko'chirishlarsiz va valyuta bo'yicha alohida; savdo dollardagi buyurtmalarni saqlangan kurs bilan so'mga o'giradi; har bir qator tegishli buyurtma, xodim yoki mahsulot sahifasini ochadi; Excel va saralash qo'shildi."
+  },
+  {
+    "id": "2026-12-14-audit-27-hisobotlar-mijoz-marja",
+    "date": "2026-12-14",
+    "area": "hisobotlar",
+    "where": "Hisobotlar → Mijoz marja",
+    "text": "Tannarx buyurtmadagi miqdorga ko'paytiriladi, mijozsiz (kassa) sotuvlar ham kiradi, hisob \"taxminiy\" deb belgilangan."
+  },
+  {
+    "id": "2026-12-14-audit-28-bildirishnomalar",
+    "date": "2026-12-14",
+    "area": "umumiy",
+    "where": "Bildirishnomalar",
+    "text": "Bildirishnomani o'chirish, o'qilmagan qilish, o'qilganlarni tozalash, qidiruv va sahifalash; qo'ng'iroqdagi son ro'yxatdagi bilan bir xil."
+  },
+  {
+    "id": "2026-12-14-audit-29-avtomatik",
+    "date": "2026-12-14",
+    "area": "umumiy",
+    "where": "Avtomatik",
+    "text": "Kam qoldiq va 30 kundan oshgan qarz haqida kuniga bir marta xabar keladi."
+  },
+  {
+    "id": "2026-12-14-audit-30-sozlamalar-foydalanuvchilar",
+    "date": "2026-12-14",
+    "area": "sozlamalar",
+    "where": "Sozlamalar → Foydalanuvchilar",
+    "text": "Qidiruv, rol/holat filtri, saralash, sahifalash, tez bloklash/faollashtirish; faqat ko'rish ruxsati borlarga yozish tugmalari ko'rinmaydi."
+  },
+  {
+    "id": "2026-12-14-audit-31-sozlamalar-valyuta-kursi-va-telegram",
+    "date": "2026-12-14",
+    "area": "sozlamalar",
+    "where": "Sozlamalar → Valyuta kursi va Telegram",
+    "text": "Kurs tarixi va aniq xato xabarlari; Telegram webhook holati sahifa ochilganda ko'rinadi."
+  },
+  {
+    "id": "2026-12-14-audit-32-chap-menyu",
+    "date": "2026-12-14",
+    "area": "umumiy",
+    "where": "Chap menyu",
+    "text": "CRM va Filiallar (Omborxona ichida) menyuga qo'shildi; menyuning yig'ilgan holati eslab qolinadi."
+  },
+  {
+    "id": "2026-12-14-audit-33-vazifalar",
+    "date": "2026-12-14",
+    "area": "vazifalar",
+    "where": "Vazifalar",
+    "text": "\"Bugun menga\" kartochkasi qayta bosilganda o'chadi; saralash va Excel; bosh sahifadan \"mening vazifalarim\" filtri bilan ochiladi."
+  },
+  {
+    "id": "2026-12-14-audit-34-buyurtmalar-buyurtma-sahifasi",
+    "date": "2026-12-14",
+    "area": "savdo",
+    "where": "Buyurtmalar → buyurtma sahifasi",
+    "text": "Buyurtmani tahrirlash: mijoz, mahsulotlar, chegirma, QQS va izohni o'zgartirish mumkin; yangi jami to'langan summadan kam bo'lsa, tizim to'xtatadi."
+  },
+  {
+    "id": "2026-12-14-audit-35-buyurtmalar-bekor-qilish",
+    "date": "2026-12-14",
+    "area": "savdo",
+    "where": "Buyurtmalar → bekor qilish",
+    "text": "Bekor qilishda sabab yoziladi, olingan pul hisoblarga qaytariladi va tovar omborga qaytadi; bekor qilingan buyurtmani \"Qayta tiklash\" mumkin."
+  },
+  {
+    "id": "2026-12-14-audit-36-buyurtmalar-buyurtma-sahifasi",
+    "date": "2026-12-14",
+    "area": "savdo",
+    "where": "Buyurtmalar → buyurtma sahifasi",
+    "text": "Buyurtmani o'chirish (to'lovi va ombor harakati yo'q bo'lsa), \"To'lov qabul qilish\" tugmasi va to'lovdan Moliya tranzaksiyasiga havola."
+  },
+  {
+    "id": "2026-12-14-audit-37-buyurtmalar-ro-yxat",
+    "date": "2026-12-14",
+    "area": "savdo",
+    "where": "Buyurtmalar → ro'yxat",
+    "text": "\"Qarzli\" va \"To'lov holati\" filtrlari endi sahifalashdan oldin ishlaydi, sonlar to'g'ri; mijoz nomi bosilganda mijoz sahifasi ochiladi; kanban ustun summalari valyuta bo'yicha ajratilgan."
+  },
+  {
+    "id": "2026-12-14-audit-38-buyurtmalar-yangi-buyurtma",
+    "date": "2026-12-14",
+    "area": "savdo",
+    "where": "Buyurtmalar → yangi buyurtma",
+    "text": "Omborda qancha qolgani ko'rsatiladi; sotuvchini tanlash mumkin; qo'shimcha xarajatlar \"Moliyaga yozilmaydi\" deb aniq belgilangan, kerak bo'lsa buyurtma sahifasidan Moliyaga yoziladi."
+  },
+  {
+    "id": "2026-12-14-audit-39-crm",
+    "date": "2026-12-14",
+    "area": "savdo",
+    "where": "CRM",
+    "text": "Lid voronkasi to'liq ishlaydi: yangi lid, bosqichga sudrash yoki menyu, tahrirlash, o'chirish, mijozga aylantirish va \"Buyurtma yaratish\"."
+  },
+  {
+    "id": "2026-12-14-audit-40-kassa-pos",
+    "date": "2026-12-14",
+    "area": "savdo",
+    "where": "Kassa (POS)",
+    "text": "Miqdor ombordagi qoldiqdan oshmaydi, narx va miqdorni qo'lda o'zgartirish, dollar narxli mahsulotlar kurs bilan so'mga o'giriladi, bank hisobi ham tanlanadi."
+  },
+  {
+    "id": "2026-12-14-audit-41-omborxona-kirim",
+    "date": "2026-12-14",
+    "area": "omborxona",
+    "where": "Omborxona → Kirim",
+    "text": "Yangi \"Kirim\" tugmasi: mahsulot, ombor, miqdor, tannarx, yetkazib beruvchi, hisob-faktura va sana bilan partiya yoki rulon qabul qilinadi"
+  },
+  {
+    "id": "2026-12-14-audit-42-omborxona-qoldiqlar-jadvali",
+    "date": "2026-12-14",
+    "area": "omborxona",
+    "where": "Omborxona → Qoldiqlar jadvali",
+    "text": "Jadvalda haqiqiy qoldiq, \"Kam qoldiq/Tugagan\" belgisi, tugash muddati, qiymat va ombor ko'rsatiladi; ombor, kategoriya va qoldiq holati bo'yicha filtr hamda qoldiq bo'yicha saralash qo'shildi"
+  },
+  {
+    "id": "2026-12-14-audit-43-omborxona-prognoz",
+    "date": "2026-12-14",
+    "area": "omborxona",
+    "where": "Omborxona → Prognoz",
+    "text": "Yangi \"Prognoz\" bo'limi: tez tugaydiganlar, eng ko'p sotilganlar (oldingi davr bilan taqqos), qotib qolgan tovar va buyurtma tavsiyasi; 14/30/60/90 kunlik davr va ombor tanlash mumkin"
+  },
+  {
+    "id": "2026-12-14-audit-44-katalog-mahsulot-sahifasi",
+    "date": "2026-12-14",
+    "area": "katalog",
+    "where": "Katalog → mahsulot sahifasi",
+    "text": "Mahsulot nomini bosganda ochiladigan yangi sahifa: omborlar bo'yicha qoldiq, partiyalar, rulonlar, harakatlar tarixi, narx tarixi, buyurtmalar va tugash prognozi"
+  },
+  {
+    "id": "2026-12-14-audit-45-katalog-arxivlash",
+    "date": "2026-12-14",
+    "area": "katalog",
+    "where": "Katalog → Arxivlash",
+    "text": "Mahsulotni o'chirish o'rniga arxivlash (Kassa va buyurtmalarda ko'rinmaydi) va keyin tiklash mumkin; o'chirib bo'lmasa sababi tushunarli yoziladi"
+  },
+  {
+    "id": "2026-12-14-audit-46-mahsulot-sahifasi-partiyalar",
+    "date": "2026-12-14",
+    "area": "omborxona",
+    "where": "Mahsulot sahifasi → Partiyalar",
+    "text": "Partiyani bosib tannarx, yetkazib beruvchi va qoldiqni sabab bilan o'zgartirish yoki hisobdan chiqarish mumkin"
+  },
+  {
+    "id": "2026-12-14-audit-47-filiallar-yangi-o-tkazma",
+    "date": "2026-12-14",
+    "area": "filiallar",
+    "where": "Filiallar → Yangi o'tkazma",
+    "text": "O'tkazmada mahsulot va miqdor tanlanadi, qoldiq tekshiriladi va tovar haqiqatan ombordan omborga ko'chadi"
+  },
+  {
+    "id": "2026-12-14-audit-48-filiallar-filial-sahifasi",
+    "date": "2026-12-14",
+    "area": "filiallar",
+    "where": "Filiallar → filial sahifasi",
+    "text": "Har bir filialning sahifasi: mahsulotlar bo'yicha qoldiq, qiymat, so'nggi harakatlar va o'tkazmalar"
+  },
+  {
+    "id": "2026-12-14-audit-49-katalog-retsept",
+    "date": "2026-12-14",
+    "area": "katalog",
+    "where": "Katalog → Retsept",
+    "text": "Retsept tannarxi endi 1 birlik uchun, valyuta kursi bilan hisoblanadi; retseptni faol/faol emas qilish va \"Asosiy\" belgisi qo'shildi"
+  },
+  {
     "id": "2026-12-11-telegram-kirim-chiqim",
     "date": "2026-12-11",
     "area": "moliya",

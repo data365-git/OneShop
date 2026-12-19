@@ -1,11 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import PhoneInput from "@/components/phone-input";
 import { useRouter } from "next/navigation";
 import { Truck, Save, Phone, Car, Plus, Pencil, MapPin, CalendarDays, User, Wallet } from "lucide-react";
 import AddCounterpartyButton from "../../kontragentlar/add-counterparty-button";
 import Select from "@/components/select";
+import DatePicker from "@/components/date-picker";
+import MoneyInput from "@/components/money-input";
+import { toast } from "@/components/toast";
+import { formatMoney, formatPhone } from "@/lib/utils";
 
 interface Driver {
   id: string;
@@ -67,7 +71,15 @@ export default function LogisticsPanel({ orderId, drivers, initial }: Props) {
     initial.deliveryCost ? String(initial.deliveryCost) : ""
   );
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  // Xabar 3 soniyadan keyin o'zi yo'qoladi
+  useEffect(() => {
+    if (!msg) return;
+    const t = setTimeout(() => setMsg(null), 3000);
+    return () => clearTimeout(t);
+  }, [msg]);
 
   function selectDriver(id: string) {
     setDriverId(id);
@@ -80,7 +92,12 @@ export default function LogisticsPanel({ orderId, drivers, initial }: Props) {
     }));
   }
 
-  async function save() {
+  async function save(e?: FormEvent) {
+    e?.preventDefault();
+    // Yangi haydovchi oynasi (portal) submit'i bu formni yubormasin
+    if (e && e.target !== e.currentTarget) return;
+    if (savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
     setMsg(null);
     try {
@@ -102,23 +119,34 @@ export default function LogisticsPanel({ orderId, drivers, initial }: Props) {
           receiverName: f.receiverName || null,
           receiverPhone: f.receiverPhone || null,
           expectedDeliveryDate: validDate,
-          deliveryPaidAt: f.deliveryPaid ? new Date().toISOString() : null,
+          // Faqat belgi o'zgargandagina yuboriladi - aks holda har saqlashda
+          // asl to'langan sana ustiga yozilib ketardi
+          ...(f.deliveryPaid !== saved.deliveryPaid
+            ? { deliveryPaidAt: f.deliveryPaid ? new Date().toISOString() : null }
+            : {}),
         }),
       });
-      const d = await res.json();
-      if (!d.ok) return setMsg(d.error?.message ?? "Xato");
+      const d = await res.json().catch(() => null);
+      if (!d?.ok) {
+        setErr(d?.error?.message ?? "Saqlab bo'lmadi");
+        return;
+      }
       setSaved({ ...f, deliveryCost: Number(costText) || 0 });
       setHasSaved(true);
       setEditing(false);
-      setMsg("Saqlandi ✓");
+      toast.success("Yetkazish ma'lumoti saqlandi");
       router.refresh();
+    } catch {
+      setErr("Server bilan ulanib bo'lmadi. Qayta urinib ko'ring.");
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   }
 
   function startEdit() {
     setMsg(null);
+    setErr(null);
     setEditing(true);
   }
 
@@ -127,24 +155,25 @@ export default function LogisticsPanel({ orderId, drivers, initial }: Props) {
     setCostText(saved.deliveryCost ? String(saved.deliveryCost) : "");
     setDriverId(driversList.find((d) => d.phone && d.phone === saved.driverPhone)?.id ?? "");
     setMsg(null);
+    setErr(null);
     setEditing(false);
   }
 
   if (!hasSaved && !editing) {
     return (
       <div className="panel p-5">
-        <h3 className="font-bold text-[15px] mb-1 flex items-center gap-2">
+        <h2 className="font-bold text-[15px] mb-1 flex items-center gap-2">
           <Truck size={16} className="text-primary" /> Yetkazish (logistika)
-        </h3>
+        </h2>
         <p className="text-xs text-ink-soft mb-3">
-          Bu buyurtmada yetkazish ma'lumoti kiritilmagan.
+          Bu buyurtmada yetkazish ma&apos;lumoti kiritilmagan.
         </p>
         <button
           type="button"
           onClick={startEdit}
           className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
         >
-          <Plus size={14} /> Yetkazish qo'shish
+          <Plus size={14} aria-hidden /> Yetkazish qo&apos;shish
         </button>
       </div>
     );
@@ -159,9 +188,9 @@ export default function LogisticsPanel({ orderId, drivers, initial }: Props) {
     return (
       <div className="panel p-5">
         <div className="flex items-center justify-between gap-2 mb-2">
-          <h3 className="font-bold text-[15px] flex items-center gap-2">
+          <h2 className="font-bold text-[15px] flex items-center gap-2">
             <Truck size={16} className="text-primary" /> Yetkazish (logistika)
-          </h3>
+          </h2>
           <button
             type="button"
             onClick={startEdit}
@@ -203,7 +232,7 @@ export default function LogisticsPanel({ orderId, drivers, initial }: Props) {
                       href={`tel:${saved.driverPhone}`}
                       className="inline-flex items-center gap-1 text-xs font-medium text-primary"
                     >
-                      <Phone size={12} /> {saved.driverPhone}
+                      <Phone size={12} aria-hidden /> {formatPhone(saved.driverPhone)}
                     </a>
                   )}
                   {saved.driverCarNumber && (
@@ -221,9 +250,7 @@ export default function LogisticsPanel({ orderId, drivers, initial }: Props) {
               <div>
                 <p className="text-xs text-ink-soft">{"Yo'l kira"}</p>
                 <p className="font-medium">
-                  {saved.deliveryCost
-                    ? `${saved.deliveryCost.toLocaleString("ru-RU")} so'm`
-                    : "-"}
+                  {saved.deliveryCost ? formatMoney(saved.deliveryCost, "UZS") : "-"}
                 </p>
               </div>
               {saved.deliveryCost > 0 && (
@@ -260,39 +287,35 @@ export default function LogisticsPanel({ orderId, drivers, initial }: Props) {
                   href={`tel:${saved.receiverPhone}`}
                   className="text-xs font-medium text-primary"
                 >
-                  {saved.receiverPhone}
+                  {formatPhone(saved.receiverPhone)}
                 </a>
               )}
             </div>
           </div>
         </div>
-        {msg && <p className="text-xs text-center text-success mt-2">{msg}</p>}
+        <p aria-live="polite" className="text-xs text-center text-success mt-2 empty:hidden">{msg}</p>
       </div>
     );
   }
 
   return (
-    <div className="panel p-5">
-      <h3 className="font-bold text-[15px] mb-3 flex items-center gap-2">
+    <form onSubmit={save} className="panel p-5">
+      <h2 className="font-bold text-[15px] mb-3 flex items-center gap-2">
         <Truck size={16} className="text-primary" /> Yetkazish (logistika)
-      </h3>
+      </h2>
       <div className="space-y-2 text-sm">
         <div>
-          <label className="block text-xs text-ink-soft mb-1">
-            Manzil
-            <span className="text-ink-soft font-normal">
-              {" "}
-              - mijoz aniq lokatsiya yuborgan bo'lsa, o'sha Google Maps
-              havolasini qo'ying (eng aniqi); bilmasa, tuman/mahalla nomini
-              taxminan yozib qo'ysangiz ham bo'ladi
-            </span>
-          </label>
+          <label htmlFor="lg-address" className="block text-xs text-ink-soft mb-1">Manzil</label>
           <input
+            id="lg-address"
             value={f.deliveryAddress}
             onChange={(e) => setF({ ...f, deliveryAddress: e.target.value })}
-            placeholder="Google Maps havolasi yoki taxminiy manzil (tuman, mahalla...)"
+            placeholder="Google Maps havolasi yoki taxminiy manzil"
             className="w-full px-3 py-2 rounded-xl border border-border bg-panel"
           />
+          <p className="text-xs text-ink-soft mt-1">
+            Aniq lokatsiya bo&apos;lsa Google Maps havolasini qo&apos;ying; bilmasa, tuman yoki mahalla nomi ham bo&apos;ladi.
+          </p>
         </div>
         <div>
           <label className="block text-xs text-ink-soft mb-1">Haydovchi</label>
@@ -350,14 +373,13 @@ export default function LogisticsPanel({ orderId, drivers, initial }: Props) {
           </div>
         </div>
         <div>
-          <label className="block text-xs text-ink-soft mb-1">Yo'l kira (so'm)</label>
-          <input
-            type="number"
-            inputMode="numeric"
+          <label className="block text-xs text-ink-soft mb-1">Yo&apos;l kira (so&apos;m)</label>
+          <MoneyInput
             placeholder="0"
+            ariaLabel="Yo'l kira"
             value={costText}
-            onChange={(e) => setCostText(e.target.value)}
-            className="w-full px-3 py-2 rounded-xl border border-border bg-panel"
+            onChange={setCostText}
+            className="w-full px-3 py-2 rounded-xl border border-border bg-panel text-right"
           />
         </div>
         <label className="flex items-center gap-2 p-2 rounded-xl bg-gray-50 cursor-pointer">
@@ -368,11 +390,13 @@ export default function LogisticsPanel({ orderId, drivers, initial }: Props) {
             className="w-4 h-4"
           />
           <span className="text-xs">
-            <span className="font-semibold">Yo'l kira haydovchiga to'landi</span>
+            <span className="font-semibold">Yo&apos;l kira haydovchiga to&apos;landi</span>
             <br />
             <span className="text-ink-soft">
-              Belgilansa - haydovchi Telegram botdagi "Yo'l kira" bo'limida
-              buni to'langan deb ko'radi.
+              Belgilansa - haydovchi Telegram botdagi &quot;Yo&apos;l kira&quot; bo&apos;limida
+              buni to&apos;langan deb ko&apos;radi. Bu faqat belgi - pul Moliyaga
+              yozilmaydi (buyurtma sahifasidagi &quot;Moliyaga yozish&quot; tugmasidan
+              foydalaning).
             </span>
           </span>
         </label>
@@ -380,13 +404,9 @@ export default function LogisticsPanel({ orderId, drivers, initial }: Props) {
           <label className="block text-xs text-ink-soft mb-1">
             Rejalashtirilgan sana
           </label>
-          <input
-            type="date"
+          <DatePicker
             value={f.expectedDeliveryDate}
-            onChange={(e) =>
-              setF({ ...f, expectedDeliveryDate: e.target.value })
-            }
-            className="w-full px-3 py-2 rounded-xl border border-border bg-panel"
+            onChange={(v) => setF({ ...f, expectedDeliveryDate: v })}
           />
         </div>
         <div className="grid grid-cols-2 gap-2">
@@ -415,21 +435,21 @@ export default function LogisticsPanel({ orderId, drivers, initial }: Props) {
             type="button"
             onClick={cancelEdit}
             disabled={saving}
-            className="flex-1 py-2 rounded-xl border border-border text-sm font-semibold disabled:opacity-50"
+            className="btn-soft flex-1"
           >
-            Bekor qilish
+            Yopish
           </button>
           <button
-            type="button"
-            onClick={save}
+            type="submit"
+            aria-busy={saving}
             disabled={saving}
-            className="flex-1 py-2 rounded-xl bg-primary text-white text-sm font-semibold disabled:opacity-50 inline-flex items-center justify-center gap-1"
+            className="btn-primary flex-1"
           >
-            <Save size={14} /> {saving ? "Saqlanmoqda..." : "Saqlash"}
+            <Save size={14} aria-hidden /> Saqlash
           </button>
         </div>
-        {msg && <p className="text-xs text-center text-danger">{msg}</p>}
+        {err && <p role="alert" className="text-xs text-center text-danger">{err}</p>}
       </div>
-    </div>
+    </form>
   );
 }

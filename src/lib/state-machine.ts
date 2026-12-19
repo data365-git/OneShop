@@ -34,7 +34,9 @@ export function stagesFor(type: OrderType): OrderStatus[] {
     case "MANUFACTURING":
       return MANUFACTURING_FLOW;
     case "POS":
-      return ["YANGI_SOROV", "YAKUNLANDI"];
+      // Kassa sotuvi bitta bosqichli: sotilgan zahoti "Yakunlandi". Faqat
+      // qaytarish (bekor qilish) mumkin.
+      return ["YAKUNLANDI"];
     case "RETAIL":
     case "WHOLESALE":
     default:
@@ -46,8 +48,11 @@ export function allowedTransitions(
   type: OrderType,
   from: OrderStatus
 ): OrderStatus[] {
-  if (TERMINAL.includes(from)) return [];
   const flow = stagesFor(type);
+  // Bekor qilingan buyurtmani qayta tiklash: oqimning birinchi bosqichiga
+  // (pul qaytarilgan, ombor qaytgan - qayta tiklangach to'lov qaytadan
+  // olinadi). Kassa sotuvi qaytarilgach tiklanmaydi.
+  if (TERMINAL.includes(from)) return type === "POS" ? [] : [flow[0]];
   const idx = flow.indexOf(from);
   if (idx === -1) return [flow[0], "CANCELLED"];
   const nexts: OrderStatus[] = [];
@@ -65,17 +70,44 @@ export function canTransition(
   return allowedTransitions(type, from).includes(to);
 }
 
-// When crossing OUT of "proposal-like" states we commit stock;
-// crossing back restores it.
-const PROPOSAL_LIKE: OrderStatus[] = ["YANGI_SOROV", "PROPOSAL"];
+/**
+ * "Aktiv" buyurtma - YAGONA ta'rif (bosh sahifa kartasi va Buyurtmalar
+ * «Aktiv» filtri shu ro'yxatdan o'qiydi): tugallanmagan va bekor
+ * qilinmagan har qanday buyurtma.
+ */
+export const DONE_STATUSES: OrderStatus[] = ["YAKUNLANDI", "DELIVERED", "CANCELLED"];
+export const ACTIVE_ORDER_STATUSES: OrderStatus[] = (
+  ["YANGI_SOROV", "MASLAHAT_BERILDI", "NARX_KELISHILDI", ...RETAIL_FLOW, ...MANUFACTURING_FLOW] as OrderStatus[]
+).filter((s, i, a) => !DONE_STATUSES.includes(s) && a.indexOf(s) === i);
 
-export function stockChange(
+/**
+ * Ombor qachon o'zgaradi (lib/stock.ts):
+ *  - Chakana/ulgurji: tovar ombordan "Yetkazilmoqda"ga o'tganda chiqadi,
+ *    "Buyurtma olindi"ga qaytsa yoki bekor qilinsa - qaytadi.
+ *  - Ishlab chiqarish: xomashyo "Tayyor"ga kirganda ayiriladi va
+ *    "Yetkazildi"da ham ayirilgan holda qoladi; undan oldingi bosqichga
+ *    qaytsa yoki bekor qilinsa - qaytadi.
+ *  - Kassa (POS): sotuv paytida darhol chiqadi, bekor qilinsa qaytadi.
+ */
+const SALE_SHIPPED: OrderStatus[] = ["YETKAZILMOQDA", "YAKUNLANDI"];
+const BOM_CONSUMED: OrderStatus[] = ["READY", "DELIVERED"];
+
+export function stockEffect(
+  type: OrderType,
   from: OrderStatus,
   to: OrderStatus
-): "commit" | "restore" | "none" {
-  const fromProp = PROPOSAL_LIKE.includes(from);
-  const toProp = PROPOSAL_LIKE.includes(to);
-  if (fromProp && !toProp) return "commit";
-  if (!fromProp && toProp) return "restore";
-  return "none";
+): { kind: "SALE" | "BOM"; action: "consume" | "restore" } | null {
+  if (type === "MANUFACTURING") {
+    const was = BOM_CONSUMED.includes(from);
+    const now = BOM_CONSUMED.includes(to);
+    if (!was && now) return { kind: "BOM", action: "consume" };
+    if (was && !now) return { kind: "BOM", action: "restore" };
+    return null;
+  }
+  // POS ham, chakana ham: YAKUNLANDI "chiqib ketgan" hisoblanadi
+  const was = SALE_SHIPPED.includes(from);
+  const now = SALE_SHIPPED.includes(to);
+  if (!was && now) return { kind: "SALE", action: "consume" };
+  if (was && !now) return { kind: "SALE", action: "restore" };
+  return null;
 }

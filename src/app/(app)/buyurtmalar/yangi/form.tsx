@@ -1,15 +1,19 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import PhoneInput from "@/components/phone-input";
 import { useRouter } from "next/navigation";
-import { Trash2, Plus, UserPlus, Minus, Search, User, X, Phone, Car, Tag, Package } from "lucide-react";
+import { Trash2, Plus, UserPlus, Minus, Search, User, X, Phone, Car, Tag, Package, Save } from "lucide-react";
 import { formatMoney } from "@/lib/utils";
 import AddCounterpartyButton from "../../kontragentlar/add-counterparty-button";
 import MoneyInput from "@/components/money-input";
 import AnimatedNumber from "@/components/animated-number";
 import Select from "@/components/select";
 import DatePicker from "@/components/date-picker";
+import { toast } from "@/components/toast";
+import { startNavProgress } from "@/components/nav-progress";
+import { caretToEnd, typeaheadChar, useClientSearch } from "@/components/use-client-search";
+import { NewClientModal } from "../../mijozlar/add-client-button";
 
 interface ClientOpt {
   id: string;
@@ -45,6 +49,14 @@ interface CatalogOpt {
   categoryId: string | null;
 }
 
+function newKey(): string {
+  try {
+    return crypto.randomUUID().replace(/-/g, "");
+  } catch {
+    return Math.random().toString(36).slice(2) + Date.now().toString(36) + Math.random().toString(36).slice(2);
+  }
+}
+
 const ALL_CATEGORY = "__all__";
 const UNCATEGORIZED = "__uncategorized__";
 
@@ -78,7 +90,36 @@ interface RecipeOpt {
   variantName: string;
 }
 
+/** Tahrirlash rejimi: mavjud buyurtma qiymatlari bilan to'ldiriladi */
+export interface EditInit {
+  orderId: string;
+  orderNumber: string;
+  clientId: string;
+  sellerId: string;
+  type: "RETAIL" | "WHOLESALE" | "MANUFACTURING" | "POS";
+  priority: "NORMAL" | "HIGH" | "VIP" | "URGENT_1D" | "URGENT_3D" | "URGENT_7D";
+  currency: "UZS" | "USD";
+  exchangeRate: number;
+  taxText: string;
+  discountMode: "PERCENT" | "AMOUNT";
+  discountText: string;
+  note: string;
+  lines: { catalogProductId: string; productName: string; quantity: number; unitPrice: number; recipeId?: string }[];
+  extras: { expenseType: string; amountText: string }[];
+  /** Ombor allaqachon tegilgan - mahsulotlarni o'zgartirib bo'lmaydi */
+  stockLocked: boolean;
+  /** To'lov olingan - mijozni almashtirib bo'lmaydi */
+  hasPayments: boolean;
+  paidAmount: number;
+}
+
 interface Props {
+  edit?: EditInit;
+  /** Mahsulot -> omborda qoldiq (chakana/ulgurji uchun ogohlantirish) */
+  stock?: Record<string, number>;
+  sellers?: { id: string; name: string }[];
+  defaultSellerId?: string;
+  initialClientId?: string;
   clients: ClientOpt[];
   catalog: CatalogOpt[];
   categories: CategoryOpt[];
@@ -91,6 +132,11 @@ interface Props {
 type Mode = "PERCENT" | "AMOUNT";
 
 export default function NewOrderForm({
+  edit,
+  stock = {},
+  sellers = [],
+  defaultSellerId = "",
+  initialClientId = "",
   clients: initialClients,
   catalog,
   categories,
@@ -101,29 +147,33 @@ export default function NewOrderForm({
 }: Props) {
   const router = useRouter();
   const [clients, setClients] = useState(initialClients);
-  const [clientId, setClientId] = useState("");
+  const [clientId, setClientId] = useState(edit?.clientId ?? initialClientId);
+  const [sellerId, setSellerId] = useState(edit?.sellerId ?? defaultSellerId);
   const [clientPanelOpen, setClientPanelOpen] = useState(false);
   const [clientQuery, setClientQuery] = useState("");
   const [clientVisibleCount, setClientVisibleCount] = useState(10);
 
   // Mahsulot tanlagich — buyurtma ochilganda darhol ko'rinib turmasin,
   // "+ Mahsulot qo'shish" bosilgandagina ochilsin.
-  const [productPickerOpen, setProductPickerOpen] = useState(false);
+  const [productPickerOpen, setProductPickerOpen] = useState(!edit?.stockLocked && !(edit && edit.lines.length > 0));
+  const productSearchRef = useRef<HTMLInputElement>(null);
+  // Hozir mahsulot qidirgich qo'lda ochilganmi (shunda qidiruvga fokus beriladi)
+  const pickerFocusRef = useRef(false);
   const [productQuery, setProductQuery] = useState("");
   const [productCategory, setProductCategory] = useState<string>(ALL_CATEGORY);
-  const [type, setType] = useState<"RETAIL" | "WHOLESALE" | "MANUFACTURING" | "POS">("RETAIL");
+  const [type, setType] = useState<"RETAIL" | "WHOLESALE" | "MANUFACTURING" | "POS">(edit?.type ?? "RETAIL");
   const [priority, setPriority] = useState<
     "NORMAL" | "HIGH" | "VIP" | "URGENT_1D" | "URGENT_3D" | "URGENT_7D"
-  >("NORMAL");
-  const [currency, setCurrency] = useState<"UZS" | "USD">("UZS");
-  const [exchangeRate, setExchangeRate] = useState(defaultExchangeRate);
+  >(edit?.priority ?? "NORMAL");
+  const [currency, setCurrency] = useState<"UZS" | "USD">(edit?.currency ?? "UZS");
+  const [exchangeRate, setExchangeRate] = useState(edit?.exchangeRate ?? defaultExchangeRate);
 
   const [taxMode, setTaxMode] = useState<Mode>("PERCENT");
-  const [taxText, setTaxText] = useState("");
+  const [taxText, setTaxText] = useState(edit?.taxText ?? "");
   const taxValue = Number(taxText) || 0;
 
-  const [discountMode, setDiscountMode] = useState<Mode>("PERCENT");
-  const [discountText, setDiscountText] = useState("");
+  const [discountMode, setDiscountMode] = useState<Mode>(edit?.discountMode ?? "PERCENT");
+  const [discountText, setDiscountText] = useState(edit?.discountText ?? "");
   const discountValue = Number(discountText) || 0;
 
   // To'lov usuli — To'liq to'lov/Zaklad hozirning o'zida hisobga pul
@@ -135,15 +185,24 @@ export default function NewOrderForm({
   const [depositText, setDepositText] = useState("");
   const [paymentAccountId, setPaymentAccountId] = useState("");
 
-  const [note, setNote] = useState("");
-  const [lines, setLines] = useState<Line[]>([]);
+  const [note, setNote] = useState(edit?.note ?? "");
+  const [lines, setLines] = useState<Line[]>(edit?.lines ?? []);
   const [error, setError] = useState<string | null>(null);
+  // Qaysi maydon xato: qizil chegara va maydon ostida matn
+  const [fieldErr, setFieldErr] = useState<{ field: string; message: string } | null>(null);
   const [loading, setLoading] = useState(false);
+  // Ikki marta yuborishdan himoya: muvaffaqiyatda sahifa almashguncha tugma band turadi
+  const submitting = useRef(false);
+  // Bitta urinish - bitta kalit: tarmoq uzilib qayta yuborilsa server ikkinchi buyurtma yaratmaydi
+  const idemKey = useRef<string>("");
+  const dirtyRef = useRef(false);
 
   // Qo'shimcha xarajatlar — "Logistika" turi tanlansa, shu qatorning
   // o'zida haydovchi/manzil tanlash ochiladi (buyurtma yaratilayotgan
   // paytdayoq, keyin alohida qo'shish shart emas).
-  const [extraExpenses, setExtraExpenses] = useState<ExtraExpense[]>([]);
+  const [extraExpenses, setExtraExpenses] = useState<ExtraExpense[]>(
+    () => (edit?.extras ?? []).map((e, i) => ({ id: `e${i}`, ...e }))
+  );
   const [driversList, setDriversList] = useState(initialDrivers);
   const [driverId, setDriverId] = useState("");
   const [deliveryAddress, setDeliveryAddress] = useState("");
@@ -166,12 +225,8 @@ export default function NewOrderForm({
     setExtraExpenses((prev) => prev.filter((e) => e.id !== id));
   }
 
-  // Inline "add new client" drawer
+  // Yangi mijoz oynasi
   const [addingClient, setAddingClient] = useState(false);
-  const [newClientName, setNewClientName] = useState("");
-  const [newClientPhone, setNewClientPhone] = useState("");
-  const [newClientKind, setNewClientKind] = useState<"RETAIL" | "RESELLER">("RETAIL");
-  const [savingClient, setSavingClient] = useState(false);
 
   const subtotal = lines.reduce((s, l) => s + l.quantity * l.unitPrice, 0);
   // Chegirma hech qachon mahsulotlar summasidan katta bo'lmasin — aks holda
@@ -195,7 +250,24 @@ export default function NewOrderForm({
   const paidNow = paymentType === "FULL" ? grand : paymentType === "PARTIAL" ? depositValue : 0;
   const remainingDebt = Math.max(0, grand - paidNow);
 
+  // Sotuvda (chakana, ulgurji) omborda bor miqdordan ko'p kiritib bo'lmaydi.
+  // Ishlab chiqarish buyurtmasi mahsulotni o'zi tayyorlaydi - cheklanmaydi.
+  const limitsStock = type !== "MANUFACTURING";
+  function capToStock(productId: string, name: string, qty: number): number {
+    if (!limitsStock) return qty;
+    const max = Math.max(0, stock[productId] ?? 0);
+    if (qty > max) {
+      toast.error(max > 0 ? `${name}: omborda faqat ${max} bor` : `${name}: omborda qolmagan`);
+      return max;
+    }
+    return qty;
+  }
+
   function updateLine(i: number, patch: Partial<Line>) {
+    if (patch.quantity != null && lines[i]) {
+      patch = { ...patch, quantity: capToStock(lines[i].catalogProductId, lines[i].productName, patch.quantity) };
+      if (!(patch.quantity! > 0)) return;
+    }
     setLines((prev) => prev.map((l, idx) => (idx === i ? { ...l, ...patch } : l)));
   }
 
@@ -204,13 +276,12 @@ export default function NewOrderForm({
   }
 
   const selectedClient = clients.find((c) => c.id === clientId);
-  const clientMatches = useMemo(() => {
-    const q = clientQuery.trim().toLowerCase();
-    if (!q) return clients;
-    return clients.filter(
-      (c) => c.name.toLowerCase().includes(q) || (c.phone ?? "").toLowerCase().includes(q)
-    );
-  }, [clients, clientQuery]);
+  const { matches: clientMatches, searching: clientSearching } = useClientSearch(clients, clientQuery, 30);
+  function pickClient(c: ClientOpt) {
+    // Serverdan topilgan (sahifadagi ro'yxatda yo'q) mijoz ham tanlangan bo'lib ko'rinsin
+    setClients((prev) => (prev.some((x) => x.id === c.id) ? prev : [c, ...prev]));
+    setClientId(c.id);
+  }
   const visibleClientMatches = clientMatches.slice(0, clientVisibleCount);
 
   const categoryCounts = useMemo(() => {
@@ -259,6 +330,7 @@ export default function NewOrderForm({
   }
 
   function setProductQty(product: CatalogOpt, qty: number) {
+    qty = capToStock(product.id, product.name, qty);
     setLines((prev) => {
       const idx = prev.findIndex((l) => l.catalogProductId === product.id);
       if (qty <= 0) {
@@ -293,66 +365,122 @@ export default function NewOrderForm({
     setProductQty(product, getQty(product.id) + 1);
   }
 
-  async function saveClient() {
-    if (!newClientName.trim()) {
-      setError("Mijoz ismini kiriting");
-      return;
-    }
-    setError(null);
-    setSavingClient(true);
-    try {
-      const res = await fetch("/api/counterparties", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: newClientName,
-          phone: newClientPhone,
-          type: "CLIENT",
-          customerKind: newClientKind,
-        }),
-      });
-      const data = await res.json();
-      if (!data.ok) {
-        setError(data.error?.message ?? "Mijoz qo'shishda xato");
-        return;
-      }
-      const c = data.data.party;
-      setClients((prev) => [{ id: c.id, name: c.name, phone: c.phone }, ...prev]);
-      setClientId(c.id);
-      setAddingClient(false);
-      setNewClientName("");
-      setNewClientPhone("");
-    } finally {
-      setSavingClient(false);
-    }
+  // Sahifadan chiqib ketishdan oldin ogohlantirish (kiritilgan buyurtma yo'qolmasin)
+  useEffect(() => {
+    dirtyRef.current = !edit && (lines.length > 0 || note.trim() !== "");
+  }, [edit, lines.length, note]);
+  useEffect(() => {
+    const onBeforeUnload = (ev: BeforeUnloadEvent) => {
+      if (!dirtyRef.current || submitting.current) return;
+      ev.preventDefault();
+      ev.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, []);
+
+  // Xato: maydonni belgilab, ko'zga ko'rinadigan joyga o'tkazadi
+  function fail(field: string, message: string) {
+    setError(message);
+    setFieldErr({ field, message });
+    requestAnimationFrame(() => {
+      const el = document.getElementById(`f-${field}`);
+      if (!el) return;
+      el.scrollIntoView({ block: "center", behavior: "smooth" });
+      const focusable = el.matches("input,textarea,button") ? el : el.querySelector<HTMLElement>("input,textarea,button");
+      focusable?.focus({ preventScroll: true });
+    });
+  }
+  const errOf = (field: string) => (fieldErr?.field === field ? fieldErr.message : null);
+
+  // Qidiruv/miqdor maydonida Enter butun buyurtmani yubormasin
+  // (portal ichidagi oynalar DOMda bu formdan tashqarida - ularga tegmaymiz)
+  function onFormKeyDown(e: KeyboardEvent<HTMLFormElement>) {
+    if (e.key !== "Enter" || e.defaultPrevented) return;
+    const t = e.target as HTMLElement;
+    if (!e.currentTarget.contains(t) || t.tagName !== "INPUT") return;
+    const type = (t as HTMLInputElement).type;
+    if (["checkbox", "radio", "button", "submit", "reset"].includes(type)) return;
+    e.preventDefault();
+  }
+
+  // Qidiruvda Enter: birinchi (aniq SKU bo'lsa - shu) mahsulotni qo'shadi
+  function onProductSearchKey(e: KeyboardEvent<HTMLInputElement>) {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    const q = productQuery.trim().toLowerCase();
+    if (!q) return;
+    const exact = productVisible.find((p) => p.sku.toLowerCase() === q);
+    const pick = exact ?? productVisible[0];
+    if (!pick) return;
+    incrementProduct(pick);
+    toast.info(`${pick.name} qo'shildi`);
+    if (exact) setProductQuery("");
+    else e.currentTarget.select();
   }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    // Portal ichidagi oyna (Yangi mijoz, Yangi haydovchi) submit'i bu formni yubormasin
+    if (e.target !== e.currentTarget) return;
+    if (submitting.current) return;
     setError(null);
-    if (!clientId) { setError("Mijozni tanlang"); return; }
-    if (lines.length === 0) { setError("Kamida bitta mahsulot qo'shing"); return; }
+    setFieldErr(null);
+    if (!clientId) { fail("client", "Mijozni tanlang"); return; }
+    if (lines.length === 0) { fail("lines", "Kamida bitta mahsulot qo'shing"); return; }
     const missingRecipe = lines.find(
       (l) => (recipesByProduct[l.catalogProductId]?.length ?? 0) > 1 && !l.recipeId
     );
     if (missingRecipe) {
-      setError(`"${missingRecipe.productName}" uchun retsept variantini tanlang`);
+      fail(`recipe-${missingRecipe.catalogProductId}`, `"${missingRecipe.productName}" uchun retsept variantini tanlang`);
       return;
     }
-    if (paymentType !== "DEFERRED" && !paymentAccountId) {
-      setError("To'lov qabul qilinadigan hisobni tanlang");
+    if (!edit && paymentType !== "DEFERRED" && !paymentAccountId) {
+      fail("account", "To'lov qabul qilinadigan hisobni tanlang");
       return;
     }
-    if (paymentType === "PARTIAL" && depositValue <= 0) {
-      setError("Boshlang'ich to'lov summasini kiriting");
+    if (!edit && paymentType === "PARTIAL" && depositValue <= 0) {
+      fail("deposit", "Boshlang'ich to'lov summasini kiriting");
       return;
     }
+    submitting.current = true;
     setLoading(true);
+    if (!idemKey.current) idemKey.current = newKey();
+    let navigating = false;
     try {
+      if (edit) {
+        const res = await fetch(`/api/orders/${edit.orderId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            clientId,
+            priority,
+            sellerEmployeeId: sellerId || undefined,
+            taxRate: taxMode === "PERCENT" ? taxValue : 0,
+            taxAmount: taxMode === "AMOUNT" ? taxValue : 0,
+            discountPercent: discountMode === "PERCENT" ? discountValue : 0,
+            discountAmount: discountMode === "AMOUNT" ? discountValue : 0,
+            note,
+            ...(edit.stockLocked ? {} : { items: lines }),
+            additionalItems: extraExpenses
+              .filter((e) => e.expenseType && Number(e.amountText) > 0)
+              .map((e) => ({ name: e.expenseType, amount: Number(e.amountText) })),
+          }),
+        });
+        const data = await res.json().catch(() => null);
+        if (!data?.ok) { setError(data?.error?.message ?? "Saqlab bo'lmadi"); return; }
+        toast.success("O'zgarishlar saqlandi");
+        navigating = true;
+        startNavProgress();
+        router.push(`/buyurtmalar/${edit.orderId}`);
+        router.refresh();
+        return;
+      }
       const res = await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          idempotencyKey: idemKey.current,
           clientId,
           type,
           priority,
@@ -365,6 +493,7 @@ export default function NewOrderForm({
           paymentType,
           depositAmount: paymentType === "PARTIAL" ? depositValue : undefined,
           paymentAccountId: paymentType !== "DEFERRED" ? paymentAccountId : undefined,
+          sellerEmployeeId: sellerId || undefined,
           note,
           items: lines,
           additionalItems: extraExpenses
@@ -384,48 +513,83 @@ export default function NewOrderForm({
             : {}),
         }),
       });
-      const data = await res.json();
-      if (!data.ok) { setError(data.error?.message ?? "Xato"); return; }
+      const data = await res.json().catch(() => null);
+      if (!data?.ok) { setError(data?.error?.message ?? "Buyurtmani saqlab bo'lmadi"); return; }
+      toast.success("Buyurtma saqlandi");
+      navigating = true;
+      dirtyRef.current = false;
+      startNavProgress();
       router.push(`/buyurtmalar/${data.data.order.id}`);
     } catch {
-      setError("Server bilan ulanib bo'lmadi");
+      setError("Aloqa uzildi. Buyurtma saqlangan bo'lishi mumkin - Buyurtmalar ro'yxatini tekshiring yoki qayta urinib ko'ring (ikkinchi buyurtma yaratilmaydi).");
     } finally {
-      setLoading(false);
+      // Muvaffaqiyatda sahifa almashguncha tugma band turadi - ikkinchi bosish buyurtmani ikkilamasin
+      if (!navigating) {
+        submitting.current = false;
+        setLoading(false);
+      }
     }
   }
 
   return (
-    <form onSubmit={onSubmit} className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+    <form onSubmit={onSubmit} onKeyDown={onFormKeyDown} className="grid grid-cols-1 lg:grid-cols-3 gap-4 pb-24 lg:pb-0">
       <div className="lg:col-span-2 space-y-4">
         <div className="panel p-5">
-          <h3 className="font-bold text-ink mb-3">Umumiy ma'lumot</h3>
+          <h3 className="font-bold text-ink mb-3">Umumiy ma&apos;lumot</h3>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div className="md:col-span-2">
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-ink-soft mb-1.5">Mijoz</label>
-              <div className="relative">
+              <label htmlFor="f-client" className="block text-[11px] font-bold uppercase tracking-wider text-ink-soft mb-1.5">Mijoz *</label>
+              <div
+                className="relative"
+                onKeyDown={(e) => {
+                  if (e.key === "Escape" && clientPanelOpen) {
+                    e.stopPropagation();
+                    setClientPanelOpen(false);
+                  }
+                }}
+              >
                 <div
-                  onClick={() => setClientPanelOpen((v) => !v)}
-                  className="flex items-center gap-2 px-3 py-2 rounded-xl border border-border bg-panel cursor-pointer hover:border-primary/50"
+                  className={`flex items-center gap-1 rounded-xl border bg-panel hover:border-primary/50 ${
+                    errOf("client") ? "border-danger" : "border-border"
+                  }`}
                 >
-                  <User size={15} className="text-ink-soft shrink-0" />
-                  <span className="flex-1 text-sm truncate">
-                    {selectedClient
-                      ? `${selectedClient.name}${selectedClient.phone ? ` - ${selectedClient.phone}` : ""}`
-                      : "Tanlang"}
-                  </span>
+                  <button
+                    id="f-client"
+                    type="button"
+                    aria-haspopup="listbox"
+                    aria-expanded={clientPanelOpen}
+                    onClick={() => setClientPanelOpen((v) => !v)}
+                    onKeyDown={(e) => {
+                      if (clientPanelOpen) return;
+                      const ch = typeaheadChar(e);
+                      if (ch || e.key === "ArrowDown") {
+                        e.preventDefault();
+                        setClientQuery(ch ?? "");
+                        setClientVisibleCount(10);
+                        setClientPanelOpen(true);
+                      }
+                    }}
+                    className="flex-1 min-w-0 flex items-center gap-2 px-3 py-2 text-left rounded-xl"
+                  >
+                    <User size={15} className="text-ink-soft shrink-0" aria-hidden />
+                    <span className={`flex-1 text-sm truncate ${selectedClient ? "" : "text-ink-soft"}`}>
+                      {selectedClient
+                        ? `${selectedClient.name}${selectedClient.phone ? ` - ${selectedClient.phone}` : ""}`
+                        : "Mijozni tanlang"}
+                    </span>
+                  </button>
                   {selectedClient && (
                     <button
                       type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setClientId("");
-                      }}
-                      className="text-ink-soft hover:text-danger"
+                      onClick={() => setClientId("")}
+                      aria-label="Mijozni olib tashlash"
+                      className="w-9 h-9 grid place-items-center text-ink-soft hover:text-danger shrink-0"
                     >
-                      <X size={14} />
+                      <X size={14} aria-hidden />
                     </button>
                   )}
                 </div>
+                {errOf("client") && <p role="alert" className="text-xs text-danger mt-1">{errOf("client")}</p>}
 
                 {clientPanelOpen && (
                   <>
@@ -441,12 +605,26 @@ export default function NewOrderForm({
                         />
                         <input
                           autoFocus
+                          onFocus={caretToEnd}
                           value={clientQuery}
                           onChange={(e) => {
                             setClientQuery(e.target.value);
                             setClientVisibleCount(10);
                           }}
-                          placeholder="Ism yoki telefon bo'yicha qidirish..."
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              const first = clientMatches[0];
+                              if (first) {
+                                pickClient(first);
+                                setClientPanelOpen(false);
+                                setClientQuery("");
+                                setClientVisibleCount(10);
+                              }
+                            }
+                          }}
+                          aria-label="Mijozni qidirish"
+                          placeholder="Ism yoki telefon bo'yicha qidirish…"
                           className="w-full pl-8 pr-3 py-2 rounded-lg border border-border bg-panel text-sm"
                         />
                       </div>
@@ -456,7 +634,7 @@ export default function NewOrderForm({
                             key={c.id}
                             type="button"
                             onClick={() => {
-                              setClientId(c.id);
+                              pickClient(c);
                               setClientPanelOpen(false);
                               setClientQuery("");
                               setClientVisibleCount(10);
@@ -470,8 +648,8 @@ export default function NewOrderForm({
                           </button>
                         ))}
                         {clientMatches.length === 0 && (
-                          <p className="text-xs text-ink-soft text-center py-3">
-                            Mijoz topilmadi
+                          <p className="text-xs text-ink-soft text-center py-3" aria-live="polite">
+                            {clientSearching ? "Qidirilmoqda..." : "Mijoz topilmadi"}
                           </p>
                         )}
                         {clientVisibleCount < clientMatches.length && (
@@ -480,7 +658,7 @@ export default function NewOrderForm({
                             onClick={() => setClientVisibleCount((c) => c + 10)}
                             className="w-full text-center px-3 py-2 rounded-lg hover:bg-gray-50 text-sm font-semibold text-primary"
                           >
-                            Yana ko'rsatish ({clientMatches.length - clientVisibleCount} ta qoldi)
+                            Yana ko&apos;rsatish ({clientMatches.length - clientVisibleCount} ta qoldi)
                           </button>
                         )}
                       </div>
@@ -492,7 +670,7 @@ export default function NewOrderForm({
                         }}
                         className="w-full flex items-center gap-1.5 px-3 py-2 mt-1 rounded-lg text-sm font-semibold text-primary hover:bg-panel-2 border-t border-border"
                       >
-                        <UserPlus size={14} /> Yangi mijoz qo'shish
+                        <UserPlus size={14} /> Yangi mijoz qo&apos;shish
                       </button>
                     </div>
                   </>
@@ -500,10 +678,26 @@ export default function NewOrderForm({
               </div>
             </div>
 
+            {edit?.hasPayments && (
+              <p className="md:col-span-2 -mt-1 text-xs text-ink-soft">
+                Bu buyurtma bo&apos;yicha to&apos;lov olingan - mijozni almashtirsangiz, server rad etadi. To&apos;lovlarni Moliyada to&apos;g&apos;rilang.
+              </p>
+            )}
+            {sellers.length > 0 && (
+              <div className="md:col-span-2">
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-ink-soft mb-1.5">Sotuvchi</label>
+                <Select
+                  value={sellerId}
+                  onChange={setSellerId}
+                  options={[{ value: "", label: "Belgilanmagan" }, ...sellers.map((s) => ({ value: s.id, label: s.name }))]}
+                />
+              </div>
+            )}
             <div>
               <label className="block text-[11px] font-bold uppercase tracking-wider text-ink-soft mb-1.5">Buyurtma turi</label>
               <Select
                 value={type}
+                disabled={!!edit}
                 onChange={(v) => setType(v as never)}
                 options={[
                   { value: "RETAIL", label: "Chakana" },
@@ -530,9 +724,16 @@ export default function NewOrderForm({
           </div>
         </div>
 
-        <div className="panel p-5">
+        <div id="f-lines" className="panel p-5">
+          {edit?.stockLocked && (
+            <p className="lock-note mb-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+              Bu buyurtma uchun tovar/xomashyo ombordan allaqachon ayirilgan, shuning uchun mahsulotlarni o&apos;zgartirib bo&apos;lmaydi.
+              Avval buyurtmani oldingi bosqichga qaytaring. Chegirma, QQS, izoh va mijozni o&apos;zgartirish mumkin.
+            </p>
+          )}
+          <fieldset disabled={!!edit?.stockLocked} className={`min-w-0 border-0 p-0 m-0 ${edit?.stockLocked ? "opacity-60" : ""}`}>
           <div className="flex items-center justify-between mb-3 gap-2">
-            <h3 className="font-bold text-ink">Mahsulotlar</h3>
+            <h3 className="font-bold text-ink">Mahsulotlar *</h3>
             {lines.length > 0 && (
               <span className="text-xs font-semibold text-ink-soft">
                 {lines.length} tur tanlandi
@@ -540,35 +741,27 @@ export default function NewOrderForm({
             )}
           </div>
 
+          {errOf("lines") && <p role="alert" className="text-xs text-danger mb-2">{errOf("lines")}</p>}
           {!productPickerOpen ? (
-            <div className="space-y-3">
-              <button
-                type="button"
-                onClick={() => setProductPickerOpen(true)}
-                className="w-full flex flex-col items-center gap-2 py-10 rounded-xl border border-border hover:border-primary/40 hover:bg-gray-50/50 transition"
-              >
-                <span className="w-12 h-12 rounded-xl bg-gray-100 text-ink-soft grid place-items-center">
-                  <Package size={22} />
-                </span>
-                <span className="text-sm text-ink-soft">
-                  Bu yerga bosing yoki quyidagi tugmani ishlating
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setProductPickerOpen(true)}
-                className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl border border-border text-sm font-semibold text-primary hover:bg-panel-2"
-              >
-                <Plus size={14} /> Mahsulot qo'shish
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => {
+                pickerFocusRef.current = true;
+                setProductPickerOpen(true);
+              }}
+              className={`w-full inline-flex items-center justify-center gap-1.5 py-3 rounded-xl border text-sm font-semibold text-primary hover:bg-panel-2 ${
+                errOf("lines") ? "border-danger" : "border-border"
+              }`}
+            >
+              <Package size={16} aria-hidden /> <Plus size={14} aria-hidden /> Mahsulot qo&apos;shish
+            </button>
           ) : (
-          <div className="grid grid-cols-[160px_1fr] border border-border rounded-xl overflow-hidden">
-            <div className="border-r border-border p-2 space-y-1 overflow-y-auto max-h-[420px] bg-gray-50/50">
+          <div className="grid grid-cols-1 sm:grid-cols-[160px_1fr] border border-border rounded-xl overflow-hidden">
+            <div className="border-b sm:border-b-0 sm:border-r border-border p-2 flex sm:block gap-1 sm:space-y-1 overflow-x-auto sm:overflow-x-visible sm:overflow-y-auto sm:max-h-[420px] bg-gray-50/50">
               <button
                 type="button"
                 onClick={() => setProductCategory(ALL_CATEGORY)}
-                className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-sm font-semibold transition ${
+                className={`shrink-0 sm:w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-sm font-semibold whitespace-nowrap transition ${
                   productCategory === ALL_CATEGORY
                     ? "bg-primary/10 text-primary"
                     : "text-ink-soft hover:bg-gray-100"
@@ -582,7 +775,7 @@ export default function NewOrderForm({
                   key={c.id}
                   type="button"
                   onClick={() => setProductCategory(c.id)}
-                  className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-sm font-semibold transition ${
+                  className={`shrink-0 sm:w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-sm font-semibold whitespace-nowrap transition ${
                     productCategory === c.id
                       ? "bg-primary/10 text-primary"
                       : "text-ink-soft hover:bg-gray-100"
@@ -603,9 +796,18 @@ export default function NewOrderForm({
                     className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-soft"
                   />
                   <input
+                    ref={(el) => {
+                      productSearchRef.current = el;
+                      if (el && pickerFocusRef.current) {
+                        pickerFocusRef.current = false;
+                        el.focus();
+                      }
+                    }}
                     value={productQuery}
                     onChange={(e) => setProductQuery(e.target.value)}
-                    placeholder="Mahsulot yoki SKU bo'yicha qidirish..."
+                    onKeyDown={onProductSearchKey}
+                    aria-label="Mahsulot qidirish"
+                    placeholder="Mahsulot yoki SKU (Enter - qo'shish)…"
                     className="w-full pl-9 pr-3 py-2 rounded-xl border border-border bg-panel text-sm"
                   />
                 </div>
@@ -616,24 +818,40 @@ export default function NewOrderForm({
                   return (
                     <div
                       key={p.id}
-                      onClick={() => incrementProduct(p)}
-                      className={`flex items-center gap-3 p-2 rounded-xl cursor-pointer transition ${
+                      className={`flex items-center gap-2 rounded-xl transition ${
                         qty > 0 ? "bg-primary/5" : "hover:bg-gray-50"
                       }`}
                     >
-                      <div className="w-9 h-9 rounded-lg bg-primary/10 text-primary grid place-items-center font-bold text-sm shrink-0">
-                        {p.name.slice(0, 1).toUpperCase()}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="font-semibold text-sm truncate">{p.name}</p>
-                        <p className="text-xs text-ink-soft">
-                          SKU {p.sku} · {p.unitType.toLowerCase()} ·{" "}
-                          {formatMoney(p.basePrice ?? 0, p.basePriceCurrency)}
-                        </p>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => incrementProduct(p)}
+                        className="flex-1 min-w-0 flex items-center gap-3 p-2 rounded-xl text-left"
+                      >
+                        <span className="w-9 h-9 rounded-lg bg-primary/10 text-primary grid place-items-center font-bold text-sm shrink-0">
+                          {p.name.slice(0, 1).toUpperCase()}
+                        </span>
+                        <span className="flex-1 min-w-0">
+                          <span className="flex items-center gap-2 min-w-0">
+                            <span
+                              className={`shrink-0 chip tabular-nums font-bold ${
+                                (stock[p.id] ?? 0) < 10 ? "bg-danger/10 text-danger" : "bg-emerald-50 text-emerald-700"
+                              }`}
+                              title="Omborda qoldiq"
+                            >
+                              {stock[p.id] ?? 0} {p.unitType.toLowerCase()}
+                            </span>
+                            <span className="font-semibold text-sm truncate">{p.name}</span>
+                          </span>
+                          <span className="block text-xs text-ink-soft">
+                            SKU {p.sku} ·{" "}
+                            {formatMoney(p.basePrice ?? 0, p.basePriceCurrency)}
+                          </span>
+                        </span>
+                      </button>
                       <input
                         type="number"
-                        onClick={(e) => e.stopPropagation()}
+                        inputMode="decimal"
+                        aria-label={`${p.name} miqdori`}
                         onFocus={(e) => e.currentTarget.select()}
                         min={0}
                         step={p.unitType === "DONA" ? 1 : 0.01}
@@ -643,7 +861,7 @@ export default function NewOrderForm({
                           setProductQty(p, p.unitType === "DONA" ? Math.round(raw) : raw);
                         }}
                         placeholder="0"
-                        className="w-16 px-2 py-1.5 rounded-lg border border-border bg-panel text-sm text-center shrink-0"
+                        className="w-16 px-2 py-1.5 rounded-lg border border-border bg-panel text-sm text-center shrink-0 mr-2"
                       />
                     </div>
                   );
@@ -669,14 +887,32 @@ export default function NewOrderForm({
                 const isCountable =
                   catalog.find((c) => c.id === l.catalogProductId)?.unitType === "DONA";
                 return (
-                <div key={i} className="rounded-xl bg-gray-50 p-3 space-y-2">
+                <div key={l.catalogProductId} className="rounded-xl bg-gray-50 p-3 space-y-2">
                 <div
-                  className="grid grid-cols-12 gap-2 items-center"
+                  className="grid grid-cols-[1fr_auto] sm:grid-cols-12 gap-2 items-center"
                 >
-                  <div className="col-span-4 text-sm font-semibold">
+                  <div className="sm:col-span-4 text-sm font-semibold min-w-0">
                     {l.productName}
+                    <span
+                      className={`block text-[11px] font-normal tabular-nums ${
+                        (stock[l.catalogProductId] ?? 0) < 10 || (limitsStock && l.quantity > (stock[l.catalogProductId] ?? 0))
+                          ? "text-danger"
+                          : "text-ink-soft"
+                      }`}
+                    >
+                      Omborda: {stock[l.catalogProductId] ?? 0}
+                      {limitsStock && l.quantity > (stock[l.catalogProductId] ?? 0) ? " - yetmaydi, kamaytiring" : ""}
+                    </span>
                   </div>
-                  <div className="col-span-3 flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => removeLine(i)}
+                    aria-label={`${l.productName} qatorini o'chirish`}
+                    className="sm:order-last sm:col-span-1 w-9 h-9 grid place-items-center rounded-lg hover:bg-panel text-danger justify-self-end"
+                  >
+                    <Trash2 size={15} aria-hidden />
+                  </button>
+                  <div className="col-span-2 sm:col-span-3 flex items-center gap-1">
                     <button
                       type="button"
                       onClick={() =>
@@ -684,12 +920,13 @@ export default function NewOrderForm({
                           quantity: Math.max(1, (l.quantity ?? 1) - 1),
                         })
                       }
-                      className="w-7 h-7 rounded-lg bg-panel border border-border grid place-items-center"
+                      aria-label="Kamaytirish"
+                      className="w-8 h-8 shrink-0 rounded-lg bg-panel border border-border grid place-items-center"
                     >
-                      <Minus size={12} />
+                      <Minus size={12} aria-hidden />
                     </button>
                     <input
-                      type="number" onFocus={(e) => e.currentTarget.select()}
+                      type="number" inputMode="decimal" aria-label="Miqdor" onFocus={(e) => e.currentTarget.select()}
                       min={isCountable ? 1 : 0.01}
                       step={isCountable ? 1 : 0.01}
                       value={l.quantity}
@@ -697,44 +934,38 @@ export default function NewOrderForm({
                         const raw = Number(e.target.value);
                         updateLine(i, { quantity: isCountable ? Math.round(raw) : raw });
                       }}
-                      className="w-full px-2 py-1.5 rounded-lg border border-border bg-panel text-sm text-center"
+                      className="w-full min-w-0 px-2 py-1.5 rounded-lg border border-border bg-panel text-sm text-center tabular-nums"
                     />
                     <button
                       type="button"
                       onClick={() =>
                         updateLine(i, { quantity: (l.quantity ?? 0) + 1 })
                       }
-                      className="w-7 h-7 rounded-lg bg-panel border border-border grid place-items-center"
+                      aria-label="Ko'paytirish"
+                      className="w-8 h-8 shrink-0 rounded-lg bg-panel border border-border grid place-items-center"
                     >
-                      <Plus size={12} />
+                      <Plus size={12} aria-hidden />
                     </button>
                   </div>
-                  <div className="col-span-3">
-                    <input
-                      type="number" onFocus={(e) => e.currentTarget.select()}
-                      min={0}
-                      step={0.01}
-                      value={l.unitPrice}
-                      onChange={(e) =>
-                        updateLine(i, { unitPrice: Number(e.target.value) })
-                      }
-                      className="w-full px-2 py-1.5 rounded-lg border border-border bg-panel text-sm"
+                  <div className="col-span-2 sm:col-span-3 flex items-center gap-2 sm:block">
+                    <MoneyInput
+                      value={l.unitPrice ? String(l.unitPrice) : ""}
+                      onChange={(v) => updateLine(i, { unitPrice: Number(v) || 0 })}
+                      currency={currency}
+                      ariaLabel="Narx"
                       placeholder="narx"
+                      className="w-full min-w-0 px-2 py-1.5 rounded-lg border border-border bg-panel text-sm text-right"
                     />
+                    <span className="sm:hidden shrink-0 text-right text-sm font-semibold tabular-nums">
+                      <AnimatedNumber value={l.quantity * l.unitPrice} kind="money" currency={currency} />
+                    </span>
                   </div>
-                  <div className="col-span-1 text-right text-sm font-semibold">
+                  <div className="hidden sm:block sm:col-span-1 text-right text-sm font-semibold tabular-nums">
                     <AnimatedNumber value={l.quantity * l.unitPrice} kind="money" currency={currency} />
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => removeLine(i)}
-                    className="col-span-1 p-1.5 rounded-lg hover:bg-panel text-danger justify-self-end"
-                  >
-                    <Trash2 size={15} />
-                  </button>
                 </div>
                 {needsRecipeChoice && (
-                  <div className="flex items-center gap-2">
+                  <div id={`f-recipe-${l.catalogProductId}`} className="flex items-center gap-2">
                     <label className="text-xs font-medium text-ink-soft shrink-0">
                       Retsept varianti *
                     </label>
@@ -762,15 +993,17 @@ export default function NewOrderForm({
               })}
             </div>
           )}
+          </fieldset>
         </div>
 
         <div className="panel p-5">
-          <h3 className="font-bold text-ink mb-4">Narx va to'lov</h3>
+          <h3 className="font-bold text-ink mb-4">Narx va to&apos;lov</h3>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4">
             <div>
               <label className="block text-[11px] font-bold uppercase tracking-wider text-ink-soft mb-1.5">Valyuta</label>
               <Select
                 value={currency}
+                disabled={!!edit}
                 onChange={(v) => {
                   const nextCurrency = v as "UZS" | "USD";
                   if (nextCurrency !== currency) {
@@ -816,15 +1049,14 @@ export default function NewOrderForm({
                 <label className="block text-[11px] font-bold uppercase tracking-wider text-ink-soft mb-1.5">
                   Valyuta kursi (saqlanadi) - 1 {currency} = ? UZS
                 </label>
-                <input
-                  type="number" onFocus={(e) => e.currentTarget.select()}
-                  min={1}
-                  value={exchangeRate}
-                  onChange={(e) => setExchangeRate(Number(e.target.value))}
+                <MoneyInput
+                  value={exchangeRate ? String(exchangeRate) : ""}
+                  onChange={(v) => setExchangeRate(Number(v) || 0)}
+                  ariaLabel="Valyuta kursi"
                   className="w-full px-3 py-2 rounded-xl border border-border bg-panel"
                 />
                 <p className="text-xs text-ink-soft mt-1">
-                  Sozlamalardagi kurs: {defaultExchangeRate.toLocaleString("ru-RU")} so'm.
+                  Sozlamalardagi kurs: {formatMoney(defaultExchangeRate, "UZS")}.
                   Bu buyurtmada saqlab qolinadi.
                 </p>
               </div>
@@ -874,7 +1106,7 @@ export default function NewOrderForm({
               {discountExceedsSubtotal && (
                 <p className="text-xs text-danger mt-1">
                   Chegirma mahsulotlar summasidan ({formatMoney(subtotal, currency)}) katta
-                  bo'lolmaydi - shu summagacha cheklandi.
+                  bo&apos;lolmaydi - shu summagacha cheklandi.
                 </p>
               )}
             </div>
@@ -901,19 +1133,20 @@ export default function NewOrderForm({
           <div className="rounded-xl border border-border bg-gray-50/60 p-4 mb-4">
             <div className="flex items-center justify-between mb-1">
               <span className="text-xs font-bold text-ink-soft uppercase tracking-wide">
-                Qo'shimcha xarajatlar
+                Qo&apos;shimcha xarajatlar
               </span>
               <button
                 type="button"
                 onClick={addExpenseRow}
                 className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline"
               >
-                <Plus size={14} /> Qo'shish
+                <Plus size={14} /> Qo&apos;shish
               </button>
             </div>
             <p className="text-xs text-ink-soft italic mb-3">
-              Qo'shimcha xarajatlar narxga qo'shilmaydi - Moliyaga alohida xarajat
-              sifatida yoziladi.
+              Qo&apos;shimcha xarajatlar narxga qo&apos;shilmaydi va Moliyaga yozilmaydi - bu
+              faqat buyurtma uchun ma&apos;lumot. Pul to&apos;langan bo&apos;lsa, buyurtma
+              sahifasidagi &quot;Moliyaga yozish&quot; tugmasidan foydalaning.
             </p>
             {extraExpenses.length > 0 && (
               <div className="space-y-3">
@@ -928,15 +1161,13 @@ export default function NewOrderForm({
                           options={EXPENSE_TYPES.map((t) => ({ value: t, label: t }))}
                         />
                       </div>
-                      <input
-                        type="number" onFocus={(e) => e.currentTarget.select()}
-                        min={0}
+                      <MoneyInput
                         placeholder="0"
+                        ariaLabel="Xarajat summasi"
+                        currency={currency}
                         value={exp.amountText}
-                        onChange={(e) =>
-                          updateExpenseRow(exp.id, { amountText: e.target.value })
-                        }
-                        className="w-32 px-3 py-2 rounded-xl border border-border bg-panel text-sm"
+                        onChange={(v) => updateExpenseRow(exp.id, { amountText: v })}
+                        className="w-32 px-3 py-2 rounded-xl border border-border bg-panel text-sm text-right"
                       />
                       <span className="px-2 py-2 text-sm font-semibold text-ink-soft shrink-0">
                         {currency}
@@ -944,9 +1175,10 @@ export default function NewOrderForm({
                       <button
                         type="button"
                         onClick={() => removeExpenseRow(exp.id)}
-                        className="text-ink-soft hover:text-danger shrink-0"
+                        aria-label="Xarajatni olib tashlash"
+                        className="w-9 h-9 grid place-items-center text-ink-soft hover:text-danger shrink-0"
                       >
-                        <X size={16} />
+                        <X size={16} aria-hidden />
                       </button>
                     </div>
 
@@ -1045,8 +1277,15 @@ export default function NewOrderForm({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {edit ? (
+              <p className="md:col-span-2 text-xs text-ink-soft rounded-xl bg-gray-50 p-3">
+                To&apos;lov usuli va summalar tahrirlanmaydi: to&apos;langan {formatMoney(edit.paidAmount, currency)}. Yangi to&apos;lovni
+                buyurtma sahifasidagi &laquo;To&apos;lov qabul qilish&raquo; tugmasi bilan kiriting.
+              </p>
+            ) : (
+              <>
             <div className="md:col-span-2">
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-ink-soft mb-1.5">To'lov usuli</label>
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-ink-soft mb-1.5">To&apos;lov usuli</label>
               <div className="grid grid-cols-3 gap-2">
                 <button
                   type="button"
@@ -1057,8 +1296,8 @@ export default function NewOrderForm({
                       : "border-border hover:bg-gray-50"
                   }`}
                 >
-                  <p className="font-semibold text-sm">To'liq to'lov</p>
-                  <p className="text-xs text-ink-soft">Bir martalik to'lov</p>
+                  <p className="font-semibold text-sm">To&apos;liq to&apos;lov</p>
+                  <p className="text-xs text-ink-soft">Bir martalik to&apos;lov</p>
                 </button>
                 <button
                   type="button"
@@ -1069,8 +1308,8 @@ export default function NewOrderForm({
                       : "border-border hover:bg-gray-50"
                   }`}
                 >
-                  <p className="font-semibold text-sm">Zaklad</p>
-                  <p className="text-xs text-ink-soft">Boshlang'ich to'lov</p>
+                  <p className="font-semibold text-sm">Avans</p>
+                  <p className="text-xs text-ink-soft">Qisman to&apos;lov</p>
                 </button>
                 <button
                   type="button"
@@ -1082,7 +1321,7 @@ export default function NewOrderForm({
                   }`}
                 >
                   <p className="font-semibold text-sm">Qarz</p>
-                  <p className="text-xs text-ink-soft">Kelishilgan muddatda</p>
+                  <p className="text-xs text-ink-soft">To&apos;lov keyinroq</p>
                 </button>
               </div>
 
@@ -1092,34 +1331,41 @@ export default function NewOrderForm({
                     {paymentType === "PARTIAL" && (
                       <>
                         <label className="block text-xs font-semibold text-primary uppercase mb-1">
-                          Boshlang'ich to'lov
+                          Boshlang&apos;ich to&apos;lov
                         </label>
                         <MoneyInput
+                          id="f-deposit"
                           placeholder="Mijoz to'lagan summa"
                           value={depositText}
                           onChange={setDepositText}
-                          className="w-full px-3 py-2 rounded-xl border border-border bg-panel mb-2"
+                          currency={currency}
+                          className={`w-full px-3 py-2 rounded-xl border bg-panel mb-2 ${errOf("deposit") ? "border-danger" : "border-border"}`}
                         />
+                        {errOf("deposit") && <p role="alert" className="text-xs text-danger -mt-1 mb-2">{errOf("deposit")}</p>}
                       </>
                     )}
                     <label className="block text-xs font-semibold text-primary uppercase mb-1">
-                      To'lov qabul qilingan hisob
+                      To&apos;lov qabul qilingan hisob
                     </label>
                     <p className="text-xs text-ink-soft normal-case font-normal mb-1.5">
                       Pul shu kassa/bank hisobiga tushadi - Moliyada balans shuncha oshadi.
                     </p>
+                    <div id="f-account">
                     <Select
                       value={paymentAccountId}
                       onChange={setPaymentAccountId}
+                      error={!!errOf("account")}
                       placeholder="Hisobni tanlang"
                       options={availableAccounts.map((a) => ({
                         value: a.id,
                         label: `${a.name} (${a.currency})`,
                       }))}
                     />
+                    </div>
+                    {errOf("account") && <p role="alert" className="text-xs text-danger mt-1">{errOf("account")}</p>}
                     {availableAccounts.length === 0 && (
                       <p className="text-xs text-danger mt-1">
-                        {currency} valyutasida faol hisob yo'q - avval Sozlamalardan qo'shing.
+                        {currency} valyutasida faol hisob yo&apos;q - avval Sozlamalardan qo&apos;shing.
                       </p>
                     )}
                   </div>
@@ -1135,14 +1381,18 @@ export default function NewOrderForm({
               )}
               {paymentType === "DEFERRED" && (
                 <p className="text-xs text-ink-soft mt-1.5">
-                  Hech qanday to'lov olinmaydi - butun summa mijoz qarzi sifatida yoziladi.
+                  Hech qanday to&apos;lov olinmaydi - butun summa mijoz qarzi sifatida yoziladi.
                 </p>
               )}
             </div>
 
+              </>
+            )}
+
             <div className="md:col-span-2">
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-ink-soft mb-1.5">Izoh</label>
+              <label htmlFor="f-note" className="block text-[11px] font-bold uppercase tracking-wider text-ink-soft mb-1.5">Izoh</label>
               <textarea
+                id="f-note"
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 rows={2}
@@ -1153,53 +1403,16 @@ export default function NewOrderForm({
         </div>
       </div>
 
-      {/* Yangi mijoz modali — tugma bosilganda ochiladi */}
-      {addingClient && (
-        <div className="fixed inset-0 z-50 bg-[#0f172a]/60 backdrop-blur-xs grid place-items-center p-4">
-          <div className="bg-panel rounded-2xl w-full max-w-md p-6 shadow-2xl animate-fadeIn">
-            <h3 className="font-bold text-lg mb-3">Yangi mijoz qo'shish</h3>
-            <div className="space-y-2">
-              <input
-                value={newClientName}
-                onChange={(e) => setNewClientName(e.target.value)}
-                placeholder="Ismi / kompaniya nomi"
-                className="w-full px-3 py-2 rounded-xl border border-border bg-panel"
-                autoFocus
-              />
-              <PhoneInput
-                value={newClientPhone}
-                onChange={setNewClientPhone}
-                className="w-full px-3 py-2 rounded-xl border border-border bg-panel"
-              />
-              <Select
-                value={newClientKind}
-                onChange={(v) => setNewClientKind(v as never)}
-                options={[
-                  { value: "RETAIL", label: "Chakana mijoz" },
-                  { value: "RESELLER", label: "Qayta sotuvchi" },
-                ]}
-              />
-              <div className="flex gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setAddingClient(false)}
-                  className="flex-1 py-2 rounded-xl border border-border text-sm font-semibold"
-                >
-                  Bekor
-                </button>
-                <button
-                  type="button"
-                  onClick={saveClient}
-                  disabled={savingClient}
-                  className="flex-1 py-2 rounded-xl bg-primary text-white text-sm font-semibold disabled:opacity-50"
-                >
-                  {savingClient ? "..." : "Saqlash"}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Yangi mijoz oynasi (Modal: Esc, fokus tuzog'i, Enter - saqlash) */}
+      <NewClientModal
+        open={addingClient}
+        onClose={() => setAddingClient(false)}
+        onCreated={(c) => {
+          setClients((prev) => [c, ...prev]);
+          setClientId(c.id);
+          setAddingClient(false);
+        }}
+      />
 
       <div className="space-y-4">
         <div className="panel p-5 lg:sticky lg:top-[88px]">
@@ -1244,8 +1457,8 @@ export default function NewOrderForm({
             {extraExpensesTotal > 0 && (
               <div className="flex justify-between pt-1">
                 <span className="text-ink-soft">
-                  Qo'shimcha xarajat
-                  <span className="text-xs"> (jamiga kirmaydi)</span>
+                  Qo&apos;shimcha xarajat
+                  <span className="text-xs"> (jamiga kirmaydi, Moliyaga yozilmaydi)</span>
                 </span>
                 <span className="font-semibold text-ink-soft">
                   <AnimatedNumber value={extraExpensesTotal} kind="money" currency={currency} />
@@ -1255,7 +1468,7 @@ export default function NewOrderForm({
             {paymentType !== "DEFERRED" && (
               <div className="flex justify-between pt-1">
                 <span className="text-ink-soft">
-                  {paymentType === "FULL" ? "To'langan" : "Zaklad"}
+                  {paymentType === "FULL" ? "To'langan" : "Avans"}
                 </span>
                 <span className="font-semibold text-success">
                   <AnimatedNumber value={paidNow} kind="money" currency={currency} />
@@ -1271,20 +1484,34 @@ export default function NewOrderForm({
           </div>
 
           {error && (
-            <div className="mt-3 p-3 rounded-xl bg-danger-light/30 border border-danger/40 text-sm text-danger">
+            <div role="alert" className="mt-3 p-3 rounded-xl bg-danger-light/30 border border-danger/40 text-sm text-danger">
               {error}
             </div>
           )}
 
           <button
             type="submit"
+            aria-busy={loading}
             disabled={loading}
-            className="mt-4 w-full py-2.5 rounded-xl bg-primary text-white font-semibold hover:bg-primary-dark disabled:opacity-50 inline-flex items-center justify-center gap-2"
+            className="btn-primary mt-4 w-full h-11"
           >
-            <Plus size={16} />
-            {loading ? "Saqlanmoqda..." : "Buyurtmani saqlash"}
+            <Save size={16} aria-hidden />
+            {edit ? "O'zgarishlarni saqlash" : "Buyurtmani saqlash"}
           </button>
         </div>
+      </div>
+
+      {/* Telefonda: jami va saqlash tugmasi doim pastda */}
+      <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-panel border-t border-border px-4 py-3 flex items-center gap-3">
+        <div className="flex-1 min-w-0">
+          <span className="block text-[11px] font-bold uppercase tracking-wider text-ink-soft">Jami</span>
+          <span className="block text-lg font-extrabold text-ink tabular-nums truncate">{formatMoney(grand, currency)}</span>
+          {error && <span role="alert" className="block text-xs text-danger truncate">{error}</span>}
+        </div>
+        <button type="submit" aria-busy={loading} disabled={loading} className="btn-primary h-11 px-5">
+          <Save size={16} aria-hidden />
+          Saqlash
+        </button>
       </div>
     </form>
   );

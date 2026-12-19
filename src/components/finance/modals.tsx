@@ -1,19 +1,33 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Paperclip, Printer, Trash2, X, Lock } from "lucide-react";
-import { cn, formatMoney } from "@/lib/utils";
+import { Archive, Paperclip, Printer, X, Lock } from "lucide-react";
+import { cn, formatDate, formatMoney } from "@/lib/utils";
+import { toast } from "@/components/toast";
+import { useDialog } from "@/components/use-dialog";
+import { isTopLayer, lockScroll, useFocusTrap } from "@/components/use-focus-trap";
 import MoneyInput from "@/components/money-input";
+import DatePicker from "@/components/date-picker";
 import Select from "@/components/select";
 import SearchSelect from "@/components/search-select";
 import { paymentMethodLabel, paymentStatusLabel, paymentSourceLabel } from "@/lib/labels";
 import { recurrenceLabel, round2, type RecurrenceInterval } from "@/lib/finance-core";
 import type { FinanceOptions } from "@/lib/finance-options";
 import type { PaymentRow } from "@/lib/finance";
-import { Field, inputClass, categoryOptions, splitCategoryValue, postJson, DirBadge, StatusBadge } from "./ui";
+import { Field, inputClass, categoryOptions, splitCategoryValue, postJson, DirBadge, StatusBadge, EntityLink, counterpartyHref } from "./ui";
 
-/** Oyna qobig'i: qoraygan fon, Esc va fon bosilganda yopiladi */
+/**
+ * Oyna qobig'i: qoraygan fon, Esc va fon bosilganda yopiladi.
+ * Fokus oyna ichida aylanadi va yopilganda ochgan tugmaga qaytadi,
+ * sahifa aylanishi qulflanadi (umumiy use-focus-trap).
+ *  - `onSubmit` berilsa, oyna ichi <form> bo'ladi: Enter yuboradi. Pastki
+ *    qatordagi asosiy tugma `type="submit"`, qolganlari `type="button"` bo'lsin.
+ *  - `busy` - saqlanmoqda: Esc, fon va x oynani yopmaydi.
+ *  - Maydonga biror narsa yozilgan bo'lsa (yoki `dirty`), Esc / fon bosilganda
+ *    avval so'raladi.
+ *  - `error` - xato matni tugmalar yonida (pastki qator ustida) ko'rinadi.
+ */
 export function Overlay({
   title,
   onClose,
@@ -21,6 +35,10 @@ export function Overlay({
   footer,
   size = "max-w-xl",
   className,
+  busy,
+  dirty,
+  onSubmit,
+  error,
 }: {
   title: ReactNode;
   onClose: () => void;
@@ -28,34 +46,124 @@ export function Overlay({
   footer?: ReactNode;
   size?: string;
   className?: string;
+  busy?: boolean;
+  dirty?: boolean;
+  onSubmit?: () => void;
+  error?: ReactNode;
 }) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  const { confirm, Dialog } = useDialog();
+  const touched = useRef(false);
+  const latest = useRef({ onClose, busy, dirty, onSubmit, confirm });
   useEffect(() => {
+    latest.current = { onClose, busy, dirty, onSubmit, confirm };
+  });
+  useFocusTrap(panelRef, true);
+
+  async function requestClose(source: "esc" | "backdrop" | "x") {
+    const cur = latest.current;
+    if (cur.busy) return;
+    if ((cur.dirty || touched.current) && source !== "x") {
+      const ok = await cur.confirm("Kiritilgan ma'lumotlar saqlanmaydi. Yopilsinmi?", {
+        title: "Oynani yopish",
+        confirmLabel: "Yopish",
+        cancelLabel: "Davom etish",
+        danger: false,
+      });
+      if (!ok) return;
+    }
+    latest.current.onClose();
+  }
+
+  useEffect(() => {
+    const unlock = lockScroll();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key !== "Escape" || e.defaultPrevented || !isTopLayer(panelRef.current)) return;
+      e.preventDefault();
+      void requestClose("esc");
     };
     window.addEventListener("keydown", onKey);
-    document.body.style.overflow = "hidden";
     return () => {
+      unlock();
       window.removeEventListener("keydown", onKey);
-      document.body.style.overflow = "";
     };
-  }, [onClose]);
+    // requestClose faqat `latest` ref'dan o'qiydi
+  }, []);
+
+  const body = (
+    <>
+      <div className="px-5 py-4 max-h-[75vh] overflow-y-auto overscroll-contain print:max-h-none print:overflow-visible">{children}</div>
+      {(footer || error) && (
+        <div className="px-5 py-4 border-t border-border print:hidden space-y-2">
+          {error && (
+            <p className="text-sm text-danger" role="alert">
+              {error}
+            </p>
+          )}
+          {footer}
+        </div>
+      )}
+    </>
+  );
+
   return (
-    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-[#0f172a]/60 backdrop-blur-xs p-3 sm:p-4 overflow-y-auto print:static print:bg-white print:p-0" onClick={onClose}>
+    <div
+      data-no-row-click
+      className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-scrim backdrop-blur-xs p-3 sm:p-4 overflow-y-auto overscroll-contain text-left print:static print:bg-white print:p-0"
+      onMouseDown={(e) => e.target === e.currentTarget && void requestClose("backdrop")}
+    >
       <div
+        ref={panelRef}
         role="dialog"
-        className={cn("bg-panel rounded-2xl shadow-pop border border-border w-full my-4 animate-fadeIn print:shadow-none print:my-0", size, className)}
-        onClick={(e) => e.stopPropagation()}
+        aria-modal="true"
+        aria-labelledby={titleId}
+        aria-busy={busy || undefined}
+        tabIndex={-1}
+        className={cn("bg-panel rounded-2xl shadow-pop border border-border w-full my-4 animate-fadeIn outline-none print:shadow-none print:my-0", size, className)}
+        onInput={() => {
+          touched.current = true;
+        }}
       >
-        <div className="flex items-center justify-between px-5 py-4 border-b border-border print:hidden">
-          <h2 className="text-lg font-bold">{title}</h2>
-          <button onClick={onClose} aria-label="Yopish" className="p-1.5 rounded-lg hover:bg-slate-100 text-ink-soft">
-            <X size={18} />
+        <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-border print:hidden">
+          <h2 id={titleId} className="text-lg font-bold min-w-0">
+            {title}
+          </h2>
+          <button
+            type="button"
+            onClick={() => void requestClose("x")}
+            disabled={busy}
+            aria-label="Yopish"
+            className="w-9 h-9 -mr-1.5 grid place-items-center rounded-lg hover:bg-panel-2 text-ink-soft shrink-0 focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-40"
+          >
+            <X size={18} aria-hidden />
           </button>
         </div>
-        <div className="px-5 py-4 max-h-[75vh] overflow-y-auto print:max-h-none print:overflow-visible">{children}</div>
-        {footer && <div className="px-5 py-4 border-t border-border print:hidden">{footer}</div>}
+        {onSubmit ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              if (!latest.current.busy) latest.current.onSubmit?.();
+            }}
+            onKeyDown={(e) => {
+              // Enter - yuborish (textarea, tugma va ochiq ro'yxatlardan tashqari)
+              if (e.key !== "Enter" || e.defaultPrevented || e.shiftKey || e.nativeEvent.isComposing) return;
+              const t = e.target as HTMLElement;
+              if (t.tagName !== "INPUT") return;
+              if (["checkbox", "radio", "button", "submit", "reset", "file"].includes((t as HTMLInputElement).type)) return;
+              if (t.getAttribute("aria-expanded") === "true") return;
+              e.preventDefault();
+              e.currentTarget.requestSubmit();
+            }}
+          >
+            {body}
+          </form>
+        ) : (
+          body
+        )}
       </div>
+      {Dialog}
     </div>
   );
 }
@@ -68,12 +176,15 @@ export function EditPaymentModal({
   canWrite,
   onClose,
   onReceipt,
+  onTrashed,
 }: {
   payment: PaymentRow;
   options: FinanceOptions;
   canWrite: boolean;
   onClose: () => void;
   onReceipt: (p: PaymentRow) => void;
+  /** Korzinaga yuborilgach (qaytarish taklifi uchun) */
+  onTrashed?: (p: PaymentRow) => void;
 }) {
   const router = useRouter();
   const p = payment;
@@ -98,6 +209,11 @@ export function EditPaymentModal({
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [trashReason, setTrashReason] = useState<string | null>(null);
+  const [orderId, setOrderId] = useState(p.orderId ?? "");
+  const [openOrders, setOpenOrders] = useState<{ id: string; orderNumber: string; agreedAmount: number; paidAmount: number; orderCurrency: string }[]>([]);
+  const [overpayOk, setOverpayOk] = useState(false);
+  const [needOverpay, setNeedOverpay] = useState(false);
+  const [notice, setNotice] = useState("");
 
   const account = options.accounts.find((a) => a.id === accountId);
   const target = options.accounts.find((a) => a.id === targetAccountId);
@@ -112,6 +228,29 @@ export function EditPaymentModal({
       }),
     [options.categories, kind, p.categoryId, p.subcategoryId]
   );
+  const pickedCp = options.counterparties.find((c) => c.id === counterpartyId);
+  const orderClientId = p.dir !== "TRANSFER" && kind === "IN" && pickedCp?.type === "CLIENT" ? pickedCp.id : null;
+  useEffect(() => {
+    if (!orderClientId) return;
+    let cancelled = false;
+    fetch(`/api/moliya/mijoz-buyurtmalar?clientId=${encodeURIComponent(orderClientId)}`)
+      .then((r) => r.json())
+      .then((d) => !cancelled && setOpenOrders(d.ok ? d.data.orders : []))
+      .catch(() => !cancelled && setOpenOrders([]));
+    return () => {
+      cancelled = true;
+    };
+  }, [orderClientId]);
+  const orderOpts = useMemo(() => {
+    const list = openOrders
+      .filter((o) => o.orderCurrency === currency || o.id === p.orderId)
+      .map((o) => ({ value: o.id, label: `${o.orderNumber} - qolgan ${formatMoney(Math.max(0, o.agreedAmount - o.paidAmount), o.orderCurrency)}` }));
+    // Hozirgi buyurtma to'liq to'langan bo'lsa ham ko'rinib tursin
+    if (p.orderId && p.orderNumber && !list.some((o) => o.value === p.orderId)) {
+      list.unshift({ value: p.orderId, label: p.orderNumber });
+    }
+    return [{ value: "", label: "- buyurtmaga bog'lanmagan -" }, ...list];
+  }, [openOrders, currency, p.orderId, p.orderNumber]);
   const accountOpts = options.accounts
     .filter((a) => a.isActive || a.id === p.accountId || a.id === p.targetAccountId)
     .filter((a) => p.dir !== "TRANSFER" || a.currency === p.currency || a.id === p.targetAccountId)
@@ -123,6 +262,7 @@ export function EditPaymentModal({
   ];
 
   async function save() {
+    if (saving) return;
     setError("");
     const amt = Number(amount);
     if (!(amt > 0)) return setError("Summani kiriting");
@@ -150,6 +290,10 @@ export function EditPaymentModal({
       const c = splitCategoryValue(options.categories, category);
       body.categoryId = c.categoryId;
       body.subcategoryId = c.subcategoryId;
+      if (kind === "IN" && orderId !== (p.orderId ?? "")) {
+        body.orderId = orderId || null;
+        if (overpayOk) body.allowOverpay = true;
+      } else if (overpayOk && p.orderId) body.allowOverpay = true;
       if (counterpartyId) body.counterpartyId = counterpartyId;
       else if (counterpartyName.trim() !== (p.counterpartyId ? "" : (p.counterpartyName ?? ""))) {
         body.counterpartyId = null;
@@ -162,21 +306,32 @@ export function EditPaymentModal({
     }
     setSaving(true);
     try {
-      await postJson(`/api/moliya/tranzaksiya/${p.id}`, body, "PATCH");
-      onClose();
+      const res = await postJson<{ warnings?: string[] }>(`/api/moliya/tranzaksiya/${p.id}`, body, "PATCH");
       router.refresh();
+      toast.success(`${p.number} saqlandi`);
+      if (res?.warnings && res.warnings.length > 0) {
+        setNotice(`Saqlandi. Diqqat: ${res.warnings.join(" ")}`);
+      } else {
+        onClose();
+      }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Xatolik");
+      const msg = e instanceof Error ? e.message : "Xatolik";
+      setNeedOverpay(msg.includes("ortiqcha to'lovni tasdiqlang"));
+      setError(msg);
     } finally {
       setSaving(false);
     }
   }
 
   async function trash() {
+    if (saving) return;
     setSaving(true);
     setError("");
     try {
       await postJson(`/api/moliya/tranzaksiya/${p.id}/trash`, { reason: trashReason || undefined });
+      // onTrashed bo'lsa - chaqiruvchi o'zi "Qaytarish"li toast ko'rsatadi
+      if (onTrashed) onTrashed(p);
+      else toast.success(`${p.number} korzinaga yuborildi`);
       onClose();
       router.refresh();
     } catch (e) {
@@ -197,6 +352,9 @@ export function EditPaymentModal({
         </span>
       }
       onClose={onClose}
+      busy={saving}
+      onSubmit={canWrite ? (trashReason !== null ? trash : save) : undefined}
+      error={error}
       footer={
         trashReason !== null ? (
           <div className="space-y-2">
@@ -208,39 +366,33 @@ export function EditPaymentModal({
               className={inputClass}
             />
             <div className="flex justify-end gap-2">
-              <button onClick={() => setTrashReason(null)} className="px-4 py-2 rounded-xl border border-border text-sm font-semibold">
+              <button type="button" onClick={() => setTrashReason(null)} disabled={saving} className="btn-soft">
                 Bekor qilish
               </button>
-              <button onClick={trash} disabled={saving} className="px-4 py-2 rounded-xl bg-danger text-white text-sm font-semibold disabled:opacity-50">
-                Korzinaga yuborish
+              <button type="submit" aria-busy={saving} disabled={saving} className="btn-danger">
+                <Archive size={14} aria-hidden /> Korzinaga yuborish
               </button>
             </div>
           </div>
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex gap-2">
-              <button
-                onClick={() => onReceipt(p)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border text-sm font-semibold hover:bg-gray-50"
-              >
-                <Printer size={14} /> Chek
+              <button type="button" onClick={() => onReceipt(p)} className="btn-soft">
+                <Printer size={14} aria-hidden /> Chek
               </button>
               {canWrite && !locked && (
-                <button
-                  onClick={() => setTrashReason("")}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-danger/30 text-danger text-sm font-semibold hover:bg-danger/5"
-                >
-                  <Trash2 size={14} /> Korzinaga
+                <button type="button" onClick={() => setTrashReason("")} className="btn-soft text-warning" title="Operatsiya Korzinaga o'tadi, keyin tiklash mumkin">
+                  <Archive size={14} aria-hidden /> Korzinaga
                 </button>
               )}
             </div>
             <div className="flex gap-2">
-              <button onClick={onClose} className="px-4 py-2 rounded-xl border border-border text-sm font-semibold hover:bg-gray-50">
-                Yopish
+              <button type="button" onClick={onClose} disabled={saving} className="btn-soft">
+                {canWrite ? "Bekor qilish" : "Yopish"}
               </button>
               {canWrite && (
-                <button onClick={save} disabled={saving} className="btn-primary">
-                  {saving ? "Saqlanmoqda..." : "Saqlash"}
+                <button type="submit" aria-busy={saving} disabled={saving} className="btn-primary">
+                  Saqlash
                 </button>
               )}
             </div>
@@ -280,7 +432,7 @@ export function EditPaymentModal({
           </div>
         )}
         <div className="grid sm:grid-cols-2 gap-3">
-          <Field label={`Summa (${currency})`}>
+          <Field label={`Summa (${currency})`} required>
             <MoneyInput value={amount} onChange={setAmount} decimals={currency !== "UZS"} className={inputClass} disabled={locked || readOnly} ariaLabel="Summa" />
           </Field>
           <Field label="Holat" hint="Faqat tasdiqlangani balansga kiradi">
@@ -293,7 +445,7 @@ export function EditPaymentModal({
           </Field>
         </div>
         <div className="grid sm:grid-cols-2 gap-3">
-          <Field label={p.dir === "TRANSFER" ? "Qaysi hisobdan" : "Hisob"}>
+          <Field label={p.dir === "TRANSFER" ? "Qaysi hisobdan" : "Hisob"} required>
             <Select value={accountId} onChange={setAccountId} disabled={locked || readOnly} options={accountOpts} />
           </Field>
           {p.dir === "TRANSFER" ? (
@@ -329,6 +481,8 @@ export function EditPaymentModal({
                 onChange={(v) => {
                   setCounterpartyId(v);
                   if (v) setCounterpartyName("");
+                  // Boshqa mijozga o'tsa, eski buyurtma bog'lanishi uziladi
+                  if (v !== (p.counterpartyId ?? "")) setOrderId("");
                 }}
                 options={options.counterparties.map((c) => ({ value: c.id, label: c.name }))}
                 placeholder="- tanlanmagan -"
@@ -339,11 +493,19 @@ export function EditPaymentModal({
                 ariaLabel="Kontragent"
               />
             </Field>
+            {kind === "IN" && (orderClientId || p.orderId) && (
+              <Field
+                label="Buyurtma"
+                hint="Kirim shu buyurtma uchun to'lov sifatida hisoblanadi (mijoz qarzi kamayadi)"
+              >
+                <Select value={orderId} onChange={setOrderId} options={orderOpts} placeholder="- buyurtmaga bog'lanmagan -" disabled={locked || readOnly} />
+              </Field>
+            )}
           </>
         )}
         <div className="grid grid-cols-2 gap-3">
           <Field label="Sana">
-            <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputClass} />
+            <DatePicker value={date} onChange={setDate} />
           </Field>
           <Field label="Vaqt">
             <input type="time" value={time} onChange={(e) => setTime(e.target.value)} className={inputClass} />
@@ -379,14 +541,40 @@ export function EditPaymentModal({
           <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={2} className={inputClass} />
         </Field>
         <div className="text-xs text-ink-soft space-y-0.5">
+          <p className="flex flex-wrap gap-x-3 gap-y-0.5">
+            {p.counterpartyId && p.counterpartyName && (
+              <span>
+                Kontragent:{" "}
+                <EntityLink href={counterpartyHref(p.counterpartyId, p.counterpartyType)} className="font-semibold text-primary">
+                  {p.counterpartyName}
+                </EntityLink>
+              </span>
+            )}
+            {p.orderId && p.orderNumber && (
+              <span>
+                Buyurtma:{" "}
+                <EntityLink href={`/buyurtmalar/${p.orderId}`} className="font-semibold text-primary">
+                  {p.orderNumber}
+                </EntityLink>
+              </span>
+            )}
+            {p.accountId && p.accountName && (
+              <span>
+                Hisob:{" "}
+                <EntityLink href={`/moliya/hisoblar/${p.accountId}`} className="font-semibold text-primary">
+                  {p.accountName}
+                </EntityLink>
+              </span>
+            )}
+          </p>
           <p>
             Manba: {paymentSourceLabel[p.sourceType as keyof typeof paymentSourceLabel] ?? p.sourceType}
-            {p.orderNumber && ` - ${p.orderNumber}`} · Kiritgan: {p.createdByName ?? "-"}
+            {" "}· Kiritgan: {p.createdByName ?? "-"}
           </p>
           {p.recurrence && (
             <p>
               Takroriy: {recurrenceLabel[p.recurrence as RecurrenceInterval] ?? p.recurrence}
-              {p.recurrenceNextOn && `, keyingisi ${p.recurrenceNextOn}`}
+              {p.recurrenceNextOn && `, keyingisi ${formatDate(p.recurrenceNextOn)}`}
             </p>
           )}
           {p.attachment && (
@@ -395,7 +583,13 @@ export function EditPaymentModal({
             </a>
           )}
         </div>
-        {error && <p className="text-sm text-danger" role="alert">{error}</p>}
+        {needOverpay && (
+          <label className="flex items-center gap-2 text-sm font-semibold">
+            <input type="checkbox" checked={overpayOk} onChange={(e) => setOverpayOk(e.target.checked)} />
+            Ortiqcha to&apos;lovni tasdiqlayman
+          </label>
+        )}
+        {notice && <p className="text-sm rounded-xl border border-warning/40 bg-warning/5 px-3 py-2" role="status">{notice}</p>}
       </fieldset>
     </Overlay>
   );
@@ -425,6 +619,7 @@ export function BatchEditModal({
   const keep = { value: "", label: "- o'zgartirmaslik -" };
 
   async function apply() {
+    if (saving) return;
     const updates: Record<string, string> = {};
     if (status) updates.status = status;
     if (department) updates.department = department;
@@ -436,6 +631,7 @@ export function BatchEditModal({
     setError("");
     try {
       await postJson("/api/moliya/tranzaksiya/batch", { ids, updates });
+      toast.success(`${ids.length} ta operatsiya o'zgartirildi`);
       onDone();
       onClose();
       router.refresh();
@@ -451,13 +647,16 @@ export function BatchEditModal({
       title={`Ommaviy tahrirlash: ${ids.length} ta`}
       onClose={onClose}
       size="max-w-md"
+      busy={saving}
+      onSubmit={apply}
+      error={error}
       footer={
         <div className="flex justify-end gap-2">
-          <button onClick={onClose} className="px-4 py-2 rounded-xl border border-border text-sm font-semibold">
+          <button type="button" onClick={onClose} disabled={saving} className="btn-soft">
             Bekor qilish
           </button>
-          <button onClick={apply} disabled={saving} className="btn-primary">
-            {saving ? "Saqlanmoqda..." : "Qo'llash"}
+          <button type="submit" aria-busy={saving} disabled={saving} className="btn-primary">
+            Qo&apos;llash
           </button>
         </div>
       }
@@ -488,7 +687,6 @@ export function BatchEditModal({
         <Field label="To'lov usuli">
           <Select value={method} onChange={setMethod} options={[keep, ...Object.entries(paymentMethodLabel).map(([value, label]) => ({ value, label }))]} />
         </Field>
-        {error && <p className="text-sm text-danger" role="alert">{error}</p>}
       </div>
     </Overlay>
   );
@@ -514,11 +712,11 @@ export function ReceiptModal({ payment: p, onClose }: { payment: PaymentRow; onC
       className="receipt-print"
       footer={
         <div className="flex justify-end gap-2">
-          <button onClick={onClose} className="px-4 py-2 rounded-xl border border-border text-sm font-semibold">
+          <button type="button" onClick={onClose} className="btn-soft">
             Yopish
           </button>
-          <button onClick={() => window.print()} className="btn-primary">
-            <Printer size={14} /> Chop etish
+          <button type="button" onClick={() => window.print()} className="btn-primary">
+            <Printer size={14} aria-hidden /> Chop etish
           </button>
         </div>
       }
@@ -528,14 +726,14 @@ export function ReceiptModal({ payment: p, onClose }: { payment: PaymentRow; onC
           <p className="text-xs uppercase tracking-widest text-ink-soft">OneShop</p>
           <p className="text-lg font-bold">{p.receipt}</p>
           <p className="text-xs text-ink-soft">
-            {p.number} · {p.dateOnly} {p.time}
+            {p.number} · {formatDate(p.dateOnly)} {p.time}
           </p>
         </div>
         <div className="flex justify-center gap-2">
           <DirBadge dir={p.dir} />
           <StatusBadge status={p.status} />
         </div>
-        <p className={cn("text-center text-2xl font-bold tabular-nums", p.dir === "IN" ? "text-success" : p.dir === "OUT" ? "text-danger" : "text-blue-600")}>
+        <p className={cn("text-center text-2xl font-bold tabular-nums", p.dir === "IN" ? "text-success" : p.dir === "OUT" ? "text-danger" : "text-ink")}>
           {p.dir === "IN" ? "+" : p.dir === "OUT" ? "-" : ""}
           {formatMoney(p.amount, p.currency)}
         </p>
@@ -544,7 +742,23 @@ export function ReceiptModal({ payment: p, onClose }: { payment: PaymentRow; onC
           {p.dir === "TRANSFER" && <Row label="Qabul qiluvchi" value={p.targetAccountName ?? "-"} />}
           {p.targetAmount !== null && p.targetCurrency && <Row label="Tushgan summa" value={formatMoney(p.targetAmount, p.targetCurrency)} />}
           {p.categoryName && <Row label="Kategoriya" value={p.subcategoryName ? `${p.categoryName} / ${p.subcategoryName}` : p.categoryName} />}
-          {p.counterpartyName && <Row label="Kontragent" value={p.counterpartyName} />}
+          {p.counterpartyName && (
+            <Row
+              label="Kontragent"
+              value={
+                p.counterpartyId ? (
+                  <EntityLink href={counterpartyHref(p.counterpartyId, p.counterpartyType)} className="print:no-underline">
+                    {p.counterpartyName}
+                  </EntityLink>
+                ) : (
+                  p.counterpartyName
+                )
+              }
+            />
+          )}
+          {p.orderId && p.orderNumber && (
+            <Row label="Buyurtma" value={<EntityLink href={`/buyurtmalar/${p.orderId}`}>{p.orderNumber}</EntityLink>} />
+          )}
           <Row label="To'lov usuli" value={paymentMethodLabel[p.paymentMethod]} />
           {p.department && <Row label="Bo'lim" value={p.department} />}
           {p.project && <Row label="Loyiha" value={p.project} />}

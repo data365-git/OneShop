@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { handleError, jsonOk, requireApiPermission } from "@/lib/api";
+import { handleError, jsonErr, jsonOk, requireApiPermission } from "@/lib/api";
 
 const Body = z.object({
   creditLimit: z.number().min(0),
@@ -16,6 +16,10 @@ export async function PUT(
     const session = await requireApiPermission("clients.write");
     const { id } = await params;
     const body = Body.parse(await req.json());
+
+    // Faqat mavjud, arxivda bo'lmagan MIJOZ uchun (boshqa tur yoki noma'lum id emas)
+    const client = await prisma.counterparty.findUnique({ where: { id }, select: { type: true, deletedAt: true } });
+    if (!client || client.deletedAt || client.type !== "CLIENT") return jsonErr("Mijoz topilmadi", 404);
 
     const profile = await prisma.clientProfile.upsert({
       where: { counterpartyId: id },

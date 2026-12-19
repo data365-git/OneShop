@@ -17,6 +17,7 @@ export type OrderColumnKey = (typeof ORDER_COLUMNS)[number]["key"];
 export const ORDER_SORTS = [
   { key: "new", label: "Avval yangilari" },
   { key: "old", label: "Avval eskilari" },
+  { key: "upd", label: "Oxirgi o'zgargan" },
   { key: "sum_desc", label: "Summa: kattadan kichikka" },
   { key: "sum_asc", label: "Summa: kichikdan kattaga" },
 ];

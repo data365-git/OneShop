@@ -18,6 +18,8 @@ import {
   Table2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { EXPORT_ALL_SIZE } from "@/lib/page-size";
+import { useDialog } from "@/components/use-dialog";
 import { hiddenKeys, orderedKeys, readPrefs, usePagePrefs, writePrefs } from "@/lib/page-settings";
 
 export interface PageSettingsConfig {
@@ -46,7 +48,7 @@ const VIEW_ICON = { table: Table2, cards: LayoutGrid, kanban: KanbanSquare, cale
 const SEG = "flex gap-1 p-1 rounded-xl bg-panel-2 border border-border";
 const segBtn = (on: boolean) =>
   cn(
-    "flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors",
+    "flex-1 inline-flex items-center justify-center gap-1.5 min-h-8 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors",
     on ? "bg-panel text-ink shadow-sm" : "text-ink-soft hover:text-ink"
   );
 
@@ -71,6 +73,25 @@ export function PageTableStyle({ pageKey }: { pageKey: string }) {
   return <style>{css}</style>;
 }
 
+// Katak matni: blok elementlar (div, p, br) orasiga bo'shliq - "14.12.2026" va
+// "18:21" ikki qatorda bo'lsa Excel'da yopishib qolmasin
+function cellText(el: Element): string {
+  const c = el.cloneNode(true) as Element;
+  c.querySelectorAll("br, div, p, li").forEach((n) => n.after(" "));
+  return c.textContent ?? "";
+}
+
+// Hamma qatori bo'sh ustun (masalan "Amallar" - faqat tugmalar) Excel'ga tushmaydi
+function dropEmptyColumns(rows: (string | number)[][]): (string | number)[][] {
+  if (rows.length < 2) return rows;
+  const width = rows[0].length;
+  const keep = Array.from({ length: width }, (_, i) => i).filter((i) =>
+    rows.slice(1).some((r) => r.length === width && r[i] !== "" && r[i] !== undefined)
+  );
+  if (keep.length === width) return rows;
+  return rows.map((r) => (r.length === width ? keep.map((i) => r[i]) : r));
+}
+
 function cellValue(text: string): string | number {
   const t = text.replace(/\s+/g, " ").trim();
   // "1 046 669 so'm", "+3 823 756 so'm", "-12 000" - Excel'da son bo'lib tushsin
@@ -82,28 +103,118 @@ function cellValue(text: string): string | number {
   return t;
 }
 
-async function exportExcel(pageKey: string, title: string) {
-  const table = document.querySelector(`table[data-page-table="${pageKey}"]`);
-  if (!table) return false;
+function tableRows(table: Element): (string | number)[][] {
   const rows: (string | number)[][] = [];
   table.querySelectorAll("tr").forEach((tr) => {
     const cells = Array.from(tr.children) as HTMLElement[];
     const row = cells
       .filter((c) => getComputedStyle(c).display !== "none" && !c.hasAttribute("data-noexport"))
-      .map((c) => (tr.parentElement?.tagName === "THEAD" ? c.innerText.trim() : cellValue(c.innerText)));
+      .map((c) =>
+        tr.parentElement?.tagName === "THEAD" ? (c.textContent ?? "").replace(/\s+/g, " ").trim() : cellValue(c.innerText)
+      );
     if (row.some((v) => v !== "")) rows.push(row);
   });
-  if (rows.length === 0) return false;
+  return dropEmptyColumns(rows);
+}
+
+const norm = (t: string) => t.replace(/\s+/g, " ").trim();
+
+// Ekrandagi (ko'rinadigan) ustun sarlavhalari - yashirilgan ustunlar tushmaydi
+function visibleLabels(table: Element): string[] {
+  const head = table.querySelector("thead tr");
+  if (!head) return [];
+  return (Array.from(head.children) as HTMLElement[])
+    .filter((c) => getComputedStyle(c).display !== "none" && !c.hasAttribute("data-noexport"))
+    // textContent, innerText emas: innerText CSS (uppercase) ni qo'llaydi va
+    // serverdan olingan nusxadagi sarlavha bilan mos kelmay qoladi
+    .map((c) => norm(c.textContent ?? ""));
+}
+
+// Serverdan olingan (DOM'ga qo'yilmagan) jadvaldan - faqat ekrandagi ko'rinadigan
+// ustunlar va ularning tartibida. Ustun sarlavha matni bo'yicha topiladi
+// (takror sarlavha - nechanchi uchrashi bo'yicha). Topilmasa - null.
+function remoteRows(table: Element, labels: string[]): (string | number)[][] | null {
+  const head = table.querySelector("thead tr");
+  if (!head || labels.length === 0) return null;
+  const heads = Array.from(head.children).map((c) => norm(c.textContent ?? ""));
+  const seen = new Map<string, number>();
+  const idx: number[] = [];
+  for (const l of labels) {
+    const nth = seen.get(l) ?? 0;
+    seen.set(l, nth + 1);
+    let found = -1;
+    let count = 0;
+    for (let i = 0; i < heads.length; i++) {
+      if (heads[i] === l && count++ === nth) {
+        found = i;
+        break;
+      }
+    }
+    if (found < 0) return null;
+    idx.push(found);
+  }
+  const rows: (string | number)[][] = [labels];
+  table.querySelectorAll("tbody tr, tfoot tr").forEach((tr) => {
+    const cells = Array.from(tr.children) as HTMLElement[];
+    const row =
+      cells.length === heads.length
+        ? idx.map((i) => cellValue(cellText(cells[i])))
+        : cells.filter((c) => !c.hasAttribute("data-noexport")).map((c) => cellValue(cellText(c)));
+    if (row.some((v) => v !== "")) rows.push(row);
+  });
+  return dropEmptyColumns(rows);
+}
+
+// Sahifalangan ro'yxatda joriy URL `size=all` bilan qayta so'raladi (server
+// qattiq qopqoq bilan hamma qatorni qaytaradi) va undagi jadval o'qiladi.
+async function fetchAllTables(pageKey: string): Promise<Element[] | null> {
+  const url = new URL(window.location.href);
+  url.searchParams.set("size", "all");
+  url.searchParams.delete("page");
+  const res = await fetch(url.toString(), { credentials: "same-origin", headers: { Accept: "text/html" } });
+  if (!res.ok) return null;
+  const doc = new DOMParser().parseFromString(await res.text(), "text/html");
+  const tables = Array.from(doc.querySelectorAll(`table[data-page-table="${pageKey}"]`));
+  return tables.length > 0 ? tables : null;
+}
+
+// Sahifada nechta jadval bo'lsa (masalan Hisobotlar) - har biri alohida varaq
+// (`data-sheet` - varaq nomi). `all` - ro'yxat sahifalangan: barcha filtrlangan
+// qatorlar yuklanadi; bo'lmasa joriy sahifa bilan cheklanib "fallback" qaytadi.
+async function exportExcel(pageKey: string, title: string, all: boolean): Promise<"ok" | "fallback" | "empty"> {
+  const tables = Array.from(document.querySelectorAll(`table[data-page-table="${pageKey}"]`));
+  if (tables.length === 0) return "empty";
+  let remote: (string | number)[][][] | null = null;
+  if (all) {
+    try {
+      const fetched = await fetchAllTables(pageKey);
+      if (fetched && fetched.length >= tables.length) {
+        const rs = tables.map((t, i) => remoteRows(fetched[i], visibleLabels(t)));
+        if (rs.every((r): r is (string | number)[][] => !!r)) remote = rs;
+      }
+    } catch {
+      remote = null;
+    }
+  }
+  const sheets = tables
+    .map((t, i) => ({
+      name: (t as HTMLElement).dataset.sheet || (tables.length > 1 ? `${title} ${i + 1}` : title),
+      rows: remote ? remote[i] : tableRows(t),
+    }))
+    .filter((s) => s.rows.length > 0);
+  if (sheets.length === 0) return "empty";
   const XLSX = await import("xlsx");
-  const ws = XLSX.utils.aoa_to_sheet(rows);
-  ws["!cols"] = rows[0].map((_, i) => ({
-    wch: Math.min(40, Math.max(8, ...rows.map((r) => String(r[i] ?? "").length + 2))),
-  }));
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, title.slice(0, 31) || "Ro'yxat");
+  for (const sh of sheets) {
+    const ws = XLSX.utils.aoa_to_sheet(sh.rows);
+    ws["!cols"] = sh.rows[0].map((_, i) => ({
+      wch: Math.min(40, Math.max(8, ...sh.rows.map((r) => String(r[i] ?? "").length + 2))),
+    }));
+    XLSX.utils.book_append_sheet(wb, ws, sh.name.replace(/[\\/?*[\]:]/g, " ").slice(0, 31) || "Ro'yxat");
+  }
   const day = new Date().toISOString().slice(0, 10);
   XLSX.writeFile(wb, `${title.toLowerCase().replace(/[^a-z0-9'-]+/gi, "-")}-${day}.xlsx`);
-  return true;
+  return all && !remote ? "fallback" : "ok";
 }
 
 export default function PageSettings({
@@ -126,6 +237,11 @@ export default function PageSettings({
   const [found, setFound] = useState<{ key: string; label: string }[]>([]);
   const [drag, setDrag] = useState<string | null>(null);
   const [note, setNote] = useState("");
+  // Ro'yxat sahifalangan bo'lsa Excel barcha filtrlangan qatorlarni oladi (jami - belgi uchun)
+  const [paged, setPaged] = useState(false);
+  const [total, setTotal] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const { alert, Dialog } = useDialog();
   const box = useRef<HTMLDivElement>(null);
 
   const cols = columns ?? found;
@@ -168,6 +284,12 @@ export default function PageSettings({
 
   function toggleOpen() {
     if (!open && !columns) setFound(domColumns(pageKey));
+    if (!open) {
+      const pg = document.querySelector<HTMLElement>("[data-pagination]");
+      setPaged(!!pg);
+      const t = Number(pg?.dataset.total);
+      setTotal(pg && Number.isFinite(t) && t > 0 ? t : null);
+    }
     setNote("");
     setOpen(!open);
   }
@@ -212,9 +334,21 @@ export default function PageSettings({
   }
 
   async function onExport() {
-    const ok = await exportExcel(pageKey, title);
-    if (ok) setOpen(false);
-    else setNote("Bu ko'rinishda eksport qilinadigan jadval yo'q - «Jadval» ko'rinishiga o'ting.");
+    if (busy) return;
+    setBusy(true);
+    try {
+      const res = await exportExcel(pageKey, title, paged);
+      if (res === "empty") {
+        setNote("Bu ko'rinishda eksport qilinadigan jadval yo'q - «Jadval» ko'rinishiga o'ting.");
+        return;
+      }
+      setOpen(false);
+      if (res === "fallback") {
+        alert("Barcha qatorlarni olib bo'lmadi - Excel faylga faqat shu sahifadagi qatorlar yozildi. Qayta urinib ko'ring.", "Excel");
+      }
+    } finally {
+      setBusy(false);
+    }
   }
 
   function onPrint() {
@@ -227,6 +361,7 @@ export default function PageSettings({
   return (
     <div className="relative" ref={box} data-print-hide>
       <PageTableStyle pageKey={pageKey} />
+      {Dialog}
       <button
         type="button"
         onClick={toggleOpen}
@@ -315,12 +450,12 @@ export default function PageSettings({
                       }}
                       onDragEnd={() => setDrag(null)}
                       className={cn(
-                        "flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-panel-2 text-[13px]",
+                        "flex items-center gap-2 px-2 py-0.5 rounded-lg hover:bg-panel-2 text-[13px]",
                         drag === key && "opacity-50"
                       )}
                     >
                       {canReorder && <GripVertical size={14} className="text-ink-soft cursor-grab shrink-0" />}
-                      <label className="flex items-center gap-2 flex-1 min-w-0 cursor-pointer">
+                      <label className="flex items-center gap-2 flex-1 min-w-0 min-h-8 cursor-pointer">
                         <input type="checkbox" checked={!hidden.includes(key)} onChange={() => toggleCol(key)} className="accent-primary" />
                         <span className="truncate">{c.label}</span>
                       </label>
@@ -330,19 +465,19 @@ export default function PageSettings({
                             type="button"
                             disabled={i === 0}
                             onClick={() => move(key, i - 1)}
-                            className="w-6 h-6 grid place-items-center rounded-md text-ink-soft hover:bg-panel hover:text-ink disabled:opacity-30"
-                            aria-label="Yuqoriga"
+                            className="w-8 h-8 grid place-items-center rounded-md text-ink-soft hover:bg-panel hover:text-ink disabled:opacity-30"
+                            aria-label={`Yuqoriga: ${c.label}`}
                           >
-                            <ArrowUp size={13} />
+                            <ArrowUp size={14} aria-hidden />
                           </button>
                           <button
                             type="button"
                             disabled={i === order.length - 1}
                             onClick={() => move(key, i + 1)}
-                            className="w-6 h-6 grid place-items-center rounded-md text-ink-soft hover:bg-panel hover:text-ink disabled:opacity-30"
-                            aria-label="Pastga"
+                            className="w-8 h-8 grid place-items-center rounded-md text-ink-soft hover:bg-panel hover:text-ink disabled:opacity-30"
+                            aria-label={`Pastga: ${c.label}`}
                           >
-                            <ArrowDown size={13} />
+                            <ArrowDown size={14} aria-hidden />
                           </button>
                         </span>
                       )}
@@ -355,7 +490,13 @@ export default function PageSettings({
 
           <div className="pt-2 border-t border-border space-y-0.5">
             <MenuItem icon={<FileSpreadsheet size={15} />} onClick={onExport}>
-              Excel ga yuklab olish
+              {busy
+                ? "Tayyorlanmoqda..."
+                : paged && total
+                  ? total > EXPORT_ALL_SIZE
+                    ? `Excel ga yuklab olish (dastlabki ${EXPORT_ALL_SIZE} qator)`
+                    : `Excel ga yuklab olish (barcha ${total} qator)`
+                  : "Excel ga yuklab olish"}
             </MenuItem>
             <MenuItem icon={<Printer size={15} />} onClick={onPrint}>
               Chop etish

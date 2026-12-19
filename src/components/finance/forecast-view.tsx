@@ -1,13 +1,18 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { createPortal, flushSync } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, CalendarClock, Check, Pencil, Plus, Printer, RotateCcw, Trash2, X } from "lucide-react";
-import { cn, formatMoney } from "@/lib/utils";
+import { cn, formatDate, formatMoney } from "@/lib/utils";
+import { toast } from "@/components/toast";
+import EmptyState from "@/components/empty-state";
+import { startNavProgress } from "@/components/nav-progress";
+import { tashkentToday } from "@/lib/finance-core";
 import { useDialog } from "@/components/use-dialog";
 import MoneyInput from "@/components/money-input";
+import DatePicker from "@/components/date-picker";
 import {
   deficitAdvice,
   monthLabel,
@@ -17,7 +22,8 @@ import {
   type WhatIf,
 } from "@/lib/forecast-core";
 import type { BudgetView, ForecastData, PlannedView } from "@/lib/budget";
-import type { FinanceCategoryOption } from "@/lib/finance-options";
+import type { FinanceCategoryOption, FinanceOptions } from "@/lib/finance-options";
+import PaymentModal, { type PaymentPreset } from "./payment-modal";
 import { Overlay } from "./modals";
 import { Field, inputClass, postJson } from "./ui";
 import Select, { NativeSelect } from "@/components/select";
@@ -37,10 +43,13 @@ export default function ForecastView({
   data,
   categories,
   canWrite,
+  options,
 }: {
   data: ForecastData;
   categories: FinanceCategoryOption[];
   canWrite: boolean;
+  /** "To'landi" to'lov oynasi uchun (hisoblar, kontragentlar...) */
+  options?: FinanceOptions;
 }) {
   const router = useRouter();
   const cur = data.currency;
@@ -49,6 +58,7 @@ export default function ForecastView({
   const [to, setTo] = useState("");
   const [showWarnings, setShowWarnings] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [navPending, startTransition] = useTransition();
 
   const p = useMemo(() => project(data, w), [data, w]);
   const base = useMemo(() => project(data), [data]);
@@ -64,8 +74,13 @@ export default function ForecastView({
       if (v === null) sp.delete(k);
       else sp.set(k, v);
     }
-    router.push(`/moliya/prognoz?${sp}`);
+    startNavProgress();
+    startTransition(() => router.push(`/moliya/prognoz?${sp}`));
   };
+
+  // Muddati o'tgan rejalangan to'lovlar - sahifa tepasida ko'rinadi
+  const todayStr = tashkentToday();
+  const overduePlanned = data.planned.filter((x) => x.status === "PLANNED" && x.dueDate < todayStr);
 
   const warnings = [
     !data.budget && { text: `${data.year} yil uchun byudjet yo'q - xarajat rejasi 0 deb olindi`, href: `/moliya/byudjet?year=${data.year}`, link: "Byudjet yaratish" },
@@ -111,7 +126,17 @@ export default function ForecastView({
   }
 
   return (
-    <div>
+    <div className={cn(navPending && "opacity-60 pointer-events-none transition-opacity")} aria-busy={navPending || undefined}>
+      {overduePlanned.length > 0 && (
+        <div role="alert" className="panel mb-3 px-4 py-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-danger/40 bg-danger/5 text-sm">
+          <AlertTriangle size={16} className="text-danger shrink-0" aria-hidden />
+          <span className="font-semibold text-danger">Muddati o&apos;tgan rejalangan to&apos;lov: {overduePlanned.length} ta</span>
+          <span className="text-ink-soft truncate">{overduePlanned.slice(0, 2).map((x) => x.title).join(", ")}{overduePlanned.length > 2 ? "..." : ""}</span>
+          <a href="#rejalangan" className="ml-auto font-semibold text-primary hover:underline">
+            Ko&apos;rish va to&apos;landi deb belgilash
+          </a>
+        </div>
+      )}
       {/* Yil + «Filtrlar» (versiya, valyuta, oylar) + ogohlantirish va chop etish */}
       <div className="flex flex-wrap items-center gap-2 mb-3">
         <div className="flex items-center gap-1">
@@ -119,10 +144,11 @@ export default function ForecastView({
             <button
               key={y}
               type="button"
+              aria-pressed={y === data.year}
               onClick={() => go({ year: String(y), budget: null })}
               className={cn(
                 "px-3 py-1.5 rounded-lg text-[13px] font-semibold transition-colors",
-                y === data.year ? "bg-[#0f172a] text-white dark:bg-slate-800 dark:text-[#0f172a]" : "text-slate-600 hover:text-ink hover:bg-slate-100"
+                y === data.year ? "bg-ink text-panel" : "text-ink-soft hover:text-ink hover:bg-panel-2"
               )}
             >
               {y}
@@ -130,19 +156,29 @@ export default function ForecastView({
           ))}
         </div>
         <FilterButton open={filtersOpen} activeCount={chips.length} onToggle={() => setFiltersOpen((o) => !o)} />
+        {/* Rejalangan to'lovlar sahifa oxirida - tepadan bir bosishda o'tish */}
+        <a
+          href="#rejalangan"
+          className="inline-flex items-center gap-1.5 min-h-8 px-3 rounded-lg border border-border text-[13px] font-semibold text-ink hover:bg-panel-2"
+        >
+          <CalendarClock size={14} aria-hidden /> Rejalangan to&apos;lovlar
+          {data.planned.filter((x) => x.status === "PLANNED").length > 0 && (
+            <span className="tabular-nums text-ink-soft">({data.planned.filter((x) => x.status === "PLANNED").length})</span>
+          )}
+        </a>
         <div className="flex-1" />
         {warnings.length > 0 && (
           <button
+            type="button"
             onClick={() => setShowWarnings((v) => !v)}
             className={cn("btn-soft", showWarnings && "bg-amber-50")}
             aria-expanded={showWarnings}
-            title="Ogohlantirishlar"
           >
-            <AlertTriangle size={15} className="text-amber-600" /> {warnings.length}
+            <AlertTriangle size={15} className="text-amber-600" aria-hidden /> Ogohlantirishlar ({warnings.length})
           </button>
         )}
-        <button onClick={printReport} className="btn-soft">
-          <Printer size={15} /> PDF / chop etish
+        <button type="button" onClick={printReport} className="btn-soft">
+          <Printer size={15} aria-hidden /> PDF / chop etish
         </button>
       </div>
       {filtersOpen ? (
@@ -231,7 +267,7 @@ export default function ForecastView({
 
       {data.budget && data.budgets.length > 1 && <CompareVersions data={data} />}
 
-      <PlannedManager data={data} categories={categories} canWrite={canWrite} />
+      <PlannedManager data={data} categories={categories} canWrite={canWrite} options={options} />
 
       {printing && createPortal(<ForecastReport data={data} p={p} advice={advice} whatIf={whatIfOn ? w : null} />, document.body)}
     </div>
@@ -399,16 +435,16 @@ function WhatIfPanel({
   return (
     <section className="panel p-5">
       <div className="flex items-center justify-between mb-2">
-        <h3 className="font-bold text-[15px]">Agar...</h3>
-        <button onClick={() => setW({ ...NO_WHAT_IF, fromMonth: months[0] ?? "" })} className="text-xs font-semibold text-ink-soft inline-flex items-center gap-1 hover:text-ink">
-          <RotateCcw size={12} /> Qaytarish
+        <h3 className="font-bold text-[15px]">Stsenariy (agar...)</h3>
+        <button type="button" onClick={() => setW({ ...NO_WHAT_IF, fromMonth: months[0] ?? "" })} className="text-xs font-semibold text-ink-soft inline-flex items-center gap-1 min-h-8 px-1 hover:text-ink">
+          <RotateCcw size={12} aria-hidden /> Qaytarish
         </button>
       </div>
       <p className="text-xs text-ink-soft mb-3">Faqat ekranda hisoblanadi, hech narsa saqlanmaydi.</p>
       <div className="space-y-3">
         <div className="grid grid-cols-[1fr_110px] gap-2">
           <Field label="Qo'shimcha oylik tushum">
-            <MoneyInput value={w.extraIncome ? String(w.extraIncome) : ""} onChange={(v) => setW({ ...w, extraIncome: Number(v) || 0 })} className={inputClass} ariaLabel="Qo'shimcha oylik tushum" placeholder={cur} />
+            <MoneyInput value={w.extraIncome ? String(w.extraIncome) : ""} onChange={(v) => setW({ ...w, extraIncome: Number(v) || 0 })} currency={cur} className={inputClass} ariaLabel="Qo'shimcha oylik tushum" placeholder={cur} />
           </Field>
           <Field label="Qaysi oydan">
             <NativeSelect value={w.fromMonth} onChange={(e) => setW({ ...w, fromMonth: e.target.value })} className={inputClass}>
@@ -577,6 +613,31 @@ function MonthlyTable({ data, rows, cur }: { data: ForecastData; rows: Projectio
               );
             })}
           </tbody>
+          {rows.length > 0 && (
+            <tfoot>
+              <tr className="border-t-2 border-border bg-panel-2 font-bold">
+                <td className="px-4 py-2.5">Jami</td>
+                <td className="px-4 py-2.5 text-right tabular-nums whitespace-nowrap">
+                  {nz(rows.reduce((a, r) => a + (r.actual ? 0 : (byMonth.get(r.month)?.receivables ?? 0) + (r.current ? data.overdueReceivables : 0)), 0), cur)}
+                </td>
+                <td className="px-4 py-2.5 text-right tabular-nums whitespace-nowrap">
+                  {nz(rows.reduce((a, r) => a + (r.actual ? 0 : (byMonth.get(r.month)?.incomePlan ?? 0)), 0), cur)}
+                </td>
+                <td className="px-4 py-2.5 text-right tabular-nums whitespace-nowrap">
+                  {nz(rows.reduce((a, r) => a + (r.actual ? 0 : (byMonth.get(r.month)?.plannedIn ?? 0) - (byMonth.get(r.month)?.plannedOut ?? 0)), 0), cur)}
+                </td>
+                <td className="px-4 py-2.5 text-right tabular-nums whitespace-nowrap text-success">{nz(rows.reduce((a, r) => a + r.income, 0), cur)}</td>
+                <td className="px-4 py-2.5 text-right tabular-nums whitespace-nowrap text-danger">{nz(rows.reduce((a, r) => a + r.expense, 0), cur)}</td>
+                <td className="px-4 py-2.5 text-right tabular-nums whitespace-nowrap">
+                  {(() => {
+                    const net = rows.reduce((a, r) => a + r.income - r.expense, 0);
+                    return <span className={cn(net < 0 && "text-danger")}>{net === 0 ? "-" : `${net < 0 ? "-" : ""}${formatMoney(Math.abs(net), cur)}`}</span>;
+                  })()}
+                </td>
+                <td className="px-4 py-2.5" />
+              </tr>
+            </tfoot>
+          )}
         </table>
       </div>
     </section>
@@ -682,30 +743,35 @@ function CompareVersions({ data }: { data: ForecastData }) {
 
 type PlannedDraft = { id?: string; type: "income" | "expense"; title: string; amount: string; currency: string; dueDate: string; categoryId: string; note: string };
 
-function PlannedManager({ data, categories, canWrite }: { data: ForecastData; categories: FinanceCategoryOption[]; canWrite: boolean }) {
+function PlannedManager({ data, categories, canWrite, options }: { data: ForecastData; categories: FinanceCategoryOption[]; canWrite: boolean; options?: FinanceOptions }) {
   const router = useRouter();
-  const { confirm, alert, Dialog } = useDialog();
+  const { confirm, Dialog } = useDialog();
+  const saveRef = useRef(false);
+  const todayStr = tashkentToday();
   const [status, setStatus] = useState<"all" | "PLANNED" | "PAID" | "CANCELLED">("PLANNED");
   const [draft, setDraft] = useState<PlannedDraft | null>(null);
   const [err, setErr] = useState("");
   const [saving, setSaving] = useState(false);
+  const [payPreset, setPayPreset] = useState<PaymentPreset | null>(null);
   const items = data.planned.filter((p) => status === "all" || p.status === status);
 
-  async function act(fn: () => Promise<unknown>) {
+  async function act(fn: () => Promise<unknown>, done?: string) {
     try {
       await fn();
+      if (done) toast.success(done);
       router.refresh();
     } catch (e) {
-      alert(e instanceof Error ? e.message : "Xatolik");
+      toast.error(e instanceof Error ? e.message : "Xatolik");
     }
   }
 
   async function save() {
-    if (!draft) return;
+    if (!draft || saveRef.current) return;
     const amount = Number(draft.amount);
     if (!draft.title.trim()) return setErr("Nomini kiriting");
     if (!(amount > 0)) return setErr("Summa musbat bo'lishi kerak");
     if (!draft.dueDate) return setErr("Sanani kiriting");
+    saveRef.current = true;
     setSaving(true);
     setErr("");
     try {
@@ -720,11 +786,13 @@ function PlannedManager({ data, categories, canWrite }: { data: ForecastData; ca
       };
       if (draft.id) await postJson(`/api/moliya/rejalangan/${draft.id}`, body, "PATCH");
       else await postJson("/api/moliya/rejalangan", body);
+      toast.success(draft.id ? `"${body.title}" saqlandi` : `"${body.title}" rejaga qo'shildi`);
       setDraft(null);
       router.refresh();
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Xatolik");
     } finally {
+      saveRef.current = false;
       setSaving(false);
     }
   }
@@ -742,7 +810,7 @@ function PlannedManager({ data, categories, canWrite }: { data: ForecastData; ca
     });
 
   return (
-    <section className="panel overflow-hidden mb-4">
+    <section id="rejalangan" className="panel overflow-hidden mb-4 scroll-mt-20">
       {Dialog}
       <div className="p-4 border-b border-border flex flex-wrap items-center justify-between gap-2">
         <div>
@@ -760,19 +828,38 @@ function PlannedManager({ data, categories, canWrite }: { data: ForecastData; ca
           </NativeSelect>
           {canWrite && (
             <button
+              type="button"
               onClick={() => {
                 setErr("");
                 setDraft({ type: "expense", title: "", amount: "", currency: data.currency, dueDate: "", categoryId: "", note: "" });
               }}
               className="btn-primary"
             >
-              <Plus size={15} /> Qo&apos;shish
+              <Plus size={15} aria-hidden /> Yangi rejalangan to&apos;lov
             </button>
           )}
         </div>
       </div>
       {items.length === 0 ? (
-        <p className="p-6 text-sm text-center text-ink-soft">Ro&apos;yxat bo&apos;sh</p>
+        <EmptyState
+          title={status === "PLANNED" ? "Rejada to'lov yo'q" : "Ro'yxat bo'sh"}
+          message="Kelajakdagi aniq bir martalik kirim yoki chiqimni rejalang - u prognozda o'z oyida hisoblanadi"
+          icon={<CalendarClock size={22} />}
+          action={
+            canWrite ? (
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => {
+                  setErr("");
+                  setDraft({ type: "expense", title: "", amount: "", currency: data.currency, dueDate: "", categoryId: "", note: "" });
+                }}
+              >
+                <Plus size={15} aria-hidden /> Qo&apos;shish
+              </button>
+            ) : undefined
+          }
+        />
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-[13px]">
@@ -783,14 +870,19 @@ function PlannedManager({ data, categories, canWrite }: { data: ForecastData; ca
                 <th className="text-left px-4 py-3">Kategoriya</th>
                 <th className="text-right px-4 py-3">Summa</th>
                 <th className="text-left px-4 py-3">Holat</th>
-                {canWrite && <th className="px-4 py-3" />}
+                {canWrite && (
+                  <th className="px-4 py-3">
+                    <span className="sr-only">Amallar</span>
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody>
               {items.map((p) => (
                 <tr key={p.id} className="border-b border-border/50">
-                  <td className={cn("px-4 py-2.5 whitespace-nowrap", p.status === "PLANNED" && p.dueDate.slice(0, 7) < data.currentMonth && "text-danger font-semibold")}>
-                    {p.dueDate.split("-").reverse().join(".")}
+                  <td className={cn("px-4 py-2.5 whitespace-nowrap", p.status === "PLANNED" && p.dueDate < todayStr && "text-danger font-semibold")}>
+                    {formatDate(p.dueDate)}
+                    {p.status === "PLANNED" && p.dueDate < todayStr && <span className="block text-[11px] font-bold">Muddati o&apos;tgan</span>}
                   </td>
                   <td className="px-4 py-2.5">
                     <p className="font-semibold">{p.title}</p>
@@ -803,52 +895,82 @@ function PlannedManager({ data, categories, canWrite }: { data: ForecastData; ca
                   </td>
                   <td className="px-4 py-2.5">
                     <span className={cn("chip", PLANNED_STATUS[p.status].cls)}>{PLANNED_STATUS[p.status].label}</span>
+                    {p.paymentNumber && (
+                      <Link
+                        href={`/moliya/${p.paymentTrashed ? "korzina" : "tranzaksiyalar"}?q=${encodeURIComponent(p.paymentNumber)}`}
+                        className="ml-1.5 text-[11px] text-primary hover:underline"
+                        title={p.paymentTrashed ? "To'lov korzinada - tiklansa reja yana yopiladi" : "Rejani yopgan to'lov"}
+                      >
+                        {p.paymentNumber}
+                        {p.paymentTrashed ? " (korzinada)" : ""}
+                      </Link>
+                    )}
                   </td>
                   {canWrite && (
                     <td className="px-4 py-2.5">
                       <div className="flex items-center justify-end gap-1">
                         {p.status === "PLANNED" && (
                           <>
+                            {options && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setPayPreset({
+                                    kind: p.type === "income" ? "IN" : "OUT",
+                                    amount: p.amount,
+                                    currency: p.currency,
+                                    categoryId: p.categoryId,
+                                    description: p.title,
+                                    plannedPaymentId: p.id,
+                                    title: `To'landi - ${p.title}`,
+                                  })
+                                }
+                                aria-label={`To'landi: ${p.title}`}
+                                title="To'landi - to'lovni kiritish"
+                                className="btn-soft h-8 px-2.5 text-xs text-success"
+                              >
+                                <Check size={14} aria-hidden /> To&apos;landi
+                              </button>
+                            )}
                             <button
-                              onClick={() => act(() => postJson(`/api/moliya/rejalangan/${p.id}`, { status: "PAID" }, "PATCH"))}
-                              aria-label={`To'landi: ${p.title}`}
-                              title="To'landi"
-                              className="p-1.5 rounded-lg hover:bg-success/10 text-success"
-                            >
-                              <Check size={14} />
-                            </button>
-                            <button
-                              onClick={() => act(() => postJson(`/api/moliya/rejalangan/${p.id}`, { status: "CANCELLED" }, "PATCH"))}
+                              type="button"
+                              onClick={async () => {
+                                if (!(await confirm(`"${p.title}" rejasi bekor qilinsinmi? Keyin "Rejaga qaytarish" bilan tiklash mumkin.`, { title: "Rejani bekor qilish", confirmLabel: "Bekor qilish", cancelLabel: "Yo'q", danger: false }))) return;
+                                await act(() => postJson(`/api/moliya/rejalangan/${p.id}`, { status: "CANCELLED" }, "PATCH"), `"${p.title}" bekor qilindi`);
+                              }}
                               aria-label={`Bekor qilish: ${p.title}`}
                               title="Bekor qilish"
-                              className="p-1.5 rounded-lg hover:bg-gray-100 text-ink-soft"
+                              className="w-8 h-8 grid place-items-center rounded-lg hover:bg-panel-2 text-ink-soft"
                             >
-                              <X size={14} />
+                              <X size={14} aria-hidden />
                             </button>
                           </>
                         )}
                         {p.status !== "PLANNED" && (
                           <button
-                            onClick={() => act(() => postJson(`/api/moliya/rejalangan/${p.id}`, { status: "PLANNED" }, "PATCH"))}
+                            type="button"
+                            onClick={() => act(() => postJson(`/api/moliya/rejalangan/${p.id}`, { status: "PLANNED" }, "PATCH"), `"${p.title}" rejaga qaytarildi`)}
                             title="Rejaga qaytarish"
                             aria-label={`Rejaga qaytarish: ${p.title}`}
-                            className="p-1.5 rounded-lg hover:bg-gray-100 text-ink-soft"
+                            className="w-8 h-8 grid place-items-center rounded-lg hover:bg-panel-2 text-ink-soft"
                           >
-                            <RotateCcw size={14} />
+                            <RotateCcw size={14} aria-hidden />
                           </button>
                         )}
-                        <button onClick={() => edit(p)} aria-label={`Tahrirlash: ${p.title}`} className="p-1.5 rounded-lg hover:bg-gray-100 text-ink-soft">
-                          <Pencil size={14} />
+                        <button type="button" onClick={() => edit(p)} title="Tahrirlash" aria-label={`Tahrirlash: ${p.title}`} className="w-8 h-8 grid place-items-center rounded-lg hover:bg-panel-2 text-ink-soft">
+                          <Pencil size={14} aria-hidden />
                         </button>
                         <button
+                          type="button"
                           onClick={async () => {
-                            if (!(await confirm(`"${p.title}" o'chirilsinmi?`))) return;
-                            await act(() => postJson(`/api/moliya/rejalangan/${p.id}`, undefined, "DELETE"));
+                            if (!(await confirm(`"${p.title}" o'chirilsinmi?`, { title: "Rejalangan to'lovni o'chirish", confirmLabel: "O'chirish" }))) return;
+                            await act(() => postJson(`/api/moliya/rejalangan/${p.id}`, undefined, "DELETE"), `"${p.title}" o'chirildi`);
                           }}
+                          title="O'chirish"
                           aria-label={`O'chirish: ${p.title}`}
-                          className="p-1.5 rounded-lg hover:bg-danger/5 text-danger"
+                          className="w-8 h-8 grid place-items-center rounded-lg hover:bg-danger/5 text-danger"
                         >
-                          <Trash2 size={14} />
+                          <Trash2 size={14} aria-hidden />
                         </button>
                       </div>
                     </td>
@@ -856,8 +978,31 @@ function PlannedManager({ data, categories, canWrite }: { data: ForecastData; ca
                 </tr>
               ))}
             </tbody>
+            <tfoot>
+              {[...new Set(items.map((x) => x.currency))].map((c) => {
+                const inn = items.filter((x) => x.currency === c && x.type === "income").reduce((a, x) => a + x.amount, 0);
+                const out = items.filter((x) => x.currency === c && x.type === "expense").reduce((a, x) => a + x.amount, 0);
+                const net = inn - out;
+                return (
+                  <tr key={c} className="border-t-2 border-border bg-panel-2 font-bold">
+                    <td className="px-4 py-2.5" colSpan={3}>
+                      Jami ({c}){inn > 0 && out > 0 ? `: kirim ${formatMoney(inn, c)}, chiqim ${formatMoney(out, c)}` : ""}
+                    </td>
+                    <td className={cn("px-4 py-2.5 text-right tabular-nums whitespace-nowrap", net < 0 ? "text-danger" : "text-success")}>
+                      {net < 0 ? "-" : "+"}
+                      {formatMoney(Math.abs(net), c)}
+                    </td>
+                    <td colSpan={canWrite ? 2 : 1} />
+                  </tr>
+                );
+              })}
+            </tfoot>
           </table>
         </div>
+      )}
+
+      {options && (
+        <PaymentModal open={!!payPreset} onClose={() => setPayPreset(null)} options={options} preset={payPreset} />
       )}
 
       {draft && (
@@ -865,13 +1010,16 @@ function PlannedManager({ data, categories, canWrite }: { data: ForecastData; ca
           title={draft.id ? "Rejalangan to'lovni tahrirlash" : "Yangi rejalangan to'lov"}
           onClose={() => setDraft(null)}
           size="max-w-lg"
+          busy={saving}
+          onSubmit={save}
+          error={err}
           footer={
             <div className="flex justify-end gap-2">
-              <button onClick={() => setDraft(null)} className="btn-soft">
+              <button type="button" onClick={() => setDraft(null)} disabled={saving} className="btn-soft">
                 Bekor qilish
               </button>
-              <button onClick={save} disabled={saving} className="btn-primary">
-                {saving ? "Saqlanmoqda..." : "Saqlash"}
+              <button type="submit" aria-busy={saving} disabled={saving} className="btn-primary">
+                Saqlash
               </button>
             </div>
           }
@@ -884,10 +1032,10 @@ function PlannedManager({ data, categories, canWrite }: { data: ForecastData; ca
               </NativeSelect>
             </Field>
             <Field label="Sana">
-              <input type="date" value={draft.dueDate} onChange={(e) => setDraft({ ...draft, dueDate: e.target.value })} className={inputClass} />
+              <DatePicker value={draft.dueDate} onChange={(v) => setDraft({ ...draft, dueDate: v })} />
             </Field>
             <div className="sm:col-span-2">
-              <Field label="Nomi">
+              <Field label="Nomi" required>
                 <input autoFocus value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} className={inputClass} placeholder="Masalan: Uskuna uchun oldindan to'lov" />
               </Field>
             </div>
@@ -920,7 +1068,6 @@ function PlannedManager({ data, categories, canWrite }: { data: ForecastData; ca
                 <input value={draft.note} onChange={(e) => setDraft({ ...draft, note: e.target.value })} className={inputClass} />
               </Field>
             </div>
-            {err && <p className="sm:col-span-2 text-sm text-danger">{err}</p>}
           </div>
         </Overlay>
       )}

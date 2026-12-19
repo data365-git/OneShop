@@ -1,10 +1,13 @@
+import { parsePageSize } from "@/lib/page-size";
 import Link from "next/link";
 import ClickableRow from "@/components/clickable-row";
 import { prisma } from "@/lib/prisma";
 import { getSession, hasPermission } from "@/lib/auth";
 import PageHeader from "@/components/page-header";
 import SectionTabs from "@/components/section-tabs";
-import { cn, formatMoney, formatDate } from "@/lib/utils";
+import { cn, formatMoney, formatDate, formatPhone } from "@/lib/utils";
+import EmptyState from "@/components/empty-state";
+import { Users } from "lucide-react";
 import { getRoleLabels } from "@/lib/permissions";
 import ListToolbar from "@/components/list-toolbar";
 import Pagination from "@/components/pagination";
@@ -24,7 +27,8 @@ export default async function EmployeesPage({
   const sp = await searchParams;
   const session = await getSession();
   const canPayroll = hasPermission(session, "payroll.read");
-  const pageSize = [20, 50, 100].includes(Number(sp.size)) ? Number(sp.size) : 20;
+  const canWrite = hasPermission(session, "employees.write");
+  const pageSize = parsePageSize(sp.size, [20, 50, 100], 20);
   const pageNum = Math.max(1, Number(sp.page) || 1);
   const holat = sp.holat === "ketgan" || sp.holat === "hammasi" ? sp.holat : "faol";
   function hrefWith(patch: Record<string, string | undefined>) {
@@ -72,7 +76,13 @@ export default async function EmployeesPage({
         counterparty: true,
         user: { select: { username: true, role: true, isActive: true, mustChangePassword: true, lastLoginAt: true, customRole: { select: { label: true } } } },
       },
-      orderBy: sp.sort === "name_desc" ? { counterparty: { name: "desc" } } : { counterparty: { name: "asc" } },
+      orderBy:
+        sp.sort === "name_desc" ? { counterparty: { name: "desc" } }
+        : sp.sort === "new" ? { startDate: { sort: "desc", nulls: "last" } }
+        : sp.sort === "old" ? { startDate: { sort: "asc", nulls: "last" } }
+        : sp.sort === "salary" && canPayroll ? { baseSalary: "desc" }
+        : sp.sort === "login" ? { user: { lastLoginAt: { sort: "desc", nulls: "last" } } }
+        : { counterparty: { name: "asc" } },
       skip: (pageNum - 1) * pageSize,
       take: pageSize,
     }),
@@ -80,19 +90,25 @@ export default async function EmployeesPage({
     getRoleLabels(),
   ]);
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  const cols = canPayroll ? 7 : 6;
 
   return (
     <div>
       <PageHeader
         title="Xodimlar"
         subtitle={`${totalCount} ta xodim`}
-        actions={<AddCounterpartyButton defaultType="EMPLOYEE" lockType label="Xodim qo'shish" title="Yangi xodim" />}
+        actions={canWrite && visible.length > 0 ? <AddCounterpartyButton defaultType="EMPLOYEE" lockType viaStaff label="Xodim qo'shish" title="Yangi xodim" /> : undefined}
       />
       <SectionTabs tabs={STAFF_TABS} />
       <ListToolbar
-        settings={{ pageKey: "xodimlar", title: "Xodimlar", sizes: [20, 50, 100], defaultSize: 20, sorts: [{ key: "name", label: "Ism (A-Z)" }, { key: "name_desc", label: "Ism (Z-A)" }], defaultSort: "name" }}
-        searchPlaceholder="Ism, lavozim, telefon yoki login..."
+        settings={{ pageKey: "xodimlar", title: "Xodimlar", sizes: [20, 50, 100], defaultSize: 20, sorts: [
+          { key: "name", label: "Ism (A-Z)" },
+          { key: "name_desc", label: "Ism (Z-A)" },
+          { key: "new", label: "Yangi kirganlar avval" },
+          { key: "old", label: "Eski xodimlar avval" },
+          ...(canPayroll ? [{ key: "salary", label: "Oyligi ko'pi avval" }] : []),
+          { key: "login", label: "Oxirgi kirgani avval" },
+        ], defaultSort: "name" }}
+        searchPlaceholder="Ism, lavozim, telefon yoki login…"
         selects={[
           {
             key: "holat",
@@ -116,6 +132,23 @@ export default async function EmployeesPage({
       />
 
       <div className="panel overflow-x-auto">
+        {visible.length === 0 ? (
+          sp.q || sp.hisob || holat !== "faol" ? (
+            <EmptyState
+              title="Filtr bo'yicha hech narsa topilmadi"
+              message="Qidiruv yoki filtrlarni o'zgartirib ko'ring"
+              icon={<Users size={22} />}
+              action={<Link href="/xodimlar" className="btn-soft">Filtrni tozalash</Link>}
+            />
+          ) : (
+            <EmptyState
+              title="Xodimlar yo'q"
+              message={canWrite ? "Birinchi xodimni qo'shing" : "Hozircha xodim qo'shilmagan"}
+              icon={<Users size={22} />}
+              action={canWrite ? <AddCounterpartyButton defaultType="EMPLOYEE" lockType viaStaff label="Xodim qo'shish" title="Yangi xodim" /> : undefined}
+            />
+          )
+        ) : (
         <table className="w-full text-[13px]" data-page-table="xodimlar">
           <thead>
             <tr className="text-[11px] tracking-wider font-bold text-ink-soft uppercase border-b border-border bg-panel-2">
@@ -145,7 +178,7 @@ export default async function EmployeesPage({
                       {inactive && <span className="ml-1 chip bg-slate-100 text-slate-600 dark:text-slate-300">Ishdan ketgan</span>}
                     </div>
                   </td>
-                  <td className="px-5 py-3 text-ink-soft whitespace-nowrap">{e.counterparty.phone ?? "-"}</td>
+                  <td className="px-5 py-3 text-ink-soft whitespace-nowrap">{e.counterparty.phone ? <a href={`tel:${e.counterparty.phone}`} className="hover:text-primary">{formatPhone(e.counterparty.phone)}</a> : "-"}</td>
                   <td className="px-5 py-3 text-ink-soft text-xs">
                     {schedule.length ? schedule.map((l) => <div key={l}>{l}</div>) : "-"}
                   </td>
@@ -155,9 +188,9 @@ export default async function EmployeesPage({
                         <span className="font-mono text-xs">{u.username}</span>
                         <span className="flex flex-wrap gap-1">
                           <span className="chip bg-slate-100 text-slate-700">{u.customRole?.label ?? roleLabel[u.role].replace(" (eski)", "")}</span>
-                          {!u.isActive && <span className="chip bg-rose-50 text-rose-700 dark:text-rose-300">Bloklangan</span>}
+                          {!u.isActive && <span className="chip bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:border-rose-500/30">Bloklangan</span>}
                           {u.isActive && u.mustChangePassword && (
-                            <span className="chip bg-amber-50 text-amber-700 dark:text-amber-300">Vaqtinchalik parol</span>
+                            <span className="chip bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:border-amber-500/30">Vaqtinchalik parol</span>
                           )}
                         </span>
                       </div>
@@ -180,15 +213,9 @@ export default async function EmployeesPage({
                 </ClickableRow>
               );
             })}
-            {visible.length === 0 && (
-              <tr>
-                <td colSpan={cols} className="px-5 py-8 text-center text-ink-soft">
-                  {sp.q || sp.hisob || holat !== "faol" ? "Mos xodim topilmadi" : "Xodimlar yo'q. Yuqoridagi \"Xodim qo'shish\" tugmasini bosing."}
-                </td>
-              </tr>
-            )}
           </tbody>
         </table>
+        )}
         <Pagination page={pageNum} totalPages={totalPages} totalCount={totalCount} pageSize={pageSize} buildHref={(p) => hrefWith({ page: String(p) })} />
       </div>
     </div>

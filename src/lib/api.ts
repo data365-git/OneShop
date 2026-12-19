@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
+import { Prisma } from "@prisma/client";
 import { getSession, hasPermission, type SessionUser } from "./auth";
 import { securityState } from "./security/service";
 
@@ -44,6 +45,28 @@ export function handleError(e: unknown) {
       ? `Validatsiya xatosi: "${field}" - ${detail}`
       : `Validatsiya xatosi: ${detail}`;
     return jsonErr(message, 422, "VALIDATION", { issues: e.issues });
+  }
+  // Prisma xatolari - foydalanuvchiga xom texnik matn emas, tushunarli gap
+  if (e instanceof Prisma.PrismaClientKnownRequestError) {
+    if (e.code === "P2002") {
+      const target = (e.meta?.target as string[] | string | undefined) ?? "";
+      const field = Array.isArray(target) ? target.join(", ") : target;
+      return jsonErr(
+        `Bunday qiymat allaqachon mavjud${field ? ` (${field})` : ""}`,
+        409,
+        "DUPLICATE"
+      );
+    }
+    if (e.code === "P2003" || e.code === "P2014") {
+      return jsonErr(
+        "Bu yozuv boshqa ma'lumotlarga bog'langan (buyurtma, partiya, to'lov...), shuning uchun o'chirib bo'lmaydi. Uning o'rniga arxivlang (faol emas qiling).",
+        409,
+        "IN_USE"
+      );
+    }
+    if (e.code === "P2025") {
+      return jsonErr("Yozuv topilmadi (o'chirilgan bo'lishi mumkin)", 404, "NOT_FOUND");
+    }
   }
   if (e instanceof Error && e.message === "UNAUTHORIZED") {
     return jsonErr("Avtorizatsiya talab qilinadi", 401, "UNAUTHORIZED");

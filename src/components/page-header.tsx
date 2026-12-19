@@ -1,30 +1,35 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
+import { isTopLevelPath } from "@/components/nav-items";
+import { hasInAppHistory } from "@/components/nav-progress";
 
 interface Props {
   title: string;
   subtitle?: string;
   actions?: ReactNode;
   /**
-   * true (standart) = orqaga (tarix bo'lmasa "/" ga)
-   * string = orqaga (tarix bo'lmasa shu href'ga)
-   * false  = tugma ko'rsatilmaydi (faqat Bosh sahifa)
+   * true (standart) = orqaga (ilova ichida tarix bo'lmasa "/" ga). Menyu
+   *   bandi / bo'lim tabi bo'lgan yuqori sahifalarda ko'rsatilmaydi.
+   * string = orqaga (ilova ichida tarix bo'lmasa shu href'ga) - doim ko'rinadi
+   * false  = tugma ko'rsatilmaydi
    */
   back?: boolean | string;
 }
 
 export default function PageHeader({ title, subtitle, actions, back = true }: Props) {
   const router = useRouter();
+  const pathname = usePathname();
+  const showBack = typeof back === "string" ? true : back && !isTopLevelPath(pathname);
 
   function onBackClick() {
-    // Brauzer tarixi orqali qaytamiz - shunda ro'yxat sahifasidagi
-    // filtr/sahifalash (?take=...) va scroll pozitsiyasi saqlanib qoladi.
-    // To'g'ridan-to'g'ri havola orqali (masalan Telegramdan) ochilgan
-    // bo'lsa, tarix bo'lmaydi - o'shanda belgilangan manzilga o'tamiz.
-    if (typeof window !== "undefined" && window.history.length > 1) {
+    // Ilova ichida o'tish bo'lgan bo'lsa - brauzer tarixi orqali qaytamiz:
+    // ro'yxat sahifasidagi filtr/sahifalash va scroll saqlanadi. To'g'ridan-
+    // to'g'ri havola (Telegram, Excel) bilan ochilgan bo'lsa - tarix ilovadan
+    // tashqariga olib chiqmasin, belgilangan manzilga o'tamiz.
+    if (hasInAppHistory()) {
       router.back();
       return;
     }
@@ -35,8 +40,9 @@ export default function PageHeader({ title, subtitle, actions, back = true }: Pr
     <div className="mb-4">
       <div className="flex items-start justify-between gap-4 flex-wrap">
         <div className="flex items-start gap-3 min-w-0">
-          {back && (
+          {showBack && (
             <button
+              type="button"
               onClick={onBackClick}
               className="w-9 h-9 shrink-0 grid place-items-center rounded-xl border border-border bg-panel hover:bg-panel-2 hover:text-ink text-ink-soft transition-colors"
               title="Orqaga"

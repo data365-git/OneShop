@@ -66,8 +66,14 @@ export async function secApi<T>(url: string, init?: RequestInit): Promise<{ ok: 
 
 export type PillVariant = "ok" | "warn" | "bad" | "neutral";
 export const PILL: Record<PillVariant, string> = {
-  ok: "chip bg-emerald-50 text-emerald-700",
-  warn: "chip bg-amber-50 text-amber-700",
-  bad: "chip bg-rose-50 text-rose-700",
-  neutral: "chip bg-slate-100 text-slate-700",
+  ok: "chip bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:border-emerald-500/30",
+  warn: "chip bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:border-amber-500/30",
+  bad: "chip bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:border-rose-500/30",
+  neutral: "chip bg-slate-100 text-slate-700 border border-slate-200 dark:bg-white/5 dark:text-slate-300 dark:border-white/10",
 };
+
+/** `::1` / 127.0.0.1 - shu kompyuterning o'zi */
+export function fmtIp(ip: string | null | undefined): string {
+  if (!ip) return "";
+  return ip === "::1" || ip === "127.0.0.1" || ip === "::ffff:127.0.0.1" ? "Mahalliy (shu kompyuter)" : ip;
+}

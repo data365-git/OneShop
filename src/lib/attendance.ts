@@ -1,10 +1,12 @@
 // Davomat: xodim saytdagi tugma orqali "Ishga keldim", "Tanaffus",
 // "Davom etish", "Ketdim" ni belgilaydi. Foydalanuvchi xodimga
 // Employee.userId orqali bog'langan bo'lishi kerak.
+import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { ApiError } from "@/lib/api";
-import { tashkentToday } from "@/lib/finance-core";
-import { autoCloseAt, parseWorkSchedule, workedMinutes } from "@/lib/staff-core";
+import type { SessionUser } from "@/lib/auth";
+import { tashkentDateTime, tashkentToday } from "@/lib/finance-core";
+import { autoCloseAt, parseWorkSchedule, tashkentClock, workedMinutes } from "@/lib/staff-core";
 
 export type AttendanceAction = "in" | "pause" | "resume" | "out";
 
@@ -146,4 +148,101 @@ export async function applyAttendanceAction(userId: string, action: AttendanceAc
     }
   }
   return readState(employeeId);
+}
+
+// ── Rahbar tuzatishi: davomat yozuvini qo'shish / o'zgartirish / o'chirish ──
+// Xodim o'zi belgilamagan yoki noto'g'ri belgilagan kunni rahbar to'g'rilaydi.
+// Har bir o'zgarish sababi bilan jurnalga yoziladi; ishlagan soat
+// tanaffuslarni hisobga olib qayta hisoblanadi.
+
+const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Vaqt SS:DD ko'rinishida");
+
+export const attendanceAdminBody = z.object({
+  employeeId: z.string().min(1),
+  /** Kelgan kun, Toshkent: YYYY-MM-DD */
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Sana YYYY-MM-DD ko'rinishida"),
+  clockIn: hhmm,
+  /** Bo'sh - hali ishda */
+  clockOut: hhmm.nullable().optional(),
+  reason: z.string().trim().max(300).optional(),
+});
+export const attendanceAdminPatch = attendanceAdminBody.partial();
+
+function totalHoursOf(clockIn: Date, clockOut: Date | null, pauses: { pauseStart: Date; pauseEnd: Date | null }[]) {
+  return clockOut ? Math.round((workedMinutes(clockIn, clockOut, pauses) / 60) * 100) / 100 : null;
+}
+
+function times(date: string, clockIn: string, clockOut: string | null | undefined) {
+  if (date > tashkentToday()) throw new ApiError("Kelajak sanasiga davomat yozib bo'lmaydi", 422, "FUTURE_DATE");
+  const inAt = tashkentDateTime(date, clockIn);
+  const outAt = clockOut ? tashkentDateTime(date, clockOut) : null;
+  if (outAt && outAt <= inAt) throw new ApiError("Ketish vaqti kelish vaqtidan keyin bo'lishi kerak", 422, "BAD_TIMES");
+  return { inAt, outAt };
+}
+
+async function adminLog(actorId: string, action: "CREATE" | "UPDATE" | "DELETE", text: string, reason?: string) {
+  await prisma.log.create({
+    data: { userId: actorId, screen: "/xodimlar/davomat", action, description: reason ? `${text} (sabab: ${reason})` : text },
+  });
+}
+
+export async function createAttendance(body: z.infer<typeof attendanceAdminBody>, actor: SessionUser) {
+  const emp = await prisma.employee.findUnique({
+    where: { counterpartyId: body.employeeId },
+    select: { counterpartyId: true, counterparty: { select: { name: true, deletedAt: true } } },
+  });
+  if (!emp || emp.counterparty.deletedAt) throw new ApiError("Xodim topilmadi", 404);
+  const { inAt, outAt } = times(body.date, body.clockIn, body.clockOut);
+  if (!outAt) {
+    const open = await prisma.attendance.findFirst({ where: { employeeId: emp.counterpartyId, clockOut: null } });
+    if (open) throw new ApiError("Bu xodimda hali yopilmagan yozuv bor - avval uni tugating", 409, "OPEN_EXISTS");
+  }
+  const created = await prisma.attendance.create({
+    data: {
+      employeeId: emp.counterpartyId,
+      clockIn: inAt,
+      clockOut: outAt,
+      totalHours: totalHoursOf(inAt, outAt, []),
+      date: new Date(`${body.date}T00:00:00.000Z`),
+    },
+  });
+  await adminLog(actor.id, "CREATE", `Davomat qo'shildi: ${emp.counterparty.name}, ${body.date} ${body.clockIn}${body.clockOut ? `-${body.clockOut}` : ""}`, body.reason);
+  return created;
+}
+
+export async function updateAttendance(id: string, body: z.infer<typeof attendanceAdminPatch>, actor: SessionUser) {
+  const cur = await prisma.attendance.findUnique({
+    where: { id },
+    include: { pauses: true, employee: { select: { counterparty: { select: { name: true } } } } },
+  });
+  if (!cur) throw new ApiError("Davomat yozuvi topilmadi", 404);
+  const was = tashkentClock(cur.clockIn);
+  const date = body.date ?? was.date;
+  const clockIn = body.clockIn ?? was.time;
+  const clockOut = body.clockOut === undefined ? (cur.clockOut ? tashkentClock(cur.clockOut).time : null) : body.clockOut;
+  const { inAt, outAt } = times(date, clockIn, clockOut);
+  const updated = await prisma.$transaction(async (tx) => {
+    return tx.attendance.update({
+      where: { id },
+      data: {
+        clockIn: inAt,
+        clockOut: outAt,
+        totalHours: totalHoursOf(inAt, outAt, cur.pauses),
+        date: new Date(`${date}T00:00:00.000Z`),
+      },
+    });
+  });
+  await adminLog(actor.id, "UPDATE", `Davomat to'g'irlandi: ${cur.employee.counterparty.name}, ${date} ${clockIn}${clockOut ? `-${clockOut}` : ""}`, body.reason);
+  return updated;
+}
+
+export async function deleteAttendance(id: string, actor: SessionUser, reason?: string) {
+  const cur = await prisma.attendance.findUnique({
+    where: { id },
+    include: { employee: { select: { counterparty: { select: { name: true } } } } },
+  });
+  if (!cur) throw new ApiError("Davomat yozuvi topilmadi", 404);
+  await prisma.attendance.delete({ where: { id } });
+  const c = tashkentClock(cur.clockIn);
+  await adminLog(actor.id, "DELETE", `Davomat o'chirildi: ${cur.employee.counterparty.name}, ${c.date} ${c.time}`, reason);
 }

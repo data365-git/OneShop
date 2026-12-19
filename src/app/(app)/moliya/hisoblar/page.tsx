@@ -16,6 +16,7 @@ export default async function AccountsPage() {
     <AccountsManager
       accounts={accounts}
       canManage={hasPermission(session, "finance.manage")}
+      canWrite={hasPermission(session, "finance.write")}
       header={{
         title: "Hisoblar",
         subtitle: totals.length ? `Jami: ${totals.map(([c, s]) => signedMoney(s, c)).join(" · ")}` : "Kassa va bank hisoblari",

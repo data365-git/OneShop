@@ -302,3 +302,192 @@ export function parseSeqQuery(q: string): number | null {
   const m = q.trim().match(/^(?:tr|chk|exp|trf|adj)?-?\s*(\d{1,9})$/i);
   return m ? Number(m[1]) : null;
 }
+
+// ── Kreditorlar: "biz kimga qarzdormiz" ─────────────────────────
+//
+// Kontragent balansi (`Counterparty.balanceValue`) yetkazib beruvchi, qarz
+// beruvchi va boshqalar uchun "biz ularga qancha qarzdormiz" degani.
+// Ularga chiqim - qarzni kamaytiradi; qarz beruvchidan kirim (olingan qarz)
+// - oshiradi. Mijozlar qarzi bu yerda emas, buyurtmalardan hisoblanadi.
+
+export const CREDITOR_TYPES = ["SUPPLIER", "LENDER", "OTHER"] as const;
+
+export interface CreditorPayment {
+  type: PaymentTxType;
+  amount: number;
+  status: PaymentStatus;
+  currency: string;
+  counterpartyId?: string | null;
+  /** To'lov paytidagi dollar ekvivalenti - boshqa valyutadagi qarzga aylantirish uchun */
+  usdAmount?: number | null;
+  deletedAt?: Date | string | null;
+  voidedAt?: Date | string | null;
+}
+
+export interface CreditorParty {
+  type: string;
+  balanceCurrency: string;
+  /** Qarz valyutasining kursi (1 USD = ?), qarz dollarda bo'lmasa */
+  usdRate?: number | null;
+}
+
+/** To'lov summasini kontragent qarzi valyutasiga o'tkazadi (imkoni bo'lmasa null) */
+export function amountInPartyCurrency(p: CreditorPayment, party: CreditorParty): number | null {
+  if (party.balanceCurrency === p.currency) return p.amount;
+  const usd = p.currency === "USD" ? p.amount : p.usdAmount;
+  if (usd == null || !(usd > 0)) return null;
+  if (party.balanceCurrency === "USD") return round2(usd);
+  if (!party.usdRate || party.usdRate <= 0) return null;
+  return round2(usd * party.usdRate);
+}
+
+export interface CreditorEffects {
+  /** kontragent id -> "biz qarzdormiz" summasiga qo'shiladigan miqdor */
+  deltas: Record<string, number>;
+  /** Hisobga olinmagan sabablar (valyuta mos emas) */
+  warnings: string[];
+}
+
+/** Bitta operatsiyaning kreditor balansiga ta'siri (bo'sh bo'lishi mumkin) */
+export function creditorEffects(
+  p: CreditorPayment | null,
+  parties: Record<string, CreditorParty | undefined>,
+  partyNames: Record<string, string> = {}
+): CreditorEffects {
+  const out: CreditorEffects = { deltas: {}, warnings: [] };
+  if (!p || !p.counterpartyId) return out;
+  if (p.status !== "CONFIRMED" || p.deletedAt || p.voidedAt) return out;
+  const party = parties[p.counterpartyId];
+  if (!party || !(CREDITOR_TYPES as readonly string[]).includes(party.type)) return out;
+  const dir = directionOf(p.type);
+  if (dir !== "OUT" && !(dir === "IN" && party.type === "LENDER")) return out;
+  // Boshqa valyutadagi to'lov to'lov kursi bo'yicha qarz valyutasiga aylantiriladi
+  const amount = amountInPartyCurrency(p, party);
+  if (amount == null) {
+    const name = partyNames[p.counterpartyId] ?? "Kontragent";
+    out.warnings.push(
+      `${name} qarzi ${party.balanceCurrency}da yuritiladi, to'lov ${p.currency}da va kurs noma'lum - qarz balansiga qo'shilmadi`
+    );
+    return out;
+  }
+  add(out.deltas, p.counterpartyId, dir === "OUT" ? -amount : amount);
+  return out;
+}
+
+/** Eski holatdan yangisiga o'tishda kreditor balansiga nima qo'shiladi */
+export function diffCreditorEffects(
+  before: CreditorPayment | null,
+  after: CreditorPayment | null,
+  parties: Record<string, CreditorParty | undefined>,
+  partyNames: Record<string, string> = {}
+): CreditorEffects {
+  const a = creditorEffects(before, parties, partyNames);
+  const b = creditorEffects(after, parties, partyNames);
+  const out: CreditorEffects = { deltas: {}, warnings: [...new Set(b.warnings)] };
+  for (const [k, v] of Object.entries(b.deltas)) add(out.deltas, k, v);
+  for (const [k, v] of Object.entries(a.deltas)) add(out.deltas, k, -v);
+  return out;
+}
+
+// ── Buyurtmaga to'lov ───────────────────────────────────────────
+
+export interface OrderPaymentCheck {
+  code: "ORDER_CURRENCY_MISMATCH" | "ORDER_OVERPAY";
+  message: string;
+}
+
+/**
+ * Mijozdan buyurtma uchun kirim: hisob valyutasi buyurtma valyutasiga teng
+ * bo'lishi shart; qolgan qarzdan ko'p bo'lsa - `allowOverpay` kerak.
+ * `previousAmount` - tahrirlashda shu operatsiyaning eski summasi (qarzga qaytadi).
+ */
+export function checkOrderPayment(
+  order: { orderNumber?: string | null; orderCurrency: string; agreedAmount: number | null; paidAmount: number },
+  accountCurrency: string,
+  amount: number,
+  opts: { allowOverpay?: boolean; previousAmount?: number } = {}
+): OrderPaymentCheck | null {
+  const label = order.orderNumber ?? "Buyurtma";
+  if (order.orderCurrency !== accountCurrency) {
+    return {
+      code: "ORDER_CURRENCY_MISMATCH",
+      message: `${label} ${order.orderCurrency}da, tanlangan hisob esa ${accountCurrency}da - valyutasi mos hisobni tanlang`,
+    };
+  }
+  const remaining = round2((order.agreedAmount ?? 0) - order.paidAmount + (opts.previousAmount ?? 0));
+  if (!opts.allowOverpay && amount - Math.max(0, remaining) > 0.009) {
+    return {
+      code: "ORDER_OVERPAY",
+      message: `${label} bo'yicha qolgan qarz ${Math.max(0, remaining).toLocaleString("ru-RU")} ${order.orderCurrency}, siz ${amount.toLocaleString("ru-RU")} kiritdingiz - ortiqcha to'lovni tasdiqlang`,
+    };
+  }
+  return null;
+}
+
+// ── Qarzdorliklar ro'yxati (debitor / kreditor qatorlari) ───────
+
+export interface DebtRow {
+  id: string;
+  name: string;
+  /** Ism bosilganda boriladigan sahifa */
+  href: string;
+  phone: string | null;
+  /** valyuta -> qarz summasi (so'm va dollar qo'shilmaydi) */
+  debt: Record<string, number>;
+  /** Qarzi bor buyurtmalar soni (kreditorda 0) */
+  orders: number;
+}
+
+export const DEBT_SORTS = ["amount_desc", "amount_asc", "name_asc", "name_desc", "orders_desc"] as const;
+export type DebtSort = (typeof DEBT_SORTS)[number];
+
+/** Qidiruv (ism / telefon) va valyuta bo'yicha saralash */
+export function filterDebtRows(rows: DebtRow[], f: { q?: string; cur?: string }): DebtRow[] {
+  const q = f.q?.trim().toLowerCase();
+  const digits = q?.replace(/\D/g, "");
+  return rows.filter((r) => {
+    if (f.cur && !((r.debt[f.cur] ?? 0) > 0.009)) return false;
+    if (!q) return true;
+    if (r.name.toLowerCase().includes(q)) return true;
+    return !!digits && digits.length >= 3 && (r.phone ?? "").replace(/\D/g, "").includes(digits);
+  });
+}
+
+/** Tartiblash uchun taxminiy so'm ekvivalenti (faqat tartib uchun, ko'rsatilmaydi) */
+function debtSortKey(r: DebtRow, usdRate: number | null): number {
+  let sum = 0;
+  for (const [c, v] of Object.entries(r.debt)) {
+    if (c === "UZS") sum += v;
+    else if (c === "USD") sum += v * (usdRate ?? 12_000);
+    else sum += v;
+  }
+  return sum;
+}
+
+export function sortDebtRows(rows: DebtRow[], sort: string | undefined, usdRate: number | null = null): DebtRow[] {
+  const out = [...rows];
+  const byName = (a: DebtRow, b: DebtRow) => a.name.localeCompare(b.name, "uz");
+  switch (sort) {
+    case "amount_asc":
+      return out.sort((a, b) => debtSortKey(a, usdRate) - debtSortKey(b, usdRate) || byName(a, b));
+    case "name_asc":
+      return out.sort(byName);
+    case "name_desc":
+      return out.sort((a, b) => byName(b, a));
+    case "orders_desc":
+      return out.sort((a, b) => b.orders - a.orders || debtSortKey(b, usdRate) - debtSortKey(a, usdRate));
+    default:
+      return out.sort((a, b) => debtSortKey(b, usdRate) - debtSortKey(a, usdRate) || byName(a, b));
+  }
+}
+
+/** Valyuta bo'yicha jami (har valyuta alohida) */
+export function debtTotals(rows: DebtRow[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const r of rows) {
+    for (const [c, v] of Object.entries(r.debt)) {
+      if (v > 0.009) out[c] = round2((out[c] ?? 0) + v);
+    }
+  }
+  return out;
+}

@@ -1,14 +1,33 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import Link from "next/link";
 import PhoneInput from "@/components/phone-input";
 import { useRouter } from "next/navigation";
-import { Plus, X } from "lucide-react";
+import { Plus } from "lucide-react";
 import Select from "@/components/select";
+import Modal from "@/components/modal";
+import { callApi } from "@/components/staff/api-call";
+import { toast } from "@/components/toast";
 
-export default function AddClientButton() {
-  const router = useRouter();
-  const [open, setOpen] = useState(false);
+const input = "w-full px-3 py-2 rounded-xl border border-border bg-panel";
+
+export interface CreatedClient {
+  id: string;
+  name: string;
+  phone: string | null;
+}
+
+/** Yangi mijoz oynasi: Enter saqlaydi, Esc yopadi. Tashqaridan ham (buyurtma formasi) ishlatiladi. */
+export function NewClientModal({
+  open,
+  onClose,
+  onCreated,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onCreated: (c: CreatedClient) => void;
+}) {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [phone2, setPhone2] = useState("");
@@ -18,167 +37,165 @@ export default function AddClientButton() {
   const [kind, setKind] = useState<"RETAIL" | "RESELLER">("RETAIL");
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [errHref, setErrHref] = useState<string | undefined>();
+  const busyRef = useRef(false);
+
+  const dirty = !!(name || phone || phone2 || telegram || address || inn);
+
+  function reset() {
+    setName("");
+    setPhone("");
+    setPhone2("");
+    setTelegram("");
+    setAddress("");
+    setInn("");
+    setKind("RETAIL");
+    setErr(null);
+    setErrHref(undefined);
+  }
 
   async function save() {
+    if (busyRef.current) return;
     setErr(null);
+    setErrHref(undefined);
     if (!name.trim()) {
       setErr("Ismi kiritilishi shart");
       return;
     }
+    busyRef.current = true;
     setSaving(true);
-    try {
-      const res = await fetch("/api/counterparties", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          type: "CLIENT",
-          name,
-          phone,
-          phone2,
-          telegram,
-          address,
-          inn,
-          customerKind: kind,
-        }),
-      });
-      const data = await res.json();
-      if (!data.ok) {
-        setErr(data.error?.message ?? "Xato");
-        return;
-      }
-      setOpen(false);
-      setName("");
-      setPhone("");
-      setPhone2("");
-      setTelegram("");
-      setAddress("");
-      setInn("");
-      router.refresh();
-    } finally {
-      setSaving(false);
+    const r = await callApi<{ party: CreatedClient }>("/api/counterparties", "POST", {
+      type: "CLIENT",
+      name,
+      phone,
+      phone2,
+      telegram,
+      address,
+      inn,
+      customerKind: kind,
+    });
+    busyRef.current = false;
+    setSaving(false);
+    if (!r.ok) {
+      setErr(r.message);
+      setErrHref(r.href);
+      return;
     }
+    toast.success("Mijoz qo'shildi");
+    const party = r.data.party;
+    reset();
+    onCreated({ id: party.id, name: party.name ?? name, phone: party.phone ?? null });
   }
 
   return (
-    <>
-      <button
-        onClick={() => setOpen(true)}
-        className="btn-primary"
-      >
-        <Plus size={16} /> Yangi mijoz
-      </button>
+    <Modal
+      open={open}
+      onClose={() => {
+        reset();
+        onClose();
+      }}
+      title="Yangi mijoz qo'shish"
+      busy={saving}
+      dirty={dirty}
+      onSubmit={save}
+      footer={
+        <>
+          <button
+            type="button"
+            onClick={() => {
+              reset();
+              onClose();
+            }}
+            disabled={saving}
+            className="btn-soft"
+          >
+            Yopish
+          </button>
+          <button type="submit" aria-busy={saving} disabled={saving} className="btn-primary">
+            Saqlash
+          </button>
+        </>
+      }
+    >
+      <div className="space-y-3">
+        <div>
+          <label htmlFor="nc-name" className="block text-sm font-medium mb-1">Ismi / Kompaniya *</label>
+          <input id="nc-name" value={name} onChange={(e) => setName(e.target.value)} className={input} placeholder="Alisher / OOO ..." autoFocus />
+        </div>
 
-      {open && (
-        <div className="fixed inset-0 bg-[#0f172a]/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-panel rounded-2xl w-full max-w-md p-6 shadow-2xl animate-fadeIn">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-xl font-bold">Yangi mijoz qo'shish</h2>
-              <button
-                onClick={() => setOpen(false)}
-                className="p-1.5 rounded-lg hover:bg-gray-100"
-              >
-                <X size={18} />
-              </button>
-            </div>
+        <div>
+          <label className="block text-sm font-medium mb-1">Mijoz turi</label>
+          <Select
+            value={kind}
+            onChange={(v) => setKind(v as "RETAIL" | "RESELLER")}
+            options={[
+              { value: "RETAIL", label: "Chakana" },
+              { value: "RESELLER", label: "Qayta sotuvchi" },
+            ]}
+          />
+        </div>
 
-            <div className="space-y-3">
-              <div>
-                <label className="block text-sm font-medium mb-1">Ismi / Kompaniya *</label>
-                <input
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-border bg-panel"
-                  placeholder="Alisher / OOO ..."
-                  autoFocus
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium mb-1">Mijoz turi</label>
-                <Select
-                  value={kind}
-                  onChange={(v) => setKind(v as never)}
-                  options={[
-                    { value: "RETAIL", label: "Chakana" },
-                    { value: "RESELLER", label: "Qayta sotuvchi" },
-                  ]}
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-sm font-medium mb-1">Telefon</label>
-                  <PhoneInput
-                    value={phone}
-                    onChange={setPhone}
-                    className="w-full px-3 py-2 rounded-xl border border-border bg-panel"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium mb-1">Qo'shimcha</label>
-                  <PhoneInput
-                    value={phone2}
-                    onChange={setPhone2}
-                    className="w-full px-3 py-2 rounded-xl border border-border bg-panel"
-                    placeholder="ixtiyoriy"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium mb-1">Telegram</label>
-                <input
-                  value={telegram}
-                  onChange={(e) => setTelegram(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-border bg-panel"
-                  placeholder="@username"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium mb-1">Manzil</label>
-                <input
-                  value={address}
-                  onChange={(e) => setAddress(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-border bg-panel"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium mb-1">INN</label>
-                <input
-                  value={inn}
-                  onChange={(e) => setInn(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-border bg-panel"
-                  placeholder="ixtiyoriy"
-                />
-              </div>
-
-              {err && (
-                <div className="p-2 rounded-lg bg-danger-light/30 border border-danger/40 text-sm text-danger">
-                  {err}
-                </div>
-              )}
-
-              <div className="flex gap-2 pt-2">
-                <button
-                  onClick={() => setOpen(false)}
-                  className="flex-1 py-2 rounded-xl border border-border text-sm font-semibold"
-                >
-                  Bekor qilish
-                </button>
-                <button
-                  onClick={save}
-                  disabled={saving}
-                  className="flex-1 py-2 rounded-xl bg-primary text-white text-sm font-semibold disabled:opacity-50"
-                >
-                  {saving ? "Saqlanmoqda..." : "Saqlash"}
-                </button>
-              </div>
-            </div>
+        <div className="grid grid-cols-2 gap-2">
+          <div>
+            <label className="block text-sm font-medium mb-1">Telefon</label>
+            <PhoneInput value={phone} onChange={setPhone} className={input} />
+          </div>
+          <div>
+            <label className="block text-sm font-medium mb-1">Qo&apos;shimcha</label>
+            <PhoneInput value={phone2} onChange={setPhone2} className={input} placeholder="ixtiyoriy" />
           </div>
         </div>
-      )}
+
+        <div>
+          <label htmlFor="nc-tg" className="block text-sm font-medium mb-1">Telegram</label>
+          <input id="nc-tg" value={telegram} onChange={(e) => setTelegram(e.target.value)} className={input} placeholder="@username" />
+        </div>
+
+        <div>
+          <label htmlFor="nc-addr" className="block text-sm font-medium mb-1">Manzil</label>
+          <input id="nc-addr" value={address} onChange={(e) => setAddress(e.target.value)} className={input} />
+        </div>
+
+        <div>
+          <label htmlFor="nc-inn" className="block text-sm font-medium mb-1">INN</label>
+          <input id="nc-inn" value={inn} onChange={(e) => setInn(e.target.value)} className={input} placeholder="ixtiyoriy" />
+        </div>
+
+        {err && (
+          <div role="alert" className="p-2 rounded-lg bg-danger-light/30 border border-danger/40 text-sm text-danger">
+            {err}
+            {errHref && (
+              <>
+                {" "}
+                <Link href={errHref} className="underline font-semibold">
+                  Mijozni ochish
+                </Link>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+export default function AddClientButton() {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)} className="btn-primary">
+        <Plus size={16} aria-hidden /> Yangi mijoz
+      </button>
+      <NewClientModal
+        open={open}
+        onClose={() => setOpen(false)}
+        onCreated={() => {
+          setOpen(false);
+          router.refresh();
+        }}
+      />
     </>
   );
 }

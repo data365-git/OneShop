@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { Bell, MonitorSmartphone } from "lucide-react";
-import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { getRoleLabels } from "@/lib/permissions";
 import ThemeToggle from "@/components/theme-toggle";
@@ -9,6 +8,7 @@ import AttendanceButton from "@/components/staff/attendance-button";
 import { getMyAttendance } from "@/lib/attendance";
 import { pendingDeviceCount } from "@/lib/security/devices";
 import { canManageSecurity } from "@/lib/security/route-helpers";
+import { unreadNotificationCount } from "@/lib/jobs/notify";
 
 export const dynamic = "force-dynamic";
 
@@ -17,12 +17,8 @@ export default async function Topbar() {
   if (!session) return null;
 
   const [unread, attendance, roleLabels, newDevices] = await Promise.all([
-    prisma.notification.count({
-      where: {
-        OR: [{ userId: null }, { userId: session.id }],
-        readAt: null,
-      },
-    }),
+    // Ro'yxatdagi (takrorlari yashirilgan) o'qilmaganlar soni bilan bir xil
+    unreadNotificationCount(session.id),
     // Xodimga bog'lanmagan akkauntda (masalan bosh admin) tugma chiqmaydi
     getMyAttendance(session.id).catch(() => null),
     getRoleLabels(),
@@ -54,7 +50,8 @@ export default async function Topbar() {
         </Link>
       )}
       {attendance && <AttendanceButton initial={attendance} />}
-      <ThemeToggle />
+      {/* Telefonda mavzu almashtirgich chap menyuda - joy profilga qoladi */}
+      <ThemeToggle className="hidden sm:grid" />
       <Link
         href="/xabarnomalar"
         className="relative w-[42px] h-[42px] shrink-0 rounded-xl border border-border bg-panel grid place-items-center text-ink-soft hover:text-ink hover:bg-panel-2 transition-colors"
@@ -72,7 +69,8 @@ export default async function Topbar() {
       <Link
         href="/sozlamalar"
         title="Profil: parol va chiqish"
-        className="hidden sm:flex items-center gap-2.5 h-[42px] pl-1 pr-3 rounded-xl hover:bg-panel-2 transition-colors"
+        aria-label={`Profil: ${session.name}`}
+        className="flex shrink-0 items-center gap-2.5 h-[42px] p-[3px] sm:pl-1 sm:pr-3 rounded-xl hover:bg-panel-2 transition-colors"
       >
         <span className="w-9 h-9 rounded-xl bg-blue-50 text-blue-700 grid place-items-center text-[13px] font-bold">
           {initials || "?"}

@@ -19,6 +19,8 @@ export const NAV_GATES: NavGate[] = [
   { href: "/buyurtmalar", requires: "orders.read" },
   { href: "/pos", requires: "pos.read" },
   { href: "/omborxona", requires: "warehouse.read" },
+  { href: "/omborxona/prognoz", requires: "warehouse.read" },
+  { href: "/omborxona/zakazlar", requires: "warehouse.read" },
   { href: "/katalog", requires: "catalog.read" },
   { href: "/filiallar", requires: "warehouse.read" },
   { href: "/mijozlar", requires: "clients.read" },
@@ -36,7 +38,7 @@ export const NAV_GATES: NavGate[] = [
   { href: "/moliya/prognoz", requires: "finance.read" },
   { href: "/vazifalar", requires: "tasks.read" },
   { href: "/xodimlar", requires: "employees.read" },
-  { href: "/xodimlar/davomad", requires: "employees.read" },
+  { href: "/xodimlar/davomat", requires: "employees.read" },
   { href: "/xodimlar/oylik", requires: "payroll.read" },
   { href: "/hisobotlar", requires: "reports.read" },
   // Aniqrog'i oldin turishi shart - canAccessPath birinchi mosini oladi
