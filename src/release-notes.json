@@ -1,5 +1,12 @@
 [
   {
+    "id": "2026-12-19-ovoz-va-kunlik-hisobot",
+    "date": "2026-12-19",
+    "area": "moliya",
+    "where": "Moliya - Yangi to'lov (ovozli kiritish), Sozlamalar - Telegram, Telegram bot",
+    "text": "Ovozli kiritish endi web'da ham Telegram bilan bir xil ishlaydi: summa, kirim/chiqim, kategoriya, kimga, bo'lim, sana va izoh ovozdan to'ldiriladi, siz tekshirib bitta bosishda saqlaysiz. Summa yoki valyuta aniq aytilmasa tizim so'raydi. Ovoz javobi tezlashtirildi (bitta so'rov, kutish vaqtlari qisqartirildi). Sozlamalar - Telegram bo'limida rahbar akkaunti Telegramga ulanganmi va ovozli kiritish nega ishlamayotgani ko'rinadi. Xodimlar botga «Hisobot. Savdo..., kassa..., minus..., qarz..., qoldiq...» yuboradi, rahbarga kechqurun umumiy xulosa ketadi (soatni Sozlamalar - Telegram'da belgilaysiz)."
+  },
+  {
     "id": "2026-12-19-kassa-moliya-hisobot",
     "date": "2026-12-19",
     "area": "moliya",

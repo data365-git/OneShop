@@ -2,9 +2,14 @@
 import { prisma } from "@/lib/prisma";
 import { formatPhone } from "@/lib/utils";
 import { isSttConfigured, transcribeAudio } from "@/lib/gemini";
+import { contextFromOptions, stopwatch } from "@/lib/voice-core";
+import { transcribeAndParse } from "@/lib/voice-ai";
+import { tashkentToday } from "@/lib/finance-core";
+import { handleDailyReport, isDailyReportText } from "@/lib/daily-report";
+import type { AiHints } from "@/lib/finance-voice-core";
 import {
   HELP_TEXT,
-  NO_WRITE,
+  noWriteText,
   findStaffByTelegramId,
   handleDraftInput,
   handleFinanceCallback,
@@ -198,7 +203,8 @@ async function onContact(m: Message, from: From) {
     m.chat.id,
     "Raqamingiz ro'yxatimizda topilmadi, shuning uchun uni menejerga yubordik - tez orada siz bilan bog'lanadi.\n\n" +
       (phone ? `Shoshilinch bo'lsa: <b>${escape(formatPhone(phone))}</b>\n\n` : "") +
-      "Ro'yxatga qo'shilgach, /start bosing.",
+      "Ro'yxatga qo'shilgach, /start bosing.\n\n" +
+      "Rahbar yoki xodim bo'lsangiz: ERPda <b>Sozlamalar → Telegram → «Telegramni ulash»</b> orqali ulang (telefon raqam kerak emas).",
     { reply_markup: { remove_keyboard: true } }
   );
 }
@@ -219,17 +225,20 @@ async function reportNewcomer(from: From, rawPhone: string) {
 async function onText(chatId: number, from: From, text: string, person: Person | null, staff: StaffUser | null) {
   const intent = intentOf(text);
 
+  // Kunlik hisobot: "Hisobot. Bozor. Savdo 5 million, kassa ..." (OS-126)
+  if (staff && !intent && isDailyReportText(text)) return void (await handleDailyReport(chatId, staff, text, "text"));
+
   if (staff && intent) {
     if (intent === "accounts") return void (await sendAccounts(chatId, staff));
     if (intent === "today") return void (await sendToday(chatId, staff));
-    if (!person) return void (await sendMessage(chatId, `Salom, <b>${escape(staff.name)}</b>!\n\n${staff.canWrite ? HELP_TEXT : NO_WRITE}`, { reply_markup: staffKeyboard }));
+    if (!person) return void (await sendMessage(chatId, `Salom, <b>${escape(staff.name)}</b>!\n\n${staff.canWrite ? HELP_TEXT : noWriteText(staff)}`, { reply_markup: staffKeyboard }));
   }
   if (staff && !intent && (await handleDraftInput(chatId, staff, text))) return;
 
   if (person?.role === "CLIENT" && !intent && (await handleClientOrderText(chatId, person.party, text))) return;
 
   if (staff && !intent && (!person || looksFinancial(text))) {
-    if (!staff.canWrite) return void (await sendMessage(chatId, NO_WRITE, { reply_markup: person ? keyboardOf(person.role) : staffKeyboard }));
+    if (!staff.canWrite) return void (await sendMessage(chatId, noWriteText(staff), { reply_markup: person ? keyboardOf(person.role) : staffKeyboard }));
     if (!hasAmountInText(text)) {
       return void (await sendMessage(chatId, `Summani topolmadim.\n\n${HELP_TEXT}`, { reply_markup: staffKeyboard }));
     }
@@ -272,32 +281,60 @@ async function onVoice(m: Message, person: Person | null, staff: StaffUser | nul
   if (!person && !staff) return askContact(chatId, m.from!);
   const say = (t: string) => sendMessage(chatId, t, { reply_markup: person ? keyboardOf(person.role) : staffKeyboard });
   // Ruxsati yo'q odamning ovozi umuman tashqi xizmatga yuborilmaydi
-  if (!person && staff && !staff.canWrite) return void (await say(NO_WRITE));
+  if (!person && staff && !staff.canWrite) return void (await say(noWriteText(staff)));
   if (v.duration > MAX_VOICE_SEC || (v.file_size ?? 0) > MAX_VOICE_BYTES) {
     return void (await say("Ovozli xabar juda uzun. Iltimos, 2 daqiqadan qisqa qilib yuboring."));
   }
   if (!isSttConfigured()) return void (await say("Hozircha ovozli xabarlar qabul qilinmaydi - iltimos, matn qilib yozing."));
 
-  // Bitta xabar: "Eshityapman…" -> o'zi qoralamaga aylanadi
-  const progress = (await sendMessage(chatId, "🎙 Eshityapman…")).message_id;
+  const sw = stopwatch();
+  // "Eshityapman" va yuklab olish PARALLEL: xabar yuborilishini kutib turmaymiz (OS-092)
+  const progressP = sendMessage(chatId, "🎙 Eshityapman…");
+  progressP.catch(() => {});
   sendTyping(chatId);
   const options = staff?.canWrite && !person ? optionsForParse() : undefined;
   options?.catch(() => {}); // transkripsiya yiqilsa ham "unhandled rejection" bo'lmasin
+  const audioP = downloadTelegramFile(v.file_id);
+  audioP.catch(() => {});
+  const mime = v.mime_type ?? "audio/ogg";
+
   let text = "";
+  let ai: AiHints | null | undefined;
   try {
-    text = (await transcribeAudio(await downloadTelegramFile(v.file_id), v.mime_type ?? "audio/ogg")).trim();
+    const audio = await audioP;
+    sw.mark("yuklash");
+    if (options) {
+      // Bitta chaqiruv: transkript + maydonlar (ikkinchi LLM chaqiruvi yo'q). Qoralamani startFinanceDraft quradi.
+      const parsed = await transcribeAndParse(audio, mime, contextFromOptions(await options, tashkentToday()));
+      text = parsed.transcript.trim();
+      ai = parsed.hints;
+    } else {
+      text = (await transcribeAudio(audio, mime)).trim();
+    }
+    sw.mark("stt");
   } catch (e) {
     console.error("[bot] ovoz matnga o'girilmadi:", e instanceof Error ? e.message : e);
   }
+  const progress = (await progressP.catch(() => null))?.message_id;
   if (!text) {
     await editOrSend(chatId, progress, "Kechirasiz, ovozni tushunolmadim. Yaqinroqdan qayta ayting yoki matn qilib yozing.");
     return;
   }
-  const heard = () => editMessageText(chatId, progress, `🎙 <i>${escape(text.slice(0, 600))}</i>`);
+  const heard = () => (progress ? editMessageText(chatId, progress, `🎙 <i>${escape(text.slice(0, 600))}</i>`) : Promise.resolve());
   const menu = intentOf(text) !== null;
   if (staff && !menu && (await handleDraftInput(chatId, staff, text))) return void (await heard());
+  // Kunlik hisobot (xodim ovozda ham yuboradi)
+  if (staff && !menu && isDailyReportText(text)) {
+    await heard();
+    return void (await handleDailyReport(chatId, staff, text, "voice"));
+  }
   // Kirim-chiqim: qoralama "Eshityapman…" xabarining o'rniga chiqadi
-  if (staff?.canWrite && !menu && (!person || looksFinancial(text))) return startFinanceDraft(chatId, staff, text, "voice", progress, options);
+  if (staff?.canWrite && !menu && (!person || looksFinancial(text))) {
+    await startFinanceDraft(chatId, staff, text, "voice", progress, options, ai);
+    sw.mark("qoralama");
+    console.log(sw.line("bot-ovoz"));
+    return;
+  }
   await heard();
   return onText(chatId, m.from!, text, person, staff);
 }

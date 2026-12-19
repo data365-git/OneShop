@@ -79,6 +79,14 @@ async function tick() {
       console.error("[scheduler] overdue-debt xato:", e);
     }
   }
+  // Kunlik hisobot: rahbarga kechki xulosa (soat Sozlamalar'da, kuniga bir marta, belgi bazada)
+  try {
+    const { dailyReportTick } = await import("@/lib/daily-report"); // dinamik: daily-report claimDay uchun shu faylga bog'liq
+    const r = await dailyReportTick();
+    if (r && (r.status === "sent" || r.status === "failed")) console.log("[scheduler] daily-report:", r);
+  } catch (e) {
+    console.error("[scheduler] daily-report xato:", e);
+  }
   const isFriday10AM = now.weekday === "Fri" && now.hour === 10;
   if (!isFriday10AM) return;
   if (lastRunDateKey === now.dateKey) return; // shu kuni allaqachon ishga tushgan
