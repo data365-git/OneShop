@@ -43,8 +43,15 @@ export default function ImportClient({ warehouses, canEditPrices }: { warehouses
     if (r?.ok) setBatches(r.data.batches);
   }, []);
   useEffect(() => {
-    void loadBatches();
-  }, [loadBatches]);
+    let alive = true;
+    fetch("/api/catalog-import")
+      .then((x) => x.json())
+      .then((r) => alive && r?.ok && setBatches(r.data.batches))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   async function send(mode: "preview" | "apply") {
     if (!file || inflight.current) return;

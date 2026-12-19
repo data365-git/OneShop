@@ -6,7 +6,6 @@ import { ApiError } from "./api";
 import {
   IMPORT_LOT_PREFIX,
   MAX_IMPORT_BYTES,
-  planImport,
   type ExistingProduct,
   type ImportContext,
   type ImportPlan,
