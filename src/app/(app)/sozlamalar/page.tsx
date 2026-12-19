@@ -1,4 +1,5 @@
 import { CRM_ENABLED } from "@/lib/features";
+import { IconLink } from "@/components/icon-button";
 import { parsePageSize } from "@/lib/page-size";
 import { prisma } from "@/lib/prisma";
 import PageHeader from "@/components/page-header";
@@ -9,7 +10,7 @@ import type { Prisma, Role } from "@prisma/client";
 import { getRoleLabels } from "@/lib/permissions";
 import ListToolbar from "@/components/list-toolbar";
 import Pagination from "@/components/pagination";
-import { Users, Landmark, Layers, Building2, ArrowRightLeft, ShieldCheck, ShieldAlert, Send, KeyRound, LogOut, ChevronRight } from "lucide-react";
+import { Users, Layers, Building2, ArrowRightLeft, ShieldCheck, ShieldAlert, Send, KeyRound, LogOut, ChevronRight } from "lucide-react";
 import UsersManager from "./users-manager";
 import SettingsTabs from "./settings-tabs";
 import CategoriesManager from "./categories-manager";
@@ -74,9 +75,7 @@ export default async function SettingsPage({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Link href="/parolni-almashtirish" className="btn-soft">
-            <KeyRound size={15} /> Parolni almashtirish
-          </Link>
+          <IconLink href="/parolni-almashtirish" icon={<KeyRound size={16} />} label="Parolni almashtirish" />
           <form action="/api/auth/logout" method="POST">
             <button
               type="submit"
@@ -130,7 +129,7 @@ export default async function SettingsPage({
   const userSize = parsePageSize(sp.size, [20, 50, 100], 20);
   const userPage = Math.max(1, Number(sp.page) || 1);
 
-  const [users, userCount, userTotal, warehouses, accounts, categories, rateSetting, rateHistory] = await Promise.all([
+  const [users, userCount, userTotal, warehouses, categories, rateSetting, rateHistory] = await Promise.all([
     prisma.user.findMany({
       where: userWhere,
       orderBy: userOrder,
@@ -141,7 +140,6 @@ export default async function SettingsPage({
     prisma.user.count({ where: userWhere }),
     prisma.user.count(),
     prisma.warehouse.findMany({ orderBy: { name: "asc" } }),
-    prisma.account.findMany({ orderBy: [{ isActive: "desc" }, { name: "asc" }] }),
     prisma.productCategory.findMany({ orderBy: { sortOrder: "asc" }, include: { _count: { select: { products: true } } } }),
     prisma.setting.findUnique({ where: { key: "exchange_rate_usd" } }),
     prisma.fxRate.findMany({ where: { base: "USD", quote: "UZS" }, orderBy: { effectiveAt: "desc" }, take: 5 }),
@@ -162,7 +160,7 @@ export default async function SettingsPage({
 
   return (
     <div>
-      <PageHeader title="Sozlamalar" subtitle="Tizim va hisoblar boshqaruvi" />
+      <PageHeader title="Sozlamalar" subtitle="Tizim boshqaruvi" />
 
       {profile}
 
@@ -242,17 +240,6 @@ export default async function SettingsPage({
           />
         </section>
 
-        {/* Hisoblar - Moliya bo'limida boshqariladi (takror jadval o'rniga havola) */}
-        <Link href="/moliya/hisoblar" className="panel p-5 flex items-center gap-3 hover:border-blue-300">
-          <span className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 grid place-items-center">
-            <Landmark size={16} />
-          </span>
-          <span className="flex-1 min-w-0">
-            <span className="block text-[15px] font-bold">Hisoblar (kassa va bank)</span>
-            <span className="block text-[13px] text-ink-soft">{accounts.length} ta hisob - Moliya → Hisoblar bo&apos;limida boshqariladi</span>
-          </span>
-          <ChevronRight size={18} className="text-ink-soft" />
-        </Link>
 
               </>
             ),

@@ -3,7 +3,6 @@ import PageHeader from "@/components/page-header";
 import { getSession } from "@/lib/auth";
 import { canManageSecurity } from "@/lib/security/route-helpers";
 import DevicesCard from "@/components/security/devices-card";
-import SecurityTabs from "../tabs";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +13,6 @@ export default async function SecurityDevicesPage() {
   return (
     <div className="max-w-[1000px]">
       <PageHeader back="/sozlamalar" title="Xavfsizlik" subtitle="Xodimlar qurilmalari" />
-      <SecurityTabs />
       <DevicesCard />
     </div>
   );

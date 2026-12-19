@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Tip from "@/components/tip";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import type { Currency, UnitType } from "@prisma/client";
@@ -215,7 +216,7 @@ export default function ProductManager({ products, matchingCount, canWrite, hasF
                 <tr className="text-[11px] tracking-wider font-bold text-ink-soft uppercase border-b border-border bg-panel-2">
                   <th className="text-left px-4 py-3">Nomi</th>
                   <th className="text-right px-4 py-3">Qoldiq</th>
-                  <th className="text-right px-4 py-3 hidden xl:table-cell">Tannarx</th>
+                  <th className="text-right px-4 py-3 hidden xl:table-cell">Tannarx <Tip k="tannarx" /></th>
                   <th className="text-right px-4 py-3">Narx</th>
                   <th className="text-right px-4 py-3 sticky right-0 bg-panel-2" data-noexport>
                     Amal

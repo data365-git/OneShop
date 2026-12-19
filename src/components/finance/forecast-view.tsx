@@ -1,6 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import IconButton from "@/components/icon-button";
+import Tip from "@/components/tip";
+import type { HelpTipKey } from "@/lib/help-tips";
 import { createPortal, flushSync } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -177,9 +180,7 @@ export default function ForecastView({
             <AlertTriangle size={15} className="text-amber-600" aria-hidden /> Ogohlantirishlar ({warnings.length})
           </button>
         )}
-        <button type="button" onClick={printReport} className="btn-soft">
-          <Printer size={15} aria-hidden /> PDF / chop etish
-        </button>
+        <IconButton size="lg" icon={<Printer size={16} aria-hidden />} label="PDF / chop etish" onClick={printReport} />
       </div>
       {filtersOpen ? (
         <div className="mb-4">
@@ -249,7 +250,7 @@ export default function ForecastView({
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
         <Kpi label="Kutilayotgan tushum (yil)" value={p.income} base={base.income} cur={cur} whatIf={whatIfOn} />
         <Kpi label="Rejalashtirilgan xarajat (yil)" value={p.expense} base={base.expense} cur={cur} whatIf={whatIfOn} />
-        <Kpi label="Kutilayotgan balans" value={p.balance} base={base.balance} cur={cur} whatIf={whatIfOn} danger={p.balance < 0} />
+        <Kpi label="Kutilayotgan balans" tip="kutilayotgan-balans" value={p.balance} base={base.balance} cur={cur} whatIf={whatIfOn} danger={p.balance < 0} />
         <Kpi label="Yil oxiri kassa" value={p.endCash} base={base.endCash} cur={cur} whatIf={whatIfOn} danger={p.endCash < 0} sub={`${data.cashSource === "now" ? "Hozir" : `${data.year - 1} oxiri (prognoz)`}: ${formatMoney(data.cash, cur)}`} />
       </div>
 
@@ -282,8 +283,10 @@ function Kpi({
   whatIf,
   danger,
   sub,
+  tip,
 }: {
   label: string;
+  tip?: HelpTipKey;
   value: number;
   base: number;
   cur: string;
@@ -294,7 +297,10 @@ function Kpi({
   const diff = value - base;
   return (
     <div className="panel p-4">
-      <p className="text-[11px] font-bold uppercase tracking-wider text-ink-soft mb-1.5">{label}</p>
+      <p className="text-[11px] font-bold uppercase tracking-wider text-ink-soft mb-1.5">
+        {label}
+        {tip && <Tip k={tip} className="ml-1" />}
+      </p>
       <p className={cn("text-xl font-extrabold tabular-nums", danger && "text-danger")}>
         {value < 0 ? "-" : ""}
         {formatMoney(Math.abs(value), cur)}

@@ -70,11 +70,12 @@ export default function AttendanceButton({ initial }: { initial: MyAttendance })
           type="button"
           disabled={busy}
           onClick={() => run("in")}
-          title={att.doneTodayMinutes ? `Bugun ishlagan: ${fmtLong(att.doneTodayMinutes)}` : "Ish kunini boshlash"}
-          className="btn-soft h-[42px] px-3 sm:px-3.5 disabled:opacity-60"
+          title={att.doneTodayMinutes ? `Ishga keldim. Bugun ishlagan: ${fmtLong(att.doneTodayMinutes)}` : "Ishga keldim"}
+          aria-label="Ishga keldim"
+          className="btn-soft h-[42px] w-[42px] !p-0 grid place-items-center disabled:opacity-60"
+          data-attendance-start
         >
-          <LogIn size={16} />
-          <span className="hidden sm:inline">Ishga keldim</span>
+          <LogIn size={18} />
         </button>
         {dialog}
       </>

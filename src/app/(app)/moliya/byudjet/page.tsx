@@ -1,4 +1,5 @@
 import { getSession, hasPermission } from "@/lib/auth";
+import Tip from "@/components/tip";
 import PageHeader from "@/components/page-header";
 import BudgetEditor from "@/components/finance/budget-editor";
 import { budgetForYear, budgetView, listBudgets } from "@/lib/budget";
@@ -17,7 +18,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
   const budget = id ? await budgetView(id) : null;
   return (
     <div>
-      <PageHeader title="Byudjet" subtitle="Yillik smeta: moddalar bo'yicha reja va haqiqat" />
+      <PageHeader title="Byudjet" titleTip={<Tip k="byudjet" />} subtitle="Yillik smeta: moddalar bo'yicha reja va haqiqat" />
       <BudgetEditor
         key={budget?.id ?? `none-${year}`}
         year={year}

@@ -8,6 +8,7 @@
 // holda tizimni boshqaradigan odam qolmasligi mumkin.
 
 import type { Role } from "@prisma/client";
+import { CRM_ENABLED } from "./features";
 
 export const ACCESS_ACTIONS = ["read", "write", "manage"] as const;
 export type AccessAction = (typeof ACCESS_ACTIONS)[number];
@@ -36,12 +37,13 @@ export const ACCESS_GROUPS: readonly AccessGroup[] = [
   { key: "pos", label: "Kassa (POS)", cells: { read: "Kassa sahifasi", write: "Kassada sotish" } },
   {
     key: "warehouse",
-    label: "Omborxona",
+    label: "Ombor",
     cells: { read: "Qoldiqlar va harakatlar", write: "Kirim-chiqim, ko'chirish, mahsulot va retseptlar, omborlar" },
   },
   { key: "catalog", label: "Katalog", cells: { read: "Mahsulotlar katalogi", write: "Ishlab chiqarish bo'limi vazifalari" } },
   { key: "clients", label: "Mijozlar", cells: { read: "Mijozlar ro'yxati va kartochkasi", write: "Kredit limiti va mijoz ma'lumotlari" } },
-  { key: "crm", label: "CRM (lidlar)", cells: { read: "Lidlar voronkasi" } },
+  // CRM yashirilgan (features.ts): matritsada ham ko'rinmaydi
+  ...(CRM_ENABLED ? [{ key: "crm", label: "CRM (lidlar)", cells: { read: "Lidlar voronkasi" } }] : []),
   { key: "counterparties", label: "Kontragentlar", cells: { read: "Kontragentlar ro'yxati", write: "Qo'shish, tahrirlash, o'chirish" } },
   {
     key: "finance",
@@ -188,7 +190,7 @@ export function defaultPermissionsForRole(role: Role): string[] {
         "dashboard.read",
         "orders.*", "pos.*",
         "warehouse.*", "catalog.*",
-        "clients.*", "counterparties.*", "crm.*",
+        "clients.*", "counterparties.*", ...(CRM_ENABLED ? ["crm.*"] : []),
         "finance.*", "employees.*", "payroll.*",
         "reports.*", "settings.*",
         "tasks.*",
@@ -216,7 +218,7 @@ export function defaultPermissionsForRole(role: Role): string[] {
         "clients.read", "clients.write",
         "counterparties.read",
         "catalog.read",
-        "crm.*",
+        ...(CRM_ENABLED ? ["crm.*"] : []),
         "tasks.read", "tasks.write",
       ];
 

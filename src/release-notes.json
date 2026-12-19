@@ -1,5 +1,40 @@
 [
   {
+    "id": "2026-12-19-menyu-tartibi",
+    "date": "2026-12-19",
+    "area": "menyu",
+    "where": "Chap menyu, yuqori panel",
+    "text": "Kun/tun tugmasi, ism va rol, chiqish tugmasi endi chap menyu pastida. Yuqorida takroriy bo'lim tablari olib tashlandi: Mijozlar, Xodimlar, Ombor va Sozlamalarning ichki sahifalari faqat chap menyuda. 'Omborxona' so'zi bittaga keltirildi: menyuda 'Ombor', sahifa sarlavhasi 'Qoldiqlar'. 'Ishga keldim' va 'yangi qurilma' yozuvlari o'rniga faqat belgi qoldi."
+  },
+  {
+    "id": "2026-12-19-yordam-va-izoh",
+    "date": "2026-12-19",
+    "area": "yordam",
+    "where": "Yuqori panel, Moliya, Ombor, Katalog",
+    "text": "Yuqorida '?' belgisi paydo bo'ldi: yordam paneli (Buyurtma, Kirim, Kassa, Moliya, Xavfsizlik bo'limlari, qidiruv) va 'Savol yuborish' formasi. Prognoz, Byudjet, Takroriy to'lovlar, tannarx va kurs yonida '!' belgisi: ustiga borsangiz qanday hisoblanishi chiqadi."
+  },
+  {
+    "id": "2026-12-19-filtr-qidiruv",
+    "date": "2026-12-19",
+    "area": "filtr",
+    "where": "Barcha ro'yxatlar",
+    "text": "Qidiruv va filtr bitta ixcham qatorda. Sana filtrida chorak (1-4) va yil tezkor tanlovi, 'Filtr qo'shish' tugmasi bilan kerakli maydon qo'shiladi, tanlangan filtrlar belgi bo'lib turadi. Xavfsizlik jurnali, zakazlar va Moliya ro'yxatlarida ham shu qidiruv."
+  },
+  {
+    "id": "2026-12-19-majburiy-belgi",
+    "date": "2026-12-19",
+    "area": "forma",
+    "where": "Buyurtma, mijoz, kirim, katalog, xodim oyligi, vazifa formalari",
+    "text": "Majburiy maydonlar hamma formalarda bir xil qizil yulduzcha (*) bilan, ixtiyoriylarda belgi yo'q. Nakladnoy, PDF, CSV, parolni almashtirish tugmalari endi faqat belgi (ustiga borsangiz nomi chiqadi)."
+  },
+  {
+    "id": "2026-12-19-sozlamalar-tozalash",
+    "date": "2026-12-19",
+    "area": "sozlamalar",
+    "where": "Sozlamalar, Ruxsatlar, Vazifalar",
+    "text": "Sozlamalardan 'Hisoblar' kartasi olib tashlandi (hisoblar Moliya bo'limida). Ruxsatlar jadvalidan CRM qatori yashirildi. Vazifa formasidan 'Xato / muammo' turi olib tashlandi."
+  },
+  {
     "id": "2026-12-19-kassa-moliya-hisobot",
     "date": "2026-12-19",
     "area": "moliya",

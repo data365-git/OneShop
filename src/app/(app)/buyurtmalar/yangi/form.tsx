@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { Label, RequiredMark } from "@/components/field";
 import PhoneInput from "@/components/phone-input";
 import { useRouter } from "next/navigation";
 import { Trash2, Plus, UserPlus, Minus, Search, User, X, Phone, Car, Tag, Package, Save } from "lucide-react";
@@ -538,7 +539,7 @@ export default function NewOrderForm({
           <h3 className="font-bold text-ink mb-3">Umumiy ma&apos;lumot</h3>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div className="md:col-span-2">
-              <label htmlFor="f-client" className="block text-[11px] font-bold uppercase tracking-wider text-ink-soft mb-1.5">Mijoz *</label>
+              <Label htmlFor="f-client" required className="block text-[11px] font-bold uppercase tracking-wider text-ink-soft mb-1.5">Mijoz</Label>
               <div
                 className="relative"
                 onKeyDown={(e) => {
@@ -733,7 +734,7 @@ export default function NewOrderForm({
           )}
           <fieldset disabled={!!edit?.stockLocked} className={`min-w-0 border-0 p-0 m-0 ${edit?.stockLocked ? "opacity-60" : ""}`}>
           <div className="flex items-center justify-between mb-3 gap-2">
-            <h3 className="font-bold text-ink">Mahsulotlar *</h3>
+            <h3 className="font-bold text-ink">Mahsulotlar<RequiredMark /></h3>
             {lines.length > 0 && (
               <span className="text-xs font-semibold text-ink-soft">
                 {lines.length} tur tanlandi

@@ -1,10 +1,10 @@
 import Link from "next/link";
+import Tip from "@/components/tip";
 import { prisma } from "@/lib/prisma";
 import { getSession, hasPermission } from "@/lib/auth";
 import PageHeader from "@/components/page-header";
 import ClickableRow from "@/components/clickable-row";
 import ListToolbar from "@/components/list-toolbar";
-import SectionTabs from "@/components/section-tabs";
 import { ArrowDown, ArrowUp, TrendingUp } from "lucide-react";
 import {
   DEFAULT_COVER_DAYS,
@@ -21,7 +21,7 @@ import {
 import { formatDate, formatMoney, formatNumber } from "@/lib/utils";
 import { unitTypeLabel } from "@/lib/labels";
 import type { Currency } from "@prisma/client";
-import { WAREHOUSE_TABS, hrefWith, qtyText, valueText } from "../helpers";
+import { hrefWith, qtyText, valueText } from "../helpers";
 import { ReceiveButton, StockHost } from "../stock-modals";
 
 export const dynamic = "force-dynamic";
@@ -81,10 +81,9 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
     <div>
       <PageHeader
         title="Prognoz"
+        titleTip={<Tip k="prognoz-ombor" />}
         subtitle={`Oxirgi ${windowDays} kun asosida${whId ? ` - ${warehouses.find((w) => w.id === whId)?.name ?? ""}` : ""}`}
       />
-      <SectionTabs tabs={WAREHOUSE_TABS} />
-
       <ListToolbar
         settings={{ pageKey: "prognoz", title: "Prognoz" }}
         searchPlaceholder="Mahsulot nomi yoki SKU..."

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
+import { Label } from "@/components/field";
 import type { Currency, OrderStatus, OrderType } from "@prisma/client";
 import Modal from "@/components/modal";
 import { useDialog } from "@/components/use-dialog";
@@ -182,7 +183,7 @@ export function useOrderTransition() {
               <li>Buyurtma mijoz qarzidan chiqadi. Keyin uni &laquo;Qayta tiklash&raquo; mumkin.</li>
             </ul>
             <label className="block">
-              <span className="block text-xs font-bold text-ink-soft mb-1">Sabab *</span>
+              <Label required className="block text-xs font-bold text-ink-soft mb-1">Sabab</Label>
               <textarea
                 autoFocus
                 aria-invalid={!!error}

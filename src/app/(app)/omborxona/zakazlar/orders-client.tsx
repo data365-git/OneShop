@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ClipboardList, PackageCheck, Plus, Search, Trash2 } from "lucide-react";
+import { FilterBar } from "@/components/filters";
+import { ClipboardList, PackageCheck, Plus, Trash2 } from "lucide-react";
 import type { Currency, UnitType } from "@prisma/client";
 import Modal from "@/components/modal";
 import Select from "@/components/select";
@@ -191,15 +192,8 @@ export default function OrdersClient({
             </button>
           ))}
         </div>
-        <div className="relative md:ml-auto md:w-72">
-          <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-soft" />
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Raqam yoki ta'minotchi..."
-            aria-label="Qidirish"
-            className={cn(INPUT, "pl-9")}
-          />
+        <div className="md:ml-auto flex-1 min-w-[200px] md:max-w-xs">
+          <FilterBar value={q} onChange={setQ} placeholder="Raqam yoki ta'minotchi..." />
         </div>
         {newBtn}
       </div>

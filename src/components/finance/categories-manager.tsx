@@ -1,10 +1,11 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { FilterBar } from "@/components/filters";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import ArchiveButton from "@/components/finance/archive-button";
-import { Plus, Pencil, Trash2, GripVertical, ChevronRight, Lock, CornerDownRight, Search, ArrowUp, ArrowDown, Check, FolderDown } from "lucide-react";
+import { Plus, Pencil, Trash2, GripVertical, ChevronRight, Lock, CornerDownRight, ArrowUp, ArrowDown, Check, FolderDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import Select from "@/components/select";
 import { useDialog } from "@/components/use-dialog";
@@ -174,10 +175,9 @@ export default function CategoriesManager({ categories, canWrite }: { categories
           ))}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <label className="relative">
-            <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-soft" />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Kategoriya qidirish..." aria-label="Kategoriya qidirish" className={cn(inputClass, "pl-8 py-1.5 w-52")} />
-          </label>
+          <div className="w-60 max-w-full">
+            <FilterBar value={q} onChange={setQ} placeholder="Kategoriya qidirish..." />
+          </div>
           <div className="w-44">
             <Select
               value={sort}

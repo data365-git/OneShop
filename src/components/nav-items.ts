@@ -24,6 +24,13 @@ import {
   Boxes,
   BookOpen,
   GitBranch,
+  ShieldCheck,
+  MonitorSmartphone,
+  ScrollText,
+  Settings2,
+  Contact,
+  CalendarCheck,
+  Banknote,
 } from "lucide-react";
 
 export interface NavItem {
@@ -49,7 +56,16 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: "Bosh sahifa", href: "/", icon: Home },
       { label: "Buyurtmalar", href: "/buyurtmalar", icon: ShoppingCart },
       { label: "Kassa (POS)", href: "/pos", icon: Receipt },
-      { label: "Mijozlar", href: "/mijozlar", icon: Users, matchHrefs: ["/kontragentlar"] },
+      {
+        label: "Mijozlar",
+        href: "/mijozlar",
+        icon: Users,
+        matchHrefs: ["/kontragentlar"],
+        children: [
+          { label: "Mijozlar ro'yxati", href: "/mijozlar", icon: Users },
+          { label: "Kontragentlar", href: "/kontragentlar", icon: Contact },
+        ],
+      },
       ...(CRM_ENABLED ? [{ label: "CRM (lidlar)", href: "/crm", icon: Kanban }] : []),
     ],
   },
@@ -57,7 +73,7 @@ export const NAV_GROUPS: NavGroup[] = [
     title: "Boshqaruv",
     items: [
       {
-        label: "Omborxona",
+        label: "Ombor",
         href: "/omborxona",
         icon: Package,
         matchHrefs: ["/katalog", "/filiallar"],
@@ -87,14 +103,33 @@ export const NAV_GROUPS: NavGroup[] = [
         ],
       },
       { label: "Vazifalar", href: "/vazifalar", icon: ListTodo },
-      { label: "Xodimlar", href: "/xodimlar", icon: UserCog },
+      {
+        label: "Xodimlar",
+        href: "/xodimlar",
+        icon: UserCog,
+        children: [
+          { label: "Ro'yxat", href: "/xodimlar", icon: UserCog },
+          { label: "Davomat", href: "/xodimlar/davomat", icon: CalendarCheck },
+          { label: "Oyliklar", href: "/xodimlar/oylik", icon: Banknote },
+        ],
+      },
     ],
   },
   {
     title: "Tizim",
     items: [
       { label: "Hisobotlar", href: "/hisobotlar", icon: BarChart3 },
-      { label: "Sozlamalar", href: "/sozlamalar", icon: Settings },
+      {
+        label: "Sozlamalar",
+        href: "/sozlamalar",
+        icon: Settings,
+        children: [
+          { label: "Umumiy", href: "/sozlamalar", icon: Settings2 },
+          { label: "Xavfsizlik", href: "/sozlamalar/xavfsizlik", icon: ShieldCheck },
+          { label: "Qurilmalar", href: "/sozlamalar/xavfsizlik/qurilmalar", icon: MonitorSmartphone },
+          { label: "Jurnal", href: "/sozlamalar/xavfsizlik/jurnal", icon: ScrollText },
+        ],
+      },
     ],
   },
 ];

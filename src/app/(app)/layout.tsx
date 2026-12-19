@@ -7,6 +7,7 @@ import UpdateBanner from "@/components/update-banner";
 import { getSession, hasPermission } from "@/lib/auth";
 import TodayTasksReminder from "@/components/tasks/today-reminder";
 import { allowedHrefs, canAccessPath } from "@/lib/access";
+import { getRoleLabels } from "@/lib/permissions";
 import { Ban } from "lucide-react";
 import IdleLock from "@/components/security/idle-lock";
 import { securityState } from "@/lib/security/service";
@@ -33,7 +34,7 @@ export default async function AppShellLayout({
 
   const allowed = canAccessPath(session, pathname);
   // Faolliksiz qulf: qulflangan sessiyada sahifa ma'lumoti ko'rsatilmaydi
-  const sec = await securityState(session.sid, session.id, true);
+  const [sec, roleLabels] = await Promise.all([securityState(session.sid, session.id, true), getRoleLabels()]);
 
   return (
     <>
@@ -49,7 +50,7 @@ export default async function AppShellLayout({
       <UpdateBanner />
       <div className="flex min-h-dvh" data-user-id={session.id}>
         {hasPermission(session, "tasks.read") && <TodayTasksReminder />}
-        <Sidebar allowedHrefs={hrefs} />
+        <Sidebar allowedHrefs={hrefs} user={{ name: session.name, roleLabel: roleLabels[session.role] }} />
         {/* min-w-0 - keng kontent (masalan Kanban) butun sahifani yonga
             surmasin: u faqat o'z overflow-x-auto konteyneri ichida aylanadi. */}
         <div className="flex-1 min-w-0 max-w-full">

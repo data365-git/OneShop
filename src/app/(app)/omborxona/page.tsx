@@ -7,7 +7,6 @@ import EmptyState from "@/components/empty-state";
 import ClickableRow from "@/components/clickable-row";
 import ListToolbar from "@/components/list-toolbar";
 import Pagination from "@/components/pagination";
-import SectionTabs from "@/components/section-tabs";
 import { AlertTriangle, Package } from "lucide-react";
 import { formatDate } from "@/lib/utils";
 import type { Currency, Prisma, UnitType } from "@prisma/client";
@@ -17,7 +16,7 @@ import { NewProductButton } from "../katalog/product-manager";
 import { ReceiveButton, StockHost, type WriteOffLot } from "./stock-modals";
 import ProductRowActions from "./row-actions";
 import { categoryAndDescendantIds, flattenCategories } from "@/lib/category-tree";
-import { STOCK_CHIP, WAREHOUSE_TABS, hrefWith, qtyText, rollRemaining, rollValueOf, valueText } from "./helpers";
+import { STOCK_CHIP, hrefWith, qtyText, rollRemaining, rollValueOf, valueText } from "./helpers";
 
 export const dynamic = "force-dynamic";
 
@@ -232,7 +231,7 @@ export default async function WarehousePage({ searchParams }: { searchParams: Pr
   return (
     <div>
       <PageHeader
-        title="Omborxona"
+        title="Qoldiqlar"
         subtitle={`${rows.length} ta mahsulot${whId ? ` - ${whName.get(whId) ?? ""}` : ""}`}
         actions={
           canWrite ? (
@@ -243,8 +242,6 @@ export default async function WarehousePage({ searchParams }: { searchParams: Pr
           ) : undefined
         }
       />
-
-      <SectionTabs tabs={WAREHOUSE_TABS} />
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
         <div className="panel px-4 py-3">
@@ -270,7 +267,7 @@ export default async function WarehousePage({ searchParams }: { searchParams: Pr
       <ListToolbar
         settings={{
           pageKey: "omborxona",
-          title: "Omborxona",
+          title: "Qoldiqlar",
           sizes: [20, 50, 100],
           defaultSize: 20,
           sorts: [

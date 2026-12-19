@@ -1,6 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
+import Tip from "@/components/tip";
+import { Label } from "@/components/field";
 import { useRouter } from "next/navigation";
 import type { Currency, UnitType } from "@prisma/client";
 import Modal from "@/components/modal";
@@ -254,7 +256,7 @@ function ProductForm({ open, onClose, product, categories, defaultCategoryId, wa
           </p>
         )}
         <div>
-          <label className={LABEL}>Nomi *</label>
+          <Label required className={LABEL}>Nomi</Label>
           <input
             value={draft.name}
             onChange={(e) => setDraft({ ...draft, name: e.target.value })}
@@ -306,7 +308,7 @@ function ProductForm({ open, onClose, product, categories, defaultCategoryId, wa
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
           <div>
-            <label className={LABEL}>Tannarx</label>
+            <label className={LABEL}>Tannarx <Tip k="tannarx" /></label>
             <MoneyInput
               value={draft.baseCost}
               onChange={(v) => setDraft({ ...draft, baseCost: v })}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import Tip from "@/components/tip";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, ArrowDown, ArrowUp, Check, Copy, Pencil, Plus, Save, Trash2, X, ChevronDown, ChevronRight } from "lucide-react";
@@ -384,7 +385,7 @@ export default function BudgetEditor({
                     <th className="text-left px-4 py-3">Modda</th>
                     <th className="text-left px-4 py-3">Manba</th>
                     <th className="text-right px-4 py-3">Oylik</th>
-                    <th className="text-right px-4 py-3">Reja</th>
+                    <th className="text-right px-4 py-3">Reja <Tip k="reja-fakt" /></th>
                     <th className="text-right px-4 py-3">Haqiqat</th>
                     <th className="px-4 py-3 w-40">Bajarilishi</th>
                   </tr>
