@@ -130,11 +130,6 @@ export function useDeliveryPrompt() {
       onSubmit={() => void saveAndGo()}
       footer={
         <>
-          {err && (
-            <p role="alert" className="mr-auto self-center text-sm text-danger">
-              {err}
-            </p>
-          )}
           <button type="button" className="btn-soft" disabled={saving} onClick={() => finish(false)}>
             Orqaga
           </button>
@@ -148,6 +143,11 @@ export function useDeliveryPrompt() {
       }
     >
       <div className="space-y-3 text-sm">
+        {err && (
+          <p role="alert" className="rounded-lg bg-rose-50 border border-rose-200 px-3 py-2 text-sm text-danger">
+            {err}
+          </p>
+        )}
         <div>
           <label htmlFor="dm-address" className="block text-xs text-ink-soft mb-1">Manzil</label>
           <input

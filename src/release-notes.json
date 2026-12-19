@@ -1,5 +1,33 @@
 [
   {
+    "id": "2026-12-20-buyurtma-bosqichlari-chizigi",
+    "date": "2026-12-20",
+    "area": "savdo",
+    "where": "Buyurtmalar",
+    "text": "Buyurtmalar tepasida bosqichlar chizig'i paydo bo'ldi: har bosqich o'z rangida va nechta buyurtma borligi bilan ko'rinadi, bosilsa shu bosqich bo'yicha filtr yoqiladi. Kanban ustunlari ham rangliroq. Bosqich nomi yonidagi menyudan nom, rang, tavsif o'zgartiriladi va bo'sh bosqich o'chiriladi (ichida buyurtma bor bosqichni o'chirib bo'lmaydi). Sozlamalarda ham tavsif bor."
+  },
+  {
+    "id": "2026-12-20-tolov-va-bosqich",
+    "date": "2026-12-20",
+    "area": "savdo",
+    "where": "Buyurtmalar",
+    "text": "\"Yakunlandi\" va \"Yetkazildi\" bosqichiga faqat to'liq to'langan buyurtma o'tadi: qarz qolgan bo'lsa aniq ogohlantirish chiqadi (server ham rad etadi). To'liq to'langan, lekin hali tayyorlashga o'tmagan buyurtmada kartada va buyurtma sahifasida \"Tayyorlashga o'tkazish\" tugmasi chiqadi (o'zi avtomatik o'tmaydi). Buyurtma sahifasida \"Keyingi: ...\" tugmasi olib tashlandi: keyingi bosqichning nomini bosish kifoya."
+  },
+  {
+    "id": "2026-12-20-yetkazib-berish-oynasi",
+    "date": "2026-12-20",
+    "area": "savdo",
+    "where": "Buyurtmalar",
+    "text": "Buyurtmani \"Yetkazilmoqda\" (ishlab chiqarishda \"Yetkazildi\") bosqichiga o'tkazishda \"Yetkazib berish\" oynasi ochiladi: manzil, haydovchi, telefon, mashina raqami va yo'l kira. Ma'lumot allaqachon to'liq bo'lsa oyna chiqmaydi."
+  },
+  {
+    "id": "2026-12-20-taklif-va-crm-yashirildi",
+    "date": "2026-12-20",
+    "area": "savdo",
+    "where": "Buyurtmalar, Sozlamalar",
+    "text": "Ishlab chiqarish oqimidan \"Taklif\" bosqichi, savdo doskasidan eski \"Yangi so'rov\", \"Maslahat berildi\", \"Narx kelishildi\" ustunlari yashirildi (ma'lumot o'chmadi, Sozlamalar - Buyurtma bosqichlaridan qayta ko'rsatish mumkin). Yangi ishlab chiqarish buyurtmasi \"Yangi\" bosqichidan boshlanadi."
+  },
+  {
     "id": "2026-12-18-qoldiqdan-kop-sotib-bolmaydi",
     "date": "2026-12-18",
     "area": "savdo",

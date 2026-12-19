@@ -84,11 +84,6 @@ function Inner({ uid, stage, onClose, onSaved }: { uid: string; stage: EditableS
       onSubmit={() => void run("PATCH")}
       footer={
         <>
-          {err && (
-            <p role="alert" className="mr-auto self-center text-sm text-danger">
-              {err}
-            </p>
-          )}
           {!stage.isSystem && (
             <button
               type="button"
@@ -109,6 +104,11 @@ function Inner({ uid, stage, onClose, onSaved }: { uid: string; stage: EditableS
       }
     >
       <div className="space-y-4">
+        {err && (
+          <p role="alert" className="rounded-lg bg-rose-50 border border-rose-200 px-3 py-2 text-sm text-danger">
+            {err}
+          </p>
+        )}
         <div>
           <label htmlFor={`${uid}-n`} className="block text-xs text-ink-soft mb-1">Nomi</label>
           <input id={`${uid}-n`} value={name} maxLength={60} autoFocus onChange={(e) => setName(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-border bg-panel" />
