@@ -28,7 +28,7 @@ export interface FinanceOptions {
   accounts: FinanceAccountOption[];
   categories: FinanceCategoryOption[];
   departments: { id: string; name: string; isActive: boolean; color: string | null }[];
-  counterparties: { id: string; name: string; type: string }[];
+  counterparties: { id: string; name: string; type: string; phone?: string | null }[];
   users: { id: string; name: string }[];
   /** 1 USD necha so'm (oxirgi kurs) */
   usdRate: number | null;
@@ -45,7 +45,7 @@ export async function loadFinanceOptions(): Promise<FinanceOptions> {
     prisma.counterparty.findMany({
       where: { deletedAt: null },
       orderBy: { name: "asc" },
-      select: { id: true, name: true, type: true },
+      select: { id: true, name: true, type: true, phone: true },
       take: 1000,
     }),
     prisma.user.findMany({

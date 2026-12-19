@@ -1,3 +1,4 @@
+import { counterpartyIdsByPhone } from "@/lib/phone-search";
 import { parsePageSize } from "@/lib/page-size";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
@@ -48,6 +49,7 @@ export default async function ClientsPage({
     return qs ? `/mijozlar?${qs}` : "/mijozlar";
   }
 
+  const phoneIds = sp.q ? await counterpartyIdsByPhone(sp.q) : [];
   const archivedView = sp.holat === "arxiv";
   const where: Prisma.CounterpartyWhereInput = {
     type: "CLIENT",
@@ -67,6 +69,7 @@ export default async function ClientsPage({
             { name: { contains: sp.q, mode: "insensitive" } },
             { phone: { contains: sp.q, mode: "insensitive" } },
             { phone2: { contains: sp.q, mode: "insensitive" } },
+            { id: { in: phoneIds } },
             { inn: { contains: sp.q, mode: "insensitive" } },
             { address: { contains: sp.q, mode: "insensitive" } },
             { telegram: { contains: sp.q, mode: "insensitive" } },
@@ -134,27 +137,6 @@ export default async function ClientsPage({
 
       <SectionTabs tabs={PARTY_TABS} />
 
-      {/* Kundalik savol "kim qarzdor" bir bosishda */}
-      <div className="flex items-center gap-1 mb-3 overflow-x-auto" data-print-hide>
-        {[
-          { label: "Barchasi", active: !sp.debt && !sp.holat, patch: { debt: undefined, holat: undefined } },
-          { label: "Qarzdorlar", active: sp.debt === "1" && !sp.holat, patch: { debt: "1", holat: undefined } },
-          { label: "Arxiv", active: sp.holat === "arxiv", patch: { debt: undefined, holat: "arxiv" } },
-        ].map((t) => (
-          <Link
-            key={t.label}
-            href={hrefWith({ ...t.patch, page: undefined })}
-            aria-current={t.active ? "page" : undefined}
-            className={cn(
-              "px-3 py-2 rounded-lg text-[13px] font-semibold whitespace-nowrap transition-colors",
-              t.active ? "bg-inverse text-inverse-ink" : "text-slate-600 hover:text-ink hover:bg-slate-100"
-            )}
-          >
-            {t.label}
-          </Link>
-        ))}
-      </div>
-
       <ListToolbar
         settings={{
           pageKey: "mijozlar",
@@ -179,7 +161,7 @@ export default async function ClientsPage({
             label: "Turi",
             options: [
               { value: "RETAIL", label: "Chakana" },
-              { value: "RESELLER", label: "Qayta sotuvchi" },
+              { value: "RESELLER", label: "Ulgurji" },
             ],
           },
           { key: "debt", label: "Qarz", options: [{ value: "1", label: "Faqat qarzdorlar" }] },
