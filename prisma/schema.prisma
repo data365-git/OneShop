@@ -270,11 +270,6 @@ model Counterparty {
   counterpartyNotes      CounterpartyNote[]
   extraExpenses          CounterpartyExpense[]
   tasks                  Task[]
-  // F1 (wave 1)
-  purchaseOrders         PurchaseOrder[]       @relation("PurchaseOrderSupplier")
-  stockReceipts          StockReceipt[]        @relation("StockReceiptSupplier")
-  receiptCostsPaidTo     StockReceiptCost[]    @relation("ReceiptCostPaidTo")
-  orderExpensesPaidTo    OrderExpense[]        @relation("OrderExpensePayee")
 
   @@index([type])
   @@index([deletedAt])
@@ -312,23 +307,13 @@ model ClientProfile {
   creditLimit         Float?
   creditLimitCurrency Currency     @default(UZS)
   creditLimitEnabled  Boolean      @default(false)
-  // F1: arxiv (90 kun buyurtma bermagan mijoz). archivedAt bo'sh = faol
-  archivedAt          DateTime?
-  /// AUTO_90D | MANUAL | boshqa matn
-  archivedReason      String?
-  /// Oxirgi buyurtma sanasi keshi (90 kunlik arxiv hisobi uchun)
-  lastOrderAt         DateTime?
   createdAt           DateTime     @default(now())
   updatedAt           DateTime     @updatedAt
-
-  @@index([archivedAt])
-  @@index([lastOrderAt])
 }
 
 enum CustomerKind {
-  RESELLER // legacy: UI'da "Ulgurji" deb ko'rsatiladi (WHOLESALE bilan bir xil)
+  RESELLER
   RETAIL
-  WHOLESALE // F1: "Ulgurji" (Qayta sotuvchi o'rniga)
 }
 
 model SupplierProfile {
@@ -411,8 +396,6 @@ model Warehouse {
   stockMovements  StockMovement[]
   transfersFrom   StockTransfer[]  @relation("TransferFrom")
   transfersTo     StockTransfer[]  @relation("TransferTo")
-  purchaseOrders  PurchaseOrder[]
-  stockReceipts   StockReceipt[]
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -478,9 +461,6 @@ model CatalogProduct {
   stockMovements StockMovement[]
   orderItems     OrderItem[]
   priceHistory   ProductPriceHistory[]
-  prices         ProductPrice[]
-  purchaseOrderItems PurchaseOrderItem[]
-  stockReceiptItems  StockReceiptItem[]
   recipes        Recipe[]
   usedInRecipes  RecipeIngredient[]    @relation("RecipeMaterial")
   transferItems  StockTransferItem[]
@@ -500,12 +480,8 @@ model ProductPriceHistory {
   currency         Currency       @default(UZS)
   changedBy        String?
   changedAt        DateTime       @default(now())
-  // F1: qaysi narx turi o'zgargan (bo'sh = eski asosiy/minimal narx yozuvi)
-  priceTypeId      String?
-  priceType        PriceType?     @relation(fields: [priceTypeId], references: [id])
 
   @@index([catalogProductId])
-  @@index([priceTypeId])
 }
 
 enum UnitType {
@@ -539,7 +515,6 @@ model InventoryLot {
   updatedAt         DateTime       @updatedAt
 
   stockMovements StockMovement[]
-  receiptItem    StockReceiptItem?
 
   @@index([catalogProductId])
   @@index([warehouseId])
@@ -636,17 +611,11 @@ model StockMovement {
   createdById      String?
   createdBy        User?          @relation(fields: [createdById], references: [id])
   createdAt        DateTime       @default(now())
-  // F1: qaysi kirim hujjatidan (bo'sh = eski/qo'lda harakat)
-  stockReceiptId   String?
-  stockReceipt     StockReceipt?  @relation(fields: [stockReceiptId], references: [id])
 
   @@index([catalogProductId])
   @@index([warehouseId])
   @@index([orderId])
   @@index([createdAt])
-  @@index([stockReceiptId])
-  @@index([type, createdAt])
-  @@index([catalogProductId, createdAt])
 }
 
 enum MovementType {
@@ -720,24 +689,10 @@ model Order {
   receiverSignatureUrl String?
   receiverConfirmedAt  DateTime?
 
-  // F1: sozlanadigan bosqich (status enum bilan birga yuradi; status = stage.mapsToStatus)
-  stageId       String?
-  stage         OrderStageConfig? @relation(fields: [stageId], references: [id])
-  // F1: bekor qilish (sabab ro'yxatdan + alohida izoh)
-  cancelReasonId String?
-  cancelReason   OrderCancelReason? @relation(fields: [cancelReasonId], references: [id])
-  cancelNote     String?
-  cancelledAt    DateTime?
-  cancelledById  String?
-  // F1: yetkazish - xarita havolasi (haydovchi/telefon/mashina/yo'l kira/to'langanmi allaqachon bor)
-  deliveryLocationUrl String?
-
   note      String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  editLogs        OrderEditLog[]
-  companyExpenses OrderExpense[]
   items           OrderItem[]
   additionalItems OrderAdditionalItem[]
   payments        Payment[]
@@ -752,11 +707,6 @@ model Order {
   @@index([status])
   @@index([type])
   @@index([createdAt])
-  @@index([stageId])
-  @@index([cancelReasonId])
-  @@index([sellerEmployeeId, createdAt])
-  @@index([clientId, createdAt])
-  @@index([status, createdAt])
 }
 
 enum OrderType {
@@ -1078,10 +1028,6 @@ model Payment {
   deletedBy     User?     @relation("PaymentDeletedBy", fields: [deletedById], references: [id])
   purgedAt      DateTime?
 
-  // F1: kirim xarajati / buyurtma xarajati bilan bog'lanish (teskari tomon)
-  receiptCost  StockReceiptCost?
-  orderExpense OrderExpense?
-
   @@index([date])
   @@index([deletedAt])
   @@index([status])
@@ -1092,9 +1038,6 @@ model Payment {
   @@index([sourceType, sourceId])
   @@index([counterpartyId])
   @@index([orderId])
-  @@index([categoryId, date])
-  @@index([accountId, date])
-  @@index([counterpartyId, date])
 }
 
 enum PaymentTxType {
@@ -1249,7 +1192,6 @@ model Attendance {
 
   @@index([employeeId])
   @@index([date])
-  @@index([date, clockIn])
 }
 
 model AttendancePause {
@@ -1632,445 +1574,4 @@ model TelegramFinanceDraft {
 
   @@index([userId, status])
   @@map("telegram_finance_drafts")
-}
-
-
-// ═════════════════════════════════════════════════════════════
-//  F1 (1-to'lqin): barcha modullar uchun qo'shimcha modellar
-//  Hujjat: docs/schema-changes.md. Faqat qo'shuvchi migratsiya.
-// ═════════════════════════════════════════════════════════════
-
-// ── Zakaz (purchase order) ───────────────────────────────────
-enum PurchaseOrderStatus {
-  ORDERED
-  IN_TRANSIT
-  RECEIVED
-  CANCELLED
-}
-
-enum PurchaseSource {
-  CHINA
-  DUBAI
-  LOCAL_SHOP
-  OTHER
-}
-
-/// Yetkazib beruvchiga berilgan zakaz. Kelganda StockReceipt (kirim) yaratiladi.
-model PurchaseOrder {
-  id                 String              @id @default(cuid())
-  /// Ekranda ZK-1001
-  seq                Int                 @unique @default(autoincrement())
-  status             PurchaseOrderStatus @default(ORDERED)
-  source             PurchaseSource      @default(LOCAL_SHOP)
-  /// Do'kon / bozor / kompaniya nomi (source = LOCAL_SHOP yoki OTHER bo'lsa)
-  sourceNote         String?
-  supplierId         String?
-  supplier           Counterparty?       @relation("PurchaseOrderSupplier", fields: [supplierId], references: [id])
-  supplierNameSnapshot String?
-  /// Qaysi omborga keladi
-  warehouseId        String?
-  warehouse          Warehouse?          @relation(fields: [warehouseId], references: [id])
-  currency           Currency            @default(UZS)
-  exchangeRateSnapshot Float?
-  orderedAt          DateTime            @default(now())
-  expectedAt         DateTime?
-  inTransitAt        DateTime?
-  receivedAt         DateTime?
-  cancelledAt        DateTime?
-  cancelReason       String?
-  note               String?
-  createdById        String?
-  createdAt          DateTime            @default(now())
-  updatedAt          DateTime            @updatedAt
-
-  items         PurchaseOrderItem[]
-  receipts      StockReceipt[]
-  statusHistory PurchaseOrderStatusHistory[]
-
-  @@index([status])
-  @@index([supplierId])
-  @@index([orderedAt])
-}
-
-model PurchaseOrderItem {
-  id                  String         @id @default(cuid())
-  purchaseOrderId     String
-  purchaseOrder       PurchaseOrder  @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
-  catalogProductId    String
-  catalogProduct      CatalogProduct @relation(fields: [catalogProductId], references: [id])
-  productNameSnapshot String
-  qty                 Float
-  /// Kirim qilingan jami miqdor (qisman kelishi mumkin)
-  receivedQty         Float          @default(0)
-  unitType            UnitType       @default(DONA)
-  unitCost            Float?
-  currency            Currency       @default(UZS)
-  note                String?
-  createdAt           DateTime       @default(now())
-
-  receiptItems StockReceiptItem[]
-
-  @@index([purchaseOrderId])
-  @@index([catalogProductId])
-}
-
-model PurchaseOrderStatusHistory {
-  id              String              @id @default(cuid())
-  purchaseOrderId String
-  purchaseOrder   PurchaseOrder       @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
-  fromStatus      PurchaseOrderStatus?
-  toStatus        PurchaseOrderStatus
-  changedById     String?
-  changedAt       DateTime            @default(now())
-  note            String?
-
-  @@index([purchaseOrderId])
-}
-
-// ── Kirim (stock receipt): qoralama, qo'shimcha xarajat, tannarx ──
-enum ReceiptStatus {
-  DRAFT
-  POSTED
-  CANCELLED
-}
-
-enum ReceiptCostKind {
-  LOGISTICS
-  CUSTOMS
-  OTHER
-}
-
-/// Xarajat kirim qatorlariga qanday taqsimlanadi
-enum CostAllocationMethod {
-  BY_VALUE
-  BY_QTY
-  BY_WEIGHT
-  NONE
-}
-
-/// Kirim hujjati. DRAFT - omborga tegmaydi; POSTED - InventoryLot + StockMovement(IN) yaratilgan.
-model StockReceipt {
-  id                   String               @id @default(cuid())
-  /// Ekranda KR-1001
-  seq                  Int                  @unique @default(autoincrement())
-  status               ReceiptStatus        @default(DRAFT)
-  supplierId           String?
-  supplier             Counterparty?        @relation("StockReceiptSupplier", fields: [supplierId], references: [id])
-  warehouseId          String?
-  warehouse            Warehouse?           @relation(fields: [warehouseId], references: [id])
-  purchaseOrderId      String?
-  purchaseOrder        PurchaseOrder?       @relation(fields: [purchaseOrderId], references: [id])
-  invoiceNo            String?
-  /// Kirim sanasi ixtiyoriy: bo'sh bo'lsa postedAt ishlatiladi
-  receiptDate          DateTime?
-  currency             Currency             @default(UZS)
-  exchangeRateSnapshot Float?
-  allocationMethod     CostAllocationMethod @default(BY_VALUE)
-  itemsTotal           Float                @default(0)
-  extraCostsTotal      Float                @default(0)
-  note                 String?
-  postedAt             DateTime?
-  postedById           String?
-  cancelledAt          DateTime?
-  createdById          String?
-  createdAt            DateTime             @default(now())
-  updatedAt            DateTime             @updatedAt
-
-  items     StockReceiptItem[]
-  costs     StockReceiptCost[]
-  movements StockMovement[]
-
-  @@index([status])
-  @@index([supplierId])
-  @@index([purchaseOrderId])
-  @@index([warehouseId])
-  @@index([createdAt])
-}
-
-model StockReceiptItem {
-  id                  String             @id @default(cuid())
-  receiptId           String
-  receipt             StockReceipt       @relation(fields: [receiptId], references: [id], onDelete: Cascade)
-  catalogProductId    String
-  catalogProduct      CatalogProduct     @relation(fields: [catalogProductId], references: [id])
-  purchaseOrderItemId String?
-  purchaseOrderItem   PurchaseOrderItem? @relation(fields: [purchaseOrderItemId], references: [id])
-  qty                 Float
-  unitType            UnitType           @default(DONA)
-  /// Yetkazib beruvchi narxi (xarajatsiz)
-  unitCost            Float
-  currency            Currency           @default(UZS)
-  /// Shu qatorga taqsimlangan qo'shimcha xarajat (butun qator uchun)
-  allocatedExtra      Float              @default(0)
-  /// Tannarx = unitCost + allocatedExtra / qty
-  landedUnitCost      Float?
-  /// POSTED bo'lganda yaratilgan partiya
-  inventoryLotId      String?            @unique
-  inventoryLot        InventoryLot?      @relation(fields: [inventoryLotId], references: [id])
-  createdAt           DateTime           @default(now())
-
-  @@index([receiptId])
-  @@index([catalogProductId])
-  @@index([purchaseOrderItemId])
-}
-
-/// Kirimga qo'shimcha xarajat (logistika, bojxona...). paymentId - tegishli chiqim (Payment) yozuvi.
-model StockReceiptCost {
-  id                   String          @id @default(cuid())
-  receiptId            String
-  receipt              StockReceipt    @relation(fields: [receiptId], references: [id], onDelete: Cascade)
-  kind                 ReceiptCostKind @default(LOGISTICS)
-  title                String?
-  amount               Float
-  currency             Currency        @default(UZS)
-  exchangeRateSnapshot Float?
-  paidToId             String?
-  paidTo               Counterparty?   @relation("ReceiptCostPaidTo", fields: [paidToId], references: [id])
-  paymentId            String?         @unique
-  payment              Payment?        @relation(fields: [paymentId], references: [id])
-  note                 String?
-  createdAt            DateTime        @default(now())
-
-  @@index([receiptId])
-}
-
-// ── Mahsulot narx turlari ────────────────────────────────────
-/// Narx turi (Ulgurji, Dona, Ko'cha, Tanish, Minimal). editPermission - shu narxni o'zgartirish uchun ruxsat nomi.
-model PriceType {
-  id             String   @id @default(cuid())
-  key            String   @unique
-  label          String
-  description    String?
-  editPermission String   @default("catalog.price_edit")
-  isSystem       Boolean  @default(false)
-  isActive       Boolean  @default(true)
-  sortOrder      Int      @default(0)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
-
-  prices  ProductPrice[]
-  history ProductPriceHistory[]
-}
-
-model ProductPrice {
-  id               String         @id @default(cuid())
-  catalogProductId String
-  catalogProduct   CatalogProduct @relation(fields: [catalogProductId], references: [id], onDelete: Cascade)
-  priceTypeId      String
-  priceType        PriceType      @relation(fields: [priceTypeId], references: [id])
-  amount           Float
-  currency         Currency       @default(UZS)
-  updatedById      String?
-  createdAt        DateTime       @default(now())
-  updatedAt        DateTime       @updatedAt
-
-  @@unique([catalogProductId, priceTypeId])
-  @@index([priceTypeId])
-}
-
-// ── Buyurtma: bosqichlar, bekor qilish, tahrir tarixi, xarajat ──
-/// Sozlanadigan buyurtma bosqichi. mapsToStatus - ombor/to'lov mantig'i uchun asosiy holat.
-/// Ichida buyurtma bor bosqichni o'chirib bo'lmaydi (kodda tekshiriladi: Order.stageId count).
-model OrderStageConfig {
-  id                 String      @id @default(cuid())
-  /// Barqaror kalit (backfill: OrderStatus nomi); yangi bosqichga B1 kalit beradi
-  key                String      @unique
-  label              String
-  description        String?
-  color              String?
-  sortOrder          Int         @default(0)
-  mapsToStatus       OrderStatus
-  /// Bo'sh = hamma buyurtma turlari uchun
-  types              OrderType[] @default([])
-  isTerminal         Boolean     @default(false)
-  /// true: bosqichga o'tkazganda yetkazish ma'lumoti oynasi ochiladi
-  opensDeliveryForm  Boolean     @default(false)
-  isActive           Boolean     @default(true)
-  isSystem           Boolean     @default(false)
-  createdAt          DateTime    @default(now())
-  updatedAt          DateTime    @updatedAt
-
-  orders Order[]
-
-  @@index([sortOrder])
-}
-
-model OrderCancelReason {
-  id        String   @id @default(cuid())
-  label     String   @unique
-  sortOrder Int      @default(0)
-  isActive  Boolean  @default(true)
-  createdAt DateTime @default(now())
-
-  orders Order[]
-}
-
-/// Buyurtma tahriri: har o'zgargan maydon uchun bitta qator. batchId - bitta "Saqlash" ning qatorlarini birlashtiradi.
-model OrderEditLog {
-  id           String   @id @default(cuid())
-  orderId      String
-  order        Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  batchId      String?
-  editedById   String?
-  editedByName String?
-  editedAt     DateTime @default(now())
-  /// Maydon kaliti (masalan "discountPercent", "items", "deliveryAddress")
-  field        String
-  fieldLabel   String?
-  oldValue     String?
-  newValue     String?
-
-  @@index([orderId, editedAt])
-  @@index([batchId])
-}
-
-enum OrderExpenseKind {
-  UNLOADING
-  INSTALLATION
-  DELIVERY
-  OTHER
-}
-
-enum OrderExpensePayer {
-  COMPANY
-  CLIENT
-}
-
-/// Buyurtma bo'yicha haqiqiy xarajat (yuk tushirish, montaj...). payer = kim to'laydi; payee - kimga.
-model OrderExpense {
-  id          String            @id @default(cuid())
-  orderId     String
-  order       Order             @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  kind        OrderExpenseKind  @default(OTHER)
-  title       String?
-  amount      Float
-  currency    Currency          @default(UZS)
-  payer       OrderExpensePayer @default(COMPANY)
-  payeeId     String?
-  payee       Counterparty?     @relation("OrderExpensePayee", fields: [payeeId], references: [id])
-  payeeName   String?
-  /// Kassadan chiqim yozilgan bo'lsa
-  paymentId   String?           @unique
-  payment     Payment?          @relation(fields: [paymentId], references: [id])
-  paidAt      DateTime?
-  note        String?
-  createdById String?
-  createdAt   DateTime          @default(now())
-  updatedAt   DateTime          @updatedAt
-
-  @@index([orderId])
-  @@index([payer])
-}
-
-// ── Yordam, ovoz, kunlik hisobot ─────────────────────────────
-enum HelpTicketStatus {
-  OPEN
-  ANSWERED
-  CLOSED
-}
-
-model HelpTicket {
-  id             String           @id @default(cuid())
-  /// Ekranda #12
-  seq            Int              @unique @default(autoincrement())
-  userId         String
-  userNameSnapshot String?
-  subject        String?
-  message        String
-  /// Qaysi sahifadan yuborilgan
-  pageUrl        String?
-  status         HelpTicketStatus @default(OPEN)
-  answer         String?
-  answeredById   String?
-  answeredAt     DateTime?
-  createdAt      DateTime         @default(now())
-  updatedAt      DateTime         @updatedAt
-
-  @@index([userId, createdAt])
-  @@index([status, createdAt])
-}
-
-enum VoiceAliasTarget {
-  ACCOUNT
-  CATEGORY
-  SUBCATEGORY
-  COUNTERPARTY
-  DEPARTMENT
-}
-
-/// Ovozli kiritishda foydalanuvchi so'zi -> tizim obyekti ("9953 karta" -> Hisob).
-model VoiceAlias {
-  id          String           @id @default(cuid())
-  /// User.id yoki "*" (hamma uchun) - unique ishlashi uchun NULL emas
-  userId      String           @default("*")
-  phrase      String
-  /// phrase kichik harfda, ortiqcha bo'shliqsiz
-  phraseNorm  String
-  targetType  VoiceAliasTarget
-  targetId    String
-  targetLabel String?
-  hits        Int              @default(0)
-  lastUsedAt  DateTime?
-  createdById String?
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
-
-  @@unique([userId, phraseNorm])
-  @@index([targetType, targetId])
-}
-
-enum DailyReportStatus {
-  DRAFT
-  SUBMITTED
-}
-
-enum DailyReportLineKind {
-  MINUS
-  PLUS
-  DEBT
-}
-
-/// Bozor xodimining kunlik hisoboti (daftar o'rniga). Bitta xodim - bir kunga bitta hisobot.
-model DailyReport {
-  id               String            @id @default(cuid())
-  reportDate       DateTime          @db.Date
-  userId           String
-  userNameSnapshot String?
-  warehouseId      String?
-  status           DailyReportStatus @default(DRAFT)
-  /// web | telegram
-  source           String            @default("web")
-  currency         Currency          @default(UZS)
-  totalSales       Float             @default(0)
-  cashAmount       Float             @default(0)
-  minusAmount      Float             @default(0)
-  plusAmount       Float             @default(0)
-  debtAmount       Float             @default(0)
-  /// Kun oxiridagi qoldiq
-  balance          Float             @default(0)
-  note             String?
-  rawText          String?
-  submittedAt      DateTime?
-  createdAt        DateTime          @default(now())
-  updatedAt        DateTime          @updatedAt
-
-  lines DailyReportLine[]
-
-  @@unique([userId, reportDate])
-  @@index([reportDate])
-  @@index([status])
-}
-
-model DailyReportLine {
-  id               String              @id @default(cuid())
-  reportId         String
-  report           DailyReport         @relation(fields: [reportId], references: [id], onDelete: Cascade)
-  kind             DailyReportLineKind
-  counterpartyId   String?
-  counterpartyName String?
-  amount           Float
-  note             String?
-  sortOrder        Int                 @default(0)
-
-  @@index([reportId])
 }

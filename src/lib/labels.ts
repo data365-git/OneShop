@@ -220,7 +220,6 @@ export const notifTypeLabel: Record<NotificationType, string> = {
 export const customerKindLabel: Record<CustomerKind, string> = {
   RESELLER: "Qayta sotuvchi",
   RETAIL: "Chakana",
-  WHOLESALE: "Ulgurji",
 };
 
 export const crmFunnelLabel: Record<CrmFunnel, string> = {
