@@ -7,6 +7,20 @@
     "text": "Tranzaksiyalar jadvalida Sana, Summa va Tur birinchi turadi, Raqam va Holat sukut yashirin (⚙ orqali yoqiladi). Kursi kiritilmagan operatsiyalar ogohlantirishi hamma moliya sahifasida ko'rinadi. Kassada: mijozni shu yerda yaratish, savat qatori yonida stok xabari, minimal narxdan past narxga ogohlantirish, bo'sh kassada Qarzdorlar va Ochiq buyurtmalar. Qarz to'lovi saqlangach chek ochiladi; dollar qarzida summa o'zi to'ladi. Telefon qidiruvi probel, tire va +998 ga qaramaydi. Kartalarda katta summa mln/mlrd ko'rinishida (ustiga olib borsangiz to'liq). Hisobotlarda Eng yaxshi filial, sotuvchi, mahsulot va kechikuvchi xodimlar. Mijozlarda alohida Qarzdorlar tugmasi olib tashlandi, filtr ichida qoldi."
   },
   {
+    "id": "2026-12-19-kirim-qoralama-xarajat-tolov",
+    "date": "2026-12-19",
+    "area": "ombor",
+    "where": "Ombor - Kirim, Zakazlar",
+    "text": "Kirim oynasida: tugma endi \"Mahsulot qo'shish\", \"Saqlash va yana qo'shish\" olib tashlandi (kirim qilingach forma tozalanib, birinchi maydonga fokus qaytadi). Yangi \"Qoralama\" tugmasi: qoralama omborga va moliyaga tegmaydi, ro'yxat tepasida \"Qoralamalar\" blokida turadi va \"Kirim qilish\" bilan tasdiqlanadi. Qo'shimcha xarajat (logistika, bojxona) kiritilsa, mahsulot qiymatiga qarab tannarxga taqsimlanadi va oldindan ko'rinadi. To'langan summa kiritilsa Moliyada chiqim yoziladi, qolgani yetkazib beruvchi qarzi bo'ladi (oddiy kirimda ham, zakaz bo'yicha kirimda ham). Mahsulot qidiruvda topilmasa shu yerning o'zida \"Yangi mahsulot qo'shish\" chiqadi."
+  },
+  {
+    "id": "2026-12-19-zakaz-manba-holat",
+    "date": "2026-12-19",
+    "area": "ombor",
+    "where": "Ombor - Zakazlar, Ombor bosh sahifasi",
+    "text": "Zakazga manba maydoni (Xitoy, Dubay, Mahalliy do'kon, Boshqa) va manba bo'yicha filtr qo'shildi. Yangi zakaz holati \"Kutilmoqda\" o'rniga \"Buyurtma berildi\" deb ko'rinadi. Ombor bosh sahifasida oxirgi 30 kun uchun \"Eng ko'p sotilayotgan\", \"Sust (kam sotilayotgan)\" va \"Ko'p kirim bo'layotgan\" mahsulotlar xulosasi chiqdi."
+  },
+  {
     "id": "2026-12-18-qoldiqdan-kop-sotib-bolmaydi",
     "date": "2026-12-18",
     "area": "savdo",
