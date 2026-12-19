@@ -5,6 +5,8 @@ import PhoneInput from "@/components/phone-input";
 import { useRouter } from "next/navigation";
 import { Trash2, Plus, UserPlus, Minus, Search, User, X, Phone, Car, Tag, Package, Save } from "lucide-react";
 import { formatMoney, formatQty } from "@/lib/utils";
+import Modal from "@/components/modal";
+import { EXPENSE_TYPE_NAMES, payerLabel, type ExpensePayer } from "@/lib/order-expense";
 import AddCounterpartyButton from "../../kontragentlar/add-counterparty-button";
 import MoneyInput from "@/components/money-input";
 import AnimatedNumber from "@/components/animated-number";
@@ -64,18 +66,20 @@ const UNCATEGORIZED = "__uncategorized__";
 // Qo'shimcha xarajat turlari — hozircha faqat "Logistika" tanlansa
 // haydovchi/manzil maydonlari ochiladi, qolganlari keyinroq funksional
 // bo'ladi (hozircha shunchaki nom sifatida saqlanadi).
-const EXPENSE_TYPES = [
-  "Bojxona xarajati",
-  "Logistika",
-  "Montaj",
-  "Qadoqlash",
-  "Yetkazish",
-];
+const EXPENSE_TYPES = EXPENSE_TYPE_NAMES;
 
 interface ExtraExpense {
   id: string;
+  /** Serverdagi qator (tahrirda): Moliyaga yozilgan bo'lsa bog'liqligi saqlanadi */
+  serverId?: string;
   expenseType: string;
   amountText: string;
+  /** Kim to'laydi: mijoz zimmasiga yoki kompaniya hisobiga */
+  paidBy: ExpensePayer;
+  /** Kompaniya hisobida: kimga to'lanadi (haydovchi, gruzchik, usta) */
+  paidToName: string;
+  /** Moliyaga yozilgan - o'zgartirib/o'chirib bo'lmaydi */
+  booked?: boolean;
 }
 
 interface Line {
@@ -106,12 +110,23 @@ export interface EditInit {
   discountText: string;
   note: string;
   lines: { catalogProductId: string; productName: string; quantity: number; unitPrice: number; recipeId?: string }[];
-  extras: { expenseType: string; amountText: string }[];
+  extras: {
+    id: string;
+    expenseType: string;
+    amountText: string;
+    paidBy: ExpensePayer;
+    paidToName: string;
+    booked: boolean;
+  }[];
   /** Ombor allaqachon tegilgan - mahsulotlarni o'zgartirib bo'lmaydi */
   stockLocked: boolean;
   /** To'lov olingan - mijozni almashtirib bo'lmaydi */
   hasPayments: boolean;
   paidAmount: number;
+  /** Oldingi tahrirdan qolgan avans (ortiqcha to'lov) */
+  overpaidAmount: number;
+  /** Moliya ruxsati bor: ortiqcha to'lovni mijozga qaytara oladi */
+  canRefund: boolean;
 }
 
 interface Props {
@@ -202,7 +217,16 @@ export default function NewOrderForm({
   // o'zida haydovchi/manzil tanlash ochiladi (buyurtma yaratilayotgan
   // paytdayoq, keyin alohida qo'shish shart emas).
   const [extraExpenses, setExtraExpenses] = useState<ExtraExpense[]>(
-    () => (edit?.extras ?? []).map((e, i) => ({ id: `e${i}`, ...e }))
+    () =>
+      (edit?.extras ?? []).map((e) => ({
+        id: `e-${e.id}`,
+        serverId: e.id,
+        expenseType: e.expenseType,
+        amountText: e.amountText,
+        paidBy: e.paidBy,
+        paidToName: e.paidToName,
+        booked: e.booked,
+      }))
   );
   const [driversList, setDriversList] = useState(initialDrivers);
   const [driverId, setDriverId] = useState("");
@@ -216,7 +240,7 @@ export default function NewOrderForm({
   function addExpenseRow() {
     setExtraExpenses((prev) => [
       ...prev,
-      { id: `${Date.now()}-${Math.random()}`, expenseType: "", amountText: "" },
+      { id: `${Date.now()}-${Math.random()}`, expenseType: "", amountText: "", paidBy: "CLIENT", paidToName: "" },
     ]);
   }
   function updateExpenseRow(id: string, patch: Partial<ExtraExpense>) {
@@ -258,7 +282,7 @@ export default function NewOrderForm({
     if (!limitsStock) return qty;
     const max = Math.max(0, stock[productId] ?? 0);
     if (qty > max) {
-      toast.error(max > 0 ? `${name}: omborda faqat ${max} bor` : `${name}: omborda qolmagan`);
+      toast.error(max > 0 ? `${name}: omborda faqat ${formatQty(max)} bor` : `${name}: omborda qolmagan`);
       return max;
     }
     return qty;
@@ -420,6 +444,16 @@ export default function NewOrderForm({
     else e.currentTarget.select();
   }
 
+  /** Tahrirdan keyin jami to'langandan kam bo'lib qolsa: ortiqcha to'lov summasi (aks holda 0) */
+  const overpayExcess = edit
+    ? (() => {
+        const pool = edit.paidAmount + edit.overpaidAmount;
+        const ex = Math.round((pool - grand) * 100) / 100;
+        return ex > 0.009 && Math.abs(ex - edit.overpaidAmount) > 0.009 ? ex : 0;
+      })()
+    : 0;
+  const [overpayOpen, setOverpayOpen] = useState(false);
+
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     // Portal ichidagi oyna (Yangi mijoz, Yangi haydovchi) submit'i bu formni yubormasin
@@ -427,6 +461,11 @@ export default function NewOrderForm({
     if (submitting.current) return;
     setError(null);
     setFieldErr(null);
+    const bad = extraExpenses.find((x) => x.expenseType && Number(x.amountText) > 0 && x.paidBy === "COMPANY" && !x.paidToName.trim());
+    if (bad) {
+      fail(`extra-${bad.id}`, `"${bad.expenseType}": kompaniya hisobidan to'lansa, kimga to'langanini yozing`);
+      return;
+    }
     if (!clientId) { fail("client", "Mijozni tanlang"); return; }
     if (lines.length === 0) { fail("lines", "Kamida bitta mahsulot qo'shing"); return; }
     const missingRecipe = lines.find(
@@ -444,6 +483,16 @@ export default function NewOrderForm({
       fail("deposit", "Boshlang'ich to'lov summasini kiriting");
       return;
     }
+    // Ortiqcha to'lov jim qabul qilinmaydi: foydalanuvchi qaytarish yoki avans qoldirishni tanlaydi
+    if (edit && overpayExcess > 0) {
+      setOverpayOpen(true);
+      return;
+    }
+    await save();
+  }
+
+  async function save(overpayment?: "REFUND" | "ADVANCE") {
+    if (submitting.current) return;
     submitting.current = true;
     setLoading(true);
     if (!idemKey.current) idemKey.current = newKey();
@@ -465,7 +514,14 @@ export default function NewOrderForm({
             ...(edit.stockLocked ? {} : { items: lines }),
             additionalItems: extraExpenses
               .filter((e) => e.expenseType && Number(e.amountText) > 0)
-              .map((e) => ({ name: e.expenseType, amount: Number(e.amountText) })),
+              .map((e) => ({
+                id: e.serverId,
+                name: e.expenseType,
+                amount: Number(e.amountText),
+                paidBy: e.paidBy,
+                paidToName: e.paidBy === "COMPANY" ? e.paidToName.trim() : undefined,
+              })),
+            ...(overpayment ? { overpayment } : {}),
           }),
         });
         const data = await res.json().catch(() => null);
@@ -499,7 +555,12 @@ export default function NewOrderForm({
           items: lines,
           additionalItems: extraExpenses
             .filter((e) => e.expenseType && Number(e.amountText) > 0)
-            .map((e) => ({ name: e.expenseType, amount: Number(e.amountText) })),
+            .map((e) => ({
+              name: e.expenseType,
+              amount: Number(e.amountText),
+              paidBy: e.paidBy,
+              paidToName: e.paidBy === "COMPANY" ? e.paidToName.trim() : undefined,
+            })),
           ...(logisticsExpense
             ? {
                 driverName: selectedDriver?.name,
@@ -1158,10 +1219,9 @@ export default function NewOrderForm({
                 <Plus size={14} /> Qo&apos;shish
               </button>
             </div>
-            <p className="text-xs text-ink-soft italic mb-3">
-              Qo&apos;shimcha xarajatlar narxga qo&apos;shilmaydi va Moliyaga yozilmaydi - bu
-              faqat buyurtma uchun ma&apos;lumot. Pul to&apos;langan bo&apos;lsa, buyurtma
-              sahifasidagi &quot;Moliyaga yozish&quot; tugmasidan foydalaning.
+            <p className="text-xs text-ink-soft mb-3">
+              Xarajat buyurtma jamiga qo&apos;shilmaydi. &laquo;Kompaniya hisobiga&raquo; tanlansa va kimga
+              to&apos;langani yozilsa, buyurtma sahifasida bir bosishda Moliyaga chiqim bo&apos;lib yoziladi.
             </p>
             {extraExpenses.length > 0 && (
               <div className="space-y-3">
@@ -1171,12 +1231,14 @@ export default function NewOrderForm({
                       <div className="flex-1">
                         <Select
                           value={exp.expenseType}
+                          disabled={exp.booked}
                           onChange={(v) => updateExpenseRow(exp.id, { expenseType: v })}
                           placeholder="Tur tanlang..."
                           options={EXPENSE_TYPES.map((t) => ({ value: t, label: t }))}
                         />
                       </div>
                       <MoneyInput
+                        disabled={exp.booked}
                         placeholder="0"
                         ariaLabel="Xarajat summasi"
                         currency={currency}
@@ -1190,12 +1252,43 @@ export default function NewOrderForm({
                       <button
                         type="button"
                         onClick={() => removeExpenseRow(exp.id)}
+                        disabled={exp.booked}
+                        title={exp.booked ? "Moliyaga yozilgan - olib tashlab bo'lmaydi" : undefined}
                         aria-label="Xarajatni olib tashlash"
                         className="w-9 h-9 grid place-items-center text-ink-soft hover:text-danger shrink-0"
                       >
                         <X size={16} aria-hidden />
                       </button>
                     </div>
+
+                    <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <Select
+                        value={exp.paidBy}
+                        disabled={exp.booked}
+                        onChange={(v) => updateExpenseRow(exp.id, { paidBy: v as ExpensePayer })}
+                        options={(["CLIENT", "COMPANY"] as ExpensePayer[]).map((k) => ({ value: k, label: payerLabel[k] }))}
+                      />
+                      {exp.paidBy === "COMPANY" && (
+                        <div>
+                          <input
+                            value={exp.paidToName}
+                            disabled={exp.booked}
+                            onChange={(e) => updateExpenseRow(exp.id, { paidToName: e.target.value })}
+                            list="b2-paid-to"
+                            aria-label="Kimga to'lanadi"
+                            aria-invalid={!!errOf(`extra-${exp.id}`)}
+                            placeholder="Kimga to'lanadi (ism) *"
+                            className="w-full px-3 py-2 rounded-xl border border-border bg-panel text-sm"
+                          />
+                        </div>
+                      )}
+                    </div>
+                    {exp.booked && (
+                      <p className="mt-1 text-xs text-success">Moliyaga yozilgan - o&apos;zgartirib bo&apos;lmaydi.</p>
+                    )}
+                    {errOf(`extra-${exp.id}`) && (
+                      <p role="alert" className="text-xs text-danger mt-1">{errOf(`extra-${exp.id}`)}</p>
+                    )}
 
                     {exp.expenseType === "Logistika" && (
                       <div className="mt-2 p-3 rounded-xl bg-panel border border-border space-y-2 text-sm">
@@ -1417,6 +1510,69 @@ export default function NewOrderForm({
           </div>
         </div>
       </div>
+
+      <datalist id="b2-paid-to">
+        {driversList.map((d) => (
+          <option key={d.id} value={d.name} />
+        ))}
+      </datalist>
+
+      {/* Ortiqcha to'lov: tahrirdan keyin jami to'langandan kam. Jim qabul qilinmaydi */}
+      {edit && (
+        <Modal
+          open={overpayOpen}
+          onClose={() => setOverpayOpen(false)}
+          title="Ortiqcha to'lov"
+          subtitle={edit.orderNumber}
+          size="sm"
+          footer={
+            <>
+              <button type="button" className="btn-soft" onClick={() => setOverpayOpen(false)}>
+                Orqaga
+              </button>
+              <button
+                type="button"
+                className="btn-soft"
+                onClick={() => {
+                  setOverpayOpen(false);
+                  void save("ADVANCE");
+                }}
+              >
+                Avans qoldirish
+              </button>
+              {edit.canRefund && (
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={() => {
+                    setOverpayOpen(false);
+                    void save("REFUND");
+                  }}
+                >
+                  Mijozga qaytarish
+                </button>
+              )}
+            </>
+          }
+        >
+          <div className="space-y-2 text-[13px]">
+            <p>
+              Yangi jami <b className="tabular-nums">{formatMoney(grand, currency)}</b>, mijoz esa allaqachon{" "}
+              <b className="tabular-nums">{formatMoney(edit.paidAmount + edit.overpaidAmount, currency)}</b> to&apos;lagan.
+              Ortiqcha: <b className="tabular-nums text-warning">{formatMoney(overpayExcess, currency)}</b>.
+            </p>
+            <ul className="list-disc pl-5 text-ink-soft space-y-1">
+              <li>
+                <b className="text-ink">Mijozga qaytarish</b> - pul to&apos;lov olingan hisoblardan chiqim bo&apos;lib yoziladi (Moliyada ko&apos;rinadi).
+                {!edit.canRefund && " Sizda Moliya ruxsati yo'q."}
+              </li>
+              <li>
+                <b className="text-ink">Avans qoldirish</b> - ortiqcha qism buyurtmada &laquo;ortiqcha to&apos;lov&raquo; bo&apos;lib turadi, jami oshsa o&apos;zi hisoblanadi.
+              </li>
+            </ul>
+          </div>
+        </Modal>
+      )}
 
       {/* Yangi mijoz oynasi (Modal: Esc, fokus tuzog'i, Enter - saqlash) */}
       <NewClientModal
