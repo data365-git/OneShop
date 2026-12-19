@@ -169,7 +169,7 @@ export default function DevicesCard() {
                     {g.rows.length > 1 ? ` (${g.rows.length} marta)` : ""}
                     {" · "}
                     {g.last.place}
-                    {g.last.lastIp ? ` · ${fmtIp(g.last.lastIp)}` : ""}
+                    {g.last.lastIp && g.last.place !== "Mahalliy tarmoq" ? ` · IP ${fmtIp(g.last.lastIp)}` : ""}
                     {" · "}
                     {fmtDateTime(g.last.lastSeenAt)}
                   </p>

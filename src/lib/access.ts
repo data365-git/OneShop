@@ -65,6 +65,7 @@ export function canAccessPath(user: SessionUser, pathname: string): boolean {
 
   // Kuryer: faqat "Mening yetkazishlarim" (+ o'z profili/paroli)
   if (isCourierRole(user.role)) {
+    if (pathname === "/") return true; // bosh sahifa kuryerni "Mening yetkazishlarim" ga yo'naltiradi
     return ["/yetkazishlar", "/sozlamalar"].some((p) => pathname === p || pathname.startsWith(p + "/")) && !pathname.startsWith("/sozlamalar/ruxsatlar") && !pathname.startsWith("/sozlamalar/xavfsizlik");
   }
 
@@ -86,6 +87,8 @@ export function allowedHrefs(user: SessionUser): Set<string> {
     return set;
   }
   for (const g of NAV_GATES) {
+    // "Mening yetkazishlarim" - kuryerning bo'limi; rahbar menyusida ortiqcha
+    if (g.href === "/yetkazishlar" && user.permissions.includes("*")) continue;
     if (g.requires === null || hasPermission(user, g.requires) || user.permissions.includes("*")) {
       set.add(g.href);
     }

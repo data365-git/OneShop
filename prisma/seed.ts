@@ -90,12 +90,14 @@ async function main() {
   }
   console.log(`✅ ${demoUsers.length} ta demo foydalanuvchi (rollar)`);
 
-  // Kuryer (web): yetkazishlar unga xodim yozuvi orqali biriktiriladi (mavjud bo'lsa tegilmaydi)
-  const courierUser = await prisma.user.findUnique({ where: { username: "kuryer" } });
-  if (courierUser && !(await prisma.employee.findUnique({ where: { userId: courierUser.id } }))) {
-    await prisma.counterparty.create({
-      data: { type: "EMPLOYEE", name: courierUser.name, employee: { create: { position: "Kuryer", userId: courierUser.id } } },
-    });
+  // Xodim yozuvi: kuryerga yetkazish va sotuvchiga buyurtma shu orqali biriktiriladi (mavjud bo'lsa tegilmaydi)
+  for (const [uname, position] of [["kuryer", "Kuryer"], ["sotuvchi", "Sotuvchi"]] as const) {
+    const u = await prisma.user.findUnique({ where: { username: uname } });
+    if (u && !(await prisma.employee.findUnique({ where: { userId: u.id } }))) {
+      await prisma.counterparty.create({
+        data: { type: "EMPLOYEE", name: u.name, employee: { create: { position, userId: u.id } } },
+      });
+    }
   }
 
   // ── Warehouse ─────────────────────────────────────────────

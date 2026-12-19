@@ -8,7 +8,9 @@ import { withClientScope } from "@/lib/client-scope";
 //   GET /api/clients?q=ali&take=20  ->  { clients: [{ id, name, phone }] }
 // Ism yoki telefon bo'yicha; eng ko'pi 50 ta. Kassa yoki buyurtma bilan
 // ishlay oladigan har kim foydalanadi (sahifalar ham shu ro'yxatni ko'radi).
-const READERS = ["pos.read", "pos.write", "orders.read", "orders.write", "clients.read", "counterparties.read"];
+// `pos.read` va `orders.read` (faqat ko'rish) bu ro'yxatga kirmaydi: omborchi buyurtmani ko'rsa ham
+// mijozlar ismi/telefonini olmasin (ERP.md 5.3). Tanlagich kerak bo'lganlar: sotadigan va buyurtma yozadiganlar.
+const READERS = ["pos.write", "orders.write", "clients.read", "counterparties.read"];
 
 export async function GET(req: Request) {
   try {
