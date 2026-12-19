@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { formatQty } from "@/lib/utils";
 import { prisma } from "@/lib/prisma";
 import { ApiError, handleError, jsonErr, jsonOk, requireApiPermission } from "@/lib/api";
 import { canTransition, debtHistoryNote, debtNotAcknowledgedText, debtToAcknowledge } from "@/lib/state-machine";
@@ -10,15 +11,15 @@ import { computeRecipeRequirements, type LowStockHit } from "@/lib/production";
 import { applyOrderStockEffects } from "@/lib/order-stock";
 import { notifyGroup, escape } from "@/lib/telegram";
 import { orderStatusChanged } from "@/lib/bot/notify";
+import { REFUND_PREFIX, isRefundDescription, resolveCancelReason } from "@/lib/order-cancel";
 
 function itemsSummary(items: { productNameSnapshot: string; quantity: number }[]): string {
   if (items.length === 0) return "-";
   return items
-    .map((it) => `${it.quantity}× ${it.productNameSnapshot}`)
+    .map((it) => `${formatQty(it.quantity)}× ${it.productNameSnapshot}`)
     .join(", ");
 }
 
-const REFUND_PREFIX = "Bekor qilindi - qaytarildi";
 
 const Body = z.object({
   to: z.enum([
@@ -35,7 +36,12 @@ const Body = z.object({
     "DELIVERED",
     "CANCELLED",
   ]),
+  /** Eski mijozlar uchun erkin matn; yangi oynada reasonCode + reasonNote ishlatiladi */
   reason: z.string().optional(),
+  /** Bekor qilish sababi kodi (CancelReason.code) - ro'yxatdan tanlanadi */
+  reasonCode: z.string().min(1).optional(),
+  /** Bekor qilish izohi (ixtiyoriy, "Boshqa" tanlansa majburiy) */
+  reasonNote: z.string().max(500).optional(),
   /** Kanban ustuni (OrderStage.id) - berilmasa holatning tizim ustuni */
   stageId: z.string().min(1).nullish(),
   /** OS-182: to'lanmagan qoldiq bilan "Yakunlandi"ga o'tishni foydalanuvchi tasdiqlagan */
@@ -49,7 +55,7 @@ export async function POST(
   try {
     const session = await requireApiPermission("orders.write");
     const { id } = await params;
-    const { to, reason, stageId, acknowledgeDebt } = Body.parse(await req.json());
+    const { to, reason, reasonCode, reasonNote, stageId, acknowledgeDebt } = Body.parse(await req.json());
 
     const order = await prisma.order.findFirst({
       where: { id, ...sellerScope(session) },
@@ -80,9 +86,16 @@ export async function POST(
     }
 
     const cancelling = to === "CANCELLED";
-    const cancelReason = reason?.trim() || "";
-    if (cancelling && cancelReason.length < 3) {
-      return jsonErr("Bekor qilish sababini yozing", 422, "REASON_REQUIRED");
+    let cancelReason = "";
+    let cancelCode: string | null = null;
+    let cancelNote: string | null = null;
+    if (cancelling) {
+      const catalog = await prisma.cancelReason.findMany({ select: { code: true, label: true, isActive: true } });
+      const r = resolveCancelReason({ reasonCode, reasonNote, legacyReason: reason }, catalog);
+      if (!r.ok) return jsonErr(r.message, 422, r.code);
+      cancelReason = r.text;
+      cancelCode = r.code;
+      cancelNote = r.note;
     }
 
     const isManufacturing = order.type === "MANUFACTURING";
@@ -141,6 +154,7 @@ export async function POST(
             : order.status === "CANCELLED"
               ? "Bekor qilingan buyurtma qayta tiklandi"
               : [reason, debtNote].filter(Boolean).join(". ") || reason,
+          ...(cancelling ? { reasonCode: cancelCode, reasonNote: cancelNote } : {}),
         },
       });
       await tx.log.create({
@@ -164,7 +178,7 @@ export async function POST(
         const net = new Map<string, number>();
         for (const p of pays) {
           const k = p.accountId!;
-          const isRefund = directionOf(p.type) === "OUT" && (p.description ?? "").startsWith(REFUND_PREFIX);
+          const isRefund = directionOf(p.type) === "OUT" && isRefundDescription(p.description);
           if (directionOf(p.type) === "IN") net.set(k, (net.get(k) ?? 0) + p.amount);
           else if (isRefund) net.set(k, (net.get(k) ?? 0) - p.amount);
         }
@@ -190,7 +204,7 @@ export async function POST(
           // Hisob yetmasa ham qaytarish to'xtamasin: balans manfiyga tushishi mumkin
           await applyPaymentChange(tx, null, refund, { allowNegative: true });
         }
-        await tx.order.update({ where: { id }, data: { paidAmount: 0 } });
+        await tx.order.update({ where: { id }, data: { paidAmount: 0, overpaidAmount: 0 } });
       }
 
       // Ombor (xomashyo, tayyor mahsulot, sotuv) - lib/order-stock.ts

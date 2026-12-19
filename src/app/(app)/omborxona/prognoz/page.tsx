@@ -18,7 +18,7 @@ import {
   type ForecastRow,
   type ReorderRow,
 } from "@/lib/forecast";
-import { formatDate, formatMoney, formatNumber } from "@/lib/utils";
+import { formatDate, formatMoney, formatNumber, formatQty } from "@/lib/utils";
 import { unitTypeLabel } from "@/lib/labels";
 import type { Currency } from "@prisma/client";
 import { hrefWith, qtyText, valueText } from "../helpers";
@@ -322,7 +322,7 @@ function RunoutRow({ r, canWrite }: { r: ForecastRow; canWrite: boolean }) {
       </td>
       <td className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap">{qtyText(r.stock, r.unitType)}</td>
       <td className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap text-ink-soft">
-        ~{+r.dailyRate.toFixed(2)} {unitTypeLabel[r.unitType]}
+        ~{formatQty(r.dailyRate, 2)} {unitTypeLabel[r.unitType]}
       </td>
       <td className="px-5 py-2.5 whitespace-nowrap" title={r.runOutDate ? formatDate(r.runOutDate) : undefined}>
         <span className={`chip ${runoutChip[r.status]}`}>{daysLeftText(r)}</span>

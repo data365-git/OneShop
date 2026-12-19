@@ -7,6 +7,8 @@ import { duplicatePhoneResponse, findPhoneDuplicate } from "./phone-check";
 
 const Create = z.object({
   name: z.string().trim().min(1, "Ismi kiritilishi shart"),
+  /** Mijoz kompaniyasi (ism alohida, ixtiyoriy) */
+  companyName: z.string().trim().max(200).optional(),
   type: z.enum(["CLIENT", "SUPPLIER", "EMPLOYEE", "FOUNDER", "LENDER", "OTHER"]),
   phone: z.string().optional(),
   phone2: z.string().optional(),
@@ -53,6 +55,7 @@ export async function POST(req: Request) {
       data: {
         type: body.type,
         name: body.name,
+        companyName: body.companyName || null,
         phone: body.phone || null,
         phone2: body.phone2 || null,
         email: body.email || null,

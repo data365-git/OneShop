@@ -18,7 +18,7 @@ import DatePicker from "@/components/date-picker";
 import { toast } from "@/components/toast";
 import { useDialog } from "@/components/use-dialog";
 import { unitTypeLabel } from "@/lib/labels";
-import { formatDate, formatDateTime, formatMoney, formatNumber } from "@/lib/utils";
+import { formatDate, formatDateTime, formatMoney, formatNumber, formatQty } from "@/lib/utils";
 import ProductFormModal, { type ProductFormProduct } from "../katalog/product-form-modal";
 import { DecimalInput, FormFooter, INPUT, LABEL, ReasonChips } from "./fields";
 import { ICON_BTN, parseDecimal, todayLocal } from "./helpers";
@@ -991,7 +991,7 @@ function RollForm({ roll, onClose }: { roll: RollData; onClose: () => void }) {
   async function writeOff() {
     if (reason.trim().length < 2) return setErr("Sababni yozing yoki tugmalardan tanlang");
     const ok = await confirm(
-      `Rulonning qolgan ${(roll.remainingLengthMm / 1000).toFixed(1)} m qismi hisobdan chiqariladi (${reason.trim()}).`,
+      `Rulonning qolgan ${formatQty(roll.remainingLengthMm / 1000, 1)} m qismi hisobdan chiqariladi (${reason.trim()}).`,
       { title: "Rulonni hisobdan chiqarish", confirmLabel: "Hisobdan chiqarish", danger: true }
     );
     if (!ok || inflight.current) return;
@@ -1034,7 +1034,7 @@ function RollForm({ roll, onClose }: { roll: RollData; onClose: () => void }) {
         busy={busy}
         dirty={dirty}
         title={`Rulon - ${roll.productName}`}
-        subtitle={`${roll.totalWidthMm} mm x ${(roll.totalLengthMm / 1000).toFixed(1)} m - qolgan ${(roll.remainingLengthMm / 1000).toFixed(1)} m${roll.warehouseName ? ` - ${roll.warehouseName}` : ""}`}
+        subtitle={`${roll.totalWidthMm} mm x ${formatQty(roll.totalLengthMm / 1000, 1)} m - qolgan ${formatQty(roll.remainingLengthMm / 1000, 1)} m${roll.warehouseName ? ` - ${roll.warehouseName}` : ""}`}
         footer={
           <FormFooter error={err}>
             <button type="button" className="btn-danger mr-auto" disabled={busy} onClick={remove}>

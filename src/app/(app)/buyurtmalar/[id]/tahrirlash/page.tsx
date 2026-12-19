@@ -65,10 +65,19 @@ export default async function EditOrderPage({ params }: { params: Promise<{ id: 
             unitPrice: it.unitPrice,
             recipeId: it.recipeId ?? undefined,
           })),
-          extras: order.additionalItems.map((a) => ({ expenseType: a.name, amountText: String(a.totalPrice) })),
+          extras: order.additionalItems.map((a) => ({
+            id: a.id,
+            expenseType: a.name,
+            amountText: String(a.totalPrice),
+            paidBy: a.paidBy === "COMPANY" ? ("COMPANY" as const) : ("CLIENT" as const),
+            paidToName: a.paidToName ?? "",
+            booked: !!a.expensePaymentId,
+          })),
           stockLocked: consumed,
           hasPayments: payCount > 0,
           paidAmount: order.paidAmount,
+          overpaidAmount: order.overpaidAmount,
+          canRefund: hasPermission(session, "finance.write"),
         }}
       />
     </div>

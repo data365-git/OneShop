@@ -20,7 +20,7 @@ export async function loadOrderFormData(
       prisma.counterparty.findMany({
         where: withClientScope({ type: "CLIENT", deletedAt: null }, scopeSession ?? null, { withWalkIn: true }),
         orderBy: { name: "asc" },
-        select: { id: true, name: true, phone: true },
+        select: { id: true, name: true, phone: true, companyName: true },
         take: 500,
       }),
       prisma.catalogProduct.findMany({
@@ -77,7 +77,7 @@ export async function loadOrderFormData(
     if (!cid || clients.some((c) => c.id === cid)) continue;
     const c = await prisma.counterparty.findFirst({
       where: { id: cid, deletedAt: null },
-      select: { id: true, name: true, phone: true },
+      select: { id: true, name: true, phone: true, companyName: true },
     });
     if (c) clients.unshift(c);
   }

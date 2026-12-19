@@ -4,7 +4,7 @@
     "date": "2026-12-19",
     "area": "rollar",
     "where": "Mijozlar, Kassa, Yangi buyurtma",
-    "text": "Sotuvchi va menejer endi faqat o'ziga biriktirilgan mijozlarni ko'radi (ro'yxat, qarzdorlar, kartochka, kassa va buyurtmadagi tanlov). Yangi mijozni qo'shgan sotuvchiga u avtomatik biriktiriladi. Hozirgi mijozlar hech kimga biriktirilmagan: ularni rahbar mijoz kartochkasidagi «Mas'ul sotuvchi» bo'limidan biriktiradi. Rahbar ro'yxatda «Sotuvchi» ustunini va «Sotuvchisiz mijozlar» filtrini ko'radi. Hech narsa o'chmaydi, faqat kim ko'rishi o'zgaradi."
+    "text": "Sotuvchi va menejer endi o'ziga biriktirilgan va hech kimga biriktirilmagan mijozlarni ko'radi; boshqa sotuvchiga biriktirilgan mijoz ko'rinmaydi (ro'yxat, qarzdorlar, kartochka, kassa, buyurtma tanlovi). Yangi mijozni qo'shgan sotuvchiga u avtomatik biriktiriladi. Rahbar mijoz kartochkasidagi «Mas'ul sotuvchi» bo'limidan biriktiradi, ro'yxatda «Egasiz» filtri va «Sotuvchi» ustuni bor. Hech narsa o'chmaydi, faqat kim ko'rishi o'zgaradi."
   },
   {
     "id": "2026-12-19-kuryer-roli",
@@ -33,6 +33,41 @@
     "area": "xavfsizlik",
     "where": "Sozlamalar - Xavfsizlik - Qurilmalar",
     "text": "Qurilmalar sahifasi soddalashtirildi: har qatorda xodim, qurilma, joy, vaqt, holat va ikkita tugma (Tasdiqlash, Bloklash). Bir xil qurilmalar bitta qatorga yig'iladi, nom so'ralmaydi. Joy IP bo'yicha taxminiy ekani yozib qo'yildi; mijoz IP manzili endi ichki proksi manzilini emas, birinchi haqiqiy manzilni oladi."
+  },
+  {
+    "id": "2026-12-19-bekor-qilish-sabablari",
+    "date": "2026-12-19",
+    "area": "savdo",
+    "where": "Buyurtmalar - Bekor qilish, Hisobotlar",
+    "text": "Buyurtmani bekor qilishda sabab ro'yxatdan tanlanadi (narx to'g'ri kelmadi, raqobatchiga ketdi, muddat, xomashyo tugadi, fikridan qaytdi, boshqa), izoh alohida yoziladi. Hisobotlar sahifasida sabablar bo'yicha statistika paydo bo'ldi. Buyurtmadagi \"O'chirish\" tugmasi olib tashlandi: faqat \"Bekor qilish\" qoldi, pul va ombor qaytadi, yozuv saqlanadi."
+  },
+  {
+    "id": "2026-12-19-tahrir-tarixi",
+    "date": "2026-12-19",
+    "area": "savdo",
+    "where": "Buyurtmalar - Tarix",
+    "text": "Buyurtma tarixida kim, qachon va nimani o'zgartirgani ko'rinadi: jami, chegirma, QQS, izoh, miqdor va narx eski qiymatdan yangisiga. Tahrirdan keyin jami to'langandan kam bo'lib qolsa, ortiqcha qismni mijozga qaytarish yoki avans qoldirish tanlanadi."
+  },
+  {
+    "id": "2026-12-19-xarajat-moliyaga",
+    "date": "2026-12-19",
+    "area": "savdo",
+    "where": "Buyurtmalar - Xarajatlar",
+    "text": "Buyurtma xarajatiga Gruzchik turi qo'shildi, kim to'laydi (mijoz yoki kompaniya) va kimga to'lanishi yoziladi. Kompaniya hisobidagi xarajat buyurtma sahifasida bir bosishda Moliyaga chiqim bo'lib tushadi."
+  },
+  {
+    "id": "2026-12-19-yangi-mijoz-formasi",
+    "date": "2026-12-19",
+    "area": "savdo",
+    "where": "Buyurtmalar - Yangi buyurtma, Mijozlar",
+    "text": "Yangi buyurtmada mijoz tanlash maydoni yonida \"Yangi mijoz\" tugmasi turadi. Mijoz oynasida ism va kompaniya alohida, mijoz turi \"Ulgurji\" yoki \"Chakana\" (\"Qayta sotuvchi\" olib tashlandi)."
+  },
+  {
+    "id": "2026-12-19-raqam-formati",
+    "date": "2026-12-19",
+    "area": "savdo",
+    "where": "Buyurtma, Kassa, Ombor, Hisobotlar, Nakladnoy",
+    "text": "Raqamlardagi ortiqcha nollar tuzatildi: miqdor 1.00000 o'rniga 1, dollar $12.00 o'rniga $12, kiritishda 0012 o'rniga 12. Nakladnoyda kasr miqdor (2,5 kg) va dollar summasi endi butunga yaxlitlanmaydi."
   },
   {
     "id": "2026-12-19-menyu-tartibi",

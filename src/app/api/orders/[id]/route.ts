@@ -1,15 +1,23 @@
 import { hasPermission } from "@/lib/auth";
 import { assertClientVisible } from "@/lib/client-scope";
 import { assertStockAvailable } from "@/lib/stock-guard";
-import type { UnitType } from "@prisma/client";
+import type { Prisma, UnitType } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { assertMinPrices } from "@/lib/product-prices";
 import { ApiError, handleError, jsonErr, jsonOk, requireApiPermission } from "@/lib/api";
 import { driverChanged, orderTouched } from "@/lib/bot/notify";
-import { EFFECTIVE_PAYMENT_WHERE, directionOf } from "@/lib/finance-core";
+import { EFFECTIVE_PAYMENT_WHERE } from "@/lib/finance-core";
+import { hasPermission } from "@/lib/auth";
+import { applyPaymentChange } from "@/lib/finance";
+import { txTypeFor } from "@/lib/finance-core";
 import { hasOpenConsumption } from "@/lib/stock";
+import { OVERPAY_REFUND_PREFIX } from "@/lib/order-cancel";
+import { diffOrderEdit, summarizeChanges, type EditSnapshot } from "@/lib/order-edit-diff";
+import { orderAccountNets } from "@/lib/order-payments";
+import { overpaidAmount, planOverpayRefund } from "@/lib/order-overpay";
 import { computeTotals } from "../calc";
+import { ExtraItem, extraColumns } from "../extras";
 import { assertCreditLimit, sellerScope } from "../helpers";
 
 const Patch = z.object({
@@ -43,9 +51,13 @@ const Patch = z.object({
   discountAmount: z.number().min(0).optional(),
   taxRate: z.number().min(0).max(100).optional(),
   taxAmount: z.number().min(0).optional(),
-  additionalItems: z
-    .array(z.object({ name: z.string().min(1), amount: z.number().min(0) }))
-    .optional(),
+  additionalItems: z.array(ExtraItem).optional(),
+  /**
+   * Jami to'langandan kam bo'lib qolsa, ortiqcha qism bilan nima qilinadi:
+   * REFUND - hisoblarga qaytariladi (Moliyada chiqim yoziladi, finance.write kerak);
+   * ADVANCE - avans (ortiqcha to'lov) sifatida buyurtmada qoladi.
+   */
+  overpayment: z.enum(["REFUND", "ADVANCE"]).optional(),
   items: z
     .array(
       z.object({
@@ -112,7 +124,7 @@ export async function PATCH(
 
     const current = await prisma.order.findFirst({
       where: { id, ...sellerScope(session) },
-      include: { items: true },
+      include: { items: true, additionalItems: true, client: { select: { name: true } }, seller: { select: { name: true } } },
     });
     if (!current) return jsonErr("Buyurtma topilmadi", 404, "NOT_FOUND");
     if (current.status === "CANCELLED") {
@@ -234,12 +246,62 @@ export async function PATCH(
         taxAmount: taxGiven ? (body.taxAmount ?? 0) : 0,
       });
       const oldTotal = current.agreedAmount ?? 0;
-      if (totals.total < current.paidAmount - 0.009) {
-        throw new ApiError(
-          `Yangi jami (${Math.round(totals.total).toLocaleString("ru-RU")}) to'langan summadan (${Math.round(current.paidAmount).toLocaleString("ru-RU")}) kam bo'lib qoladi. Avval ortiqcha to'lovni Moliyada qaytaring yoki summani kamaytirmang.`,
-          422,
-          "BELOW_PAID"
-        );
+
+      // To'langan summa (avans bilan) yangi jamidan ko'p bo'lib qolsa - ortiqcha to'lov.
+      // Jim qabul qilinmaydi: foydalanuvchi qaytarish yoki avans qoldirishni tanlaydi.
+      const pool = current.paidAmount + current.overpaidAmount;
+      const excess = overpaidAmount(totals.total, pool);
+      const newPaid = excess > 0 ? totals.total : pool;
+      let newOverpaid = excess;
+      if (excess > 0 && Math.abs(excess - current.overpaidAmount) > 0.009) {
+        const fmtN = (n: number) => Math.round(n).toLocaleString("ru-RU");
+        if (!body.overpayment) {
+          throw new ApiError(
+            `Yangi jami (${fmtN(totals.total)}) to'langan summadan (${fmtN(pool)}) kam: ortiqcha to'lov ${fmtN(excess)}. Uni mijozga qaytaring yoki avans sifatida qoldiring.`,
+            422,
+            "OVERPAID"
+          );
+        }
+        if (body.overpayment === "REFUND") {
+          if (!hasPermission(session, "finance.write")) {
+            throw new ApiError("Ortiqcha to'lovni qaytarish uchun Moliya ruxsati kerak. Avans sifatida qoldiring yoki rahbarga murojaat qiling.", 403, "FORBIDDEN");
+          }
+          const nets = await orderAccountNets(tx, id);
+          const { plan, uncovered } = planOverpayRefund(excess, nets, current.orderCurrency);
+          if (uncovered > 0.009) {
+            throw new ApiError(
+              `Ortiqcha to'lovning ${fmtN(uncovered)} qismini hisoblarga qaytarib bo'lmaydi (boshqa valyuta yoki qaytarilgan). Moliya bo'limida qo'lda to'g'rilang yoki avans qoldiring.`,
+              422,
+              "REFUND_UNCOVERED"
+            );
+          }
+          for (const part of plan) {
+            const acc = await tx.account.findUniqueOrThrow({ where: { id: part.accountId } });
+            const refund = await tx.payment.create({
+              data: {
+                type: txTypeFor(acc.type, "OUT"),
+                accountId: part.accountId,
+                amount: part.amount,
+                currency: acc.currency,
+                sourceType: "ORDER",
+                sourceId: id,
+                sourceLabel: current.orderNumber,
+                orderId: id,
+                counterpartyId: current.clientId,
+                counterpartyNameSnapshot: current.clientNameSnapshot,
+                description: `${OVERPAY_REFUND_PREFIX} - ${current.orderNumber} (tahrir)`,
+                createdById: session.id,
+              },
+            });
+            await applyPaymentChange(tx, null, refund);
+          }
+          newOverpaid = 0;
+          changes.push(`ortiqcha to'lov qaytarildi: ${fmtN(excess)}`);
+        } else {
+          changes.push(`ortiqcha to'lov avans bo'lib qoldi: ${fmtN(excess)}`);
+        }
+      } else if (excess === 0 && current.overpaidAmount > 0) {
+        changes.push(`avans buyurtmaga hisoblandi: ${Math.round(current.overpaidAmount).toLocaleString("ru-RU")}`);
       }
       if (totals.total > oldTotal + 0.009) {
         await assertCreditLimit(
@@ -272,18 +334,42 @@ export async function PATCH(
         changes.push("mahsulotlar");
       }
       if (body.additionalItems) {
-        await tx.orderAdditionalItem.deleteMany({ where: { orderId: id } });
-        await tx.orderAdditionalItem.createMany({
-          data: body.additionalItems.map((it) => ({
-            orderId: id,
-            name: it.name,
-            quantity: 1,
-            unitPrice: it.amount,
-            totalPrice: it.amount,
-            currency: current.orderCurrency,
-          })),
-        });
-        changes.push("qo'shimcha xarajatlar");
+        const existing = current.additionalItems;
+        const keep = new Set(body.additionalItems.map((e) => e.id).filter(Boolean));
+        for (const ex of existing) {
+          if (keep.has(ex.id)) continue;
+          if (ex.expensePaymentId) {
+            throw new ApiError(
+              `"${ex.name}" xarajati Moliyaga yozilgan - uni o'chirib bo'lmaydi. Moliyada chiqimni bekor qiling.`,
+              409,
+              "EXPENSE_BOOKED"
+            );
+          }
+          await tx.orderAdditionalItem.delete({ where: { id: ex.id } });
+        }
+        for (const it of body.additionalItems) {
+          const ex = it.id ? existing.find((e) => e.id === it.id) : undefined;
+          if (it.id && !ex) throw new ApiError("Xarajat qatori topilmadi - sahifani yangilang", 409, "EXPENSE_STALE");
+          const cols = extraColumns(it);
+          if (ex?.expensePaymentId) {
+            const changed =
+              ex.name !== cols.name ||
+              Math.abs(ex.totalPrice - it.amount) > 0.009 ||
+              ex.paidBy !== cols.paidBy ||
+              (ex.paidToName ?? null) !== cols.paidToName;
+            if (changed) {
+              throw new ApiError(
+                `"${ex.name}" xarajati Moliyaga yozilgan - uni o'zgartirib bo'lmaydi. Moliyada chiqimni bekor qiling.`,
+                409,
+                "EXPENSE_BOOKED"
+              );
+            }
+            continue;
+          }
+          const data = { ...cols, quantity: 1, unitPrice: it.amount, totalPrice: it.amount, currency: current.orderCurrency };
+          if (ex) await tx.orderAdditionalItem.update({ where: { id: ex.id }, data });
+          else await tx.orderAdditionalItem.create({ data: { ...data, orderId: id } });
+        }
       }
 
       const updated = await tx.order.update({
@@ -296,8 +382,76 @@ export async function PATCH(
           discountPercent: discountGiven ? (body.discountPercent ?? 0) : current.discountPercent,
           discountAmount: totals.discount,
           taxRate: totals.taxRateStored,
+          paidAmount: newPaid,
+          overpaidAmount: newOverpaid,
         },
       });
+
+      // Tahrir tarixi: kim, qachon, maydon bo'yicha eski -> yangi
+      const newClient = clientPatch.clientId
+        ? (clientPatch.clientNameSnapshot as string)
+        : (current.client?.name ?? current.clientNameSnapshot ?? "");
+      let newSellerName = current.seller?.name ?? "";
+      if (body.sellerEmployeeId !== undefined) {
+        newSellerName = body.sellerEmployeeId
+          ? ((await tx.counterparty.findUnique({ where: { id: body.sellerEmployeeId }, select: { name: true } }))?.name ?? "")
+          : "";
+      }
+      const before: EditSnapshot = {
+        clientName: current.client?.name ?? current.clientNameSnapshot ?? "",
+        sellerName: current.seller?.name ?? "",
+        priority: current.priority,
+        discountPercent: current.discountPercent,
+        discountAmount: current.discountAmount,
+        taxRate: current.taxRate,
+        total: oldTotal,
+        note: current.note ?? "",
+        items: current.items.map((it) => ({ name: it.productNameSnapshot, quantity: it.quantity, unitPrice: it.unitPrice })),
+        extras: current.additionalItems.map((e) => ({
+          name: e.name,
+          amount: e.totalPrice,
+          paidBy: e.paidBy,
+          paidToName: e.paidToName ?? "",
+        })),
+      };
+      const after: EditSnapshot = {
+        clientName: newClient,
+        sellerName: newSellerName,
+        priority: updated.priority,
+        discountPercent: updated.discountPercent,
+        discountAmount: updated.discountAmount,
+        taxRate: updated.taxRate,
+        total: totals.total,
+        note: updated.note ?? "",
+        items: body.items
+          ? body.items.map((it) => ({ name: it.productName, quantity: it.quantity, unitPrice: it.unitPrice }))
+          : before.items,
+        extras: body.additionalItems
+          ? body.additionalItems.map((e) => ({
+              name: e.name,
+              amount: e.amount,
+              paidBy: e.paidBy,
+              paidToName: e.paidBy === "COMPANY" ? (e.paidToName?.trim() ?? "") : "",
+            }))
+          : before.extras,
+      };
+      const fieldChanges = diffOrderEdit(before, after);
+      const summary = summarizeChanges(fieldChanges);
+      const moneyNotes = changes.filter((c) => c.startsWith("ortiqcha") || c.startsWith("avans"));
+      if (fieldChanges.length > 0 || moneyNotes.length > 0) {
+        await tx.orderEditLog.create({
+          data: {
+            orderId: id,
+            userId: session.id,
+            userName: session.name,
+            summary: [summary, ...moneyNotes].join("; "),
+            changes: [
+              ...fieldChanges,
+              ...moneyNotes.map((m) => ({ field: "overpayment", label: "To'lov", from: "-", to: m })),
+            ] as unknown as Prisma.InputJsonValue,
+          },
+        });
+      }
       await tx.orderStatusHistory.create({
         data: {
           orderId: id,
@@ -324,6 +478,10 @@ export async function PATCH(
   }
 }
 
+/**
+ * Buyurtma o'chirilmaydi: yozuv, to'lov va ombor izi saqlanadi. Uning o'rniga "Bekor qilish"
+ * (sabab bilan, pul va ombor teskari yozuv bilan qaytadi) ishlatiladi.
+ */
 export async function DELETE(
   _req: Request,
   { params }: { params: Promise<{ id: string }> }
@@ -333,65 +491,14 @@ export async function DELETE(
     const { id } = await params;
     const order = await prisma.order.findFirst({
       where: { id, ...sellerScope(session) },
+      select: { orderNumber: true },
     });
     if (!order) return jsonErr("Buyurtma topilmadi", 404, "NOT_FOUND");
-
-    await prisma.$transaction(async (tx) => {
-      // To'lovlar: bekor qilingan va pul to'liq qaytarilgan buyurtmani o'chirish
-      // mumkin (to'lov yozuvlari Moliyada qoladi, faqat buyurtmadan ajraladi)
-      const pays = await tx.payment.findMany({
-        where: { orderId: id, ...EFFECTIVE_PAYMENT_WHERE },
-        select: { type: true, amount: true, accountId: true },
-      });
-      const net = pays.reduce(
-        (s, p) => s + (directionOf(p.type) === "IN" ? p.amount : directionOf(p.type) === "OUT" ? -p.amount : 0),
-        0
-      );
-      if (pays.length > 0 && !(order.status === "CANCELLED" && Math.abs(net) < 0.009)) {
-        throw new ApiError(
-          order.status === "CANCELLED"
-            ? "Bu buyurtma bo'yicha qaytarilmagan to'lov qoldig'i bor - o'chirib bo'lmaydi. Moliya bo'limida to'lovlarni tekshiring."
-            : "Bu buyurtma bo'yicha to'lovlar bor - o'chirib bo'lmaydi. Buyurtmani bekor qiling (pul hisobga qaytariladi, tovar omborga qaytadi), keyin o'chirish mumkin.",
-          409,
-          "HAS_PAYMENTS"
-        );
-      }
-      if (
-        (await hasOpenConsumption(tx, id, "SALE")) ||
-        (await hasOpenConsumption(tx, id, "BOM"))
-      ) {
-        throw new ApiError(
-          "Bu buyurtma uchun tovar/xomashyo ombordan ayirilgan - o'chirib bo'lmaydi. Buyurtmani bekor qiling (ombor qaytariladi).",
-          409,
-          "STOCK_CONSUMED"
-        );
-      }
-      const [remnants, expenses] = await Promise.all([
-        tx.remnant.count({ where: { OR: [{ sourceOrderId: id }, { usedInOrderId: id }] } }),
-        tx.counterpartyExpense.count({ where: { orderId: id } }),
-      ]);
-      if (remnants > 0 || expenses > 0) {
-        throw new ApiError(
-          "Buyurtmaga qoldiq (remnant) yoki xarajat yozuvlari bog'langan - o'chirib bo'lmaydi. Uni bekor qiling.",
-          409,
-          "LINKED"
-        );
-      }
-      // Ombor tarixi (net 0) va korzinadagi to'lovlar izi o'chirilmaydi, faqat
-      // buyurtmadan ajratiladi
-      await tx.stockMovement.updateMany({ where: { orderId: id }, data: { orderId: null } });
-      await tx.payment.updateMany({ where: { orderId: id }, data: { orderId: null } });
-      await tx.order.delete({ where: { id } });
-      await tx.log.create({
-        data: {
-          userId: session.id,
-          screen: "/buyurtmalar",
-          action: "DELETE",
-          description: `Buyurtma o'chirildi: ${order.orderNumber}`,
-        },
-      });
-    });
-    return jsonOk({ ok: true });
+    return jsonErr(
+      `${order.orderNumber} buyurtmasini o'chirib bo'lmaydi. Uning o'rniga "Bekor qilish"ni bosing: sabab yoziladi, pul va ombor qaytadi, yozuv saqlanadi.`,
+      409,
+      "DELETE_FORBIDDEN"
+    );
   } catch (e) {
     return handleError(e);
   }

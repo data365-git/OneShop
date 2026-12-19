@@ -5,7 +5,7 @@ import { hasPermission } from "@/lib/auth";
 import { withClientScope } from "@/lib/client-scope";
 
 // Mijoz tanlagichlar (Kassa, Yangi buyurtma) uchun serverda qidiruv:
-//   GET /api/clients?q=ali&take=20  ->  { clients: [{ id, name, phone }] }
+//   GET /api/clients?q=ali&take=20  ->  { clients: [{ id, name, phone, companyName }] }
 // Ism yoki telefon bo'yicha; eng ko'pi 50 ta. Kassa yoki buyurtma bilan
 // ishlay oladigan har kim foydalanadi (sahifalar ham shu ro'yxatni ko'radi).
 // `pos.read` va `orders.read` (faqat ko'rish) bu ro'yxatga kirmaydi: omborchi buyurtmani ko'rsa ham
@@ -29,6 +29,7 @@ export async function GET(req: Request) {
           ? {
               OR: [
                 { name: { contains: q, mode: "insensitive" as const } },
+                { companyName: { contains: q, mode: "insensitive" as const } },
                 { phone: { contains: q } },
                 ...(phoneIds.length ? [{ id: { in: phoneIds } }] : []),
               ],
@@ -36,7 +37,7 @@ export async function GET(req: Request) {
           : {}),
       }, session, { withWalkIn: true }),
       orderBy: q ? { name: "asc" } : { createdAt: "desc" },
-      select: { id: true, name: true, phone: true },
+      select: { id: true, name: true, phone: true, companyName: true },
       take,
     });
     return jsonOk({ clients });
