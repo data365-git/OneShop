@@ -1,4 +1,5 @@
-// Kunlik hisobot (OS-126): tashqi cron shu manzilni chaqiradi (masalan har 15 daqiqada), CRON_SECRET bilan.
+// Kunlik hisobot (OS-126): asosiy yuborish ichki rejalovchida (jobs/scheduler.ts). Bu manzil faqat QO'LDA ishga tushirish
+// uchun (CRON_SECRET bilan); tashqi cron shart emas.
 // Idempotent: sozlangan soatdan keyin bir kunda BIR marta rahbarga xulosa ketadi, qolgan chaqiruvlar "already".
 //   GET|POST /api/cron/daily-report            (header: x-cron-secret yoki ?secret=)
 //   ?force=1   - soatni kutmasdan (qo'lda tekshirish), baribir kuniga bir marta

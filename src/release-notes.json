@@ -7,6 +7,13 @@
     "text": "Ovozli kiritish endi web'da ham Telegram bilan bir xil ishlaydi: summa, kirim/chiqim, kategoriya, kimga, bo'lim, sana va izoh ovozdan to'ldiriladi, siz tekshirib bitta bosishda saqlaysiz. Summa yoki valyuta aniq aytilmasa tizim so'raydi. Ovoz javobi tezlashtirildi (bitta so'rov, kutish vaqtlari qisqartirildi). Sozlamalar - Telegram bo'limida rahbar akkaunti Telegramga ulanganmi va ovozli kiritish nega ishlamayotgani ko'rinadi. Xodimlar botga «Hisobot. Savdo..., kassa..., minus..., qarz..., qoldiq...» yuboradi, rahbarga kechqurun umumiy xulosa ketadi (soatni Sozlamalar - Telegram'da belgilaysiz)."
   },
   {
+    "id": "2026-12-19-kassa-moliya-hisobot",
+    "date": "2026-12-19",
+    "area": "moliya",
+    "where": "Kassa, Mijozlar, Moliya, Hisobotlar",
+    "text": "Tranzaksiyalar jadvalida Sana, Summa va Tur birinchi turadi, Raqam va Holat sukut yashirin (⚙ orqali yoqiladi). Kursi kiritilmagan operatsiyalar ogohlantirishi hamma moliya sahifasida ko'rinadi. Kassada: mijozni shu yerda yaratish, savat qatori yonida stok xabari, minimal narxdan past narxga ogohlantirish, bo'sh kassada Qarzdorlar va Ochiq buyurtmalar. Qarz to'lovi saqlangach chek ochiladi; dollar qarzida summa o'zi to'ladi. Telefon qidiruvi probel, tire va +998 ga qaramaydi. Kartalarda katta summa mln/mlrd ko'rinishida (ustiga olib borsangiz to'liq). Hisobotlarda Eng yaxshi filial, sotuvchi, mahsulot va kechikuvchi xodimlar. Mijozlarda alohida Qarzdorlar tugmasi olib tashlandi, filtr ichida qoldi."
+  },
+  {
     "id": "2026-12-18-qoldiqdan-kop-sotib-bolmaydi",
     "date": "2026-12-18",
     "area": "savdo",

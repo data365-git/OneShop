@@ -260,3 +260,57 @@ describe("runDailyReportJob: idempotent, tashqi cron uchun", () => {
     expect(r).toMatchObject({ status: "sent", date: "2026-12-20" });
   });
 });
+
+describe("rejalovchi tiki (ichki scheduler) idempotentligi", () => {
+  const at = (utc: string) => new Date(utc);
+  function mk(nowIso: string, claimed = new Set<string>()) {
+    const sent: string[] = [];
+    const deps: JobDeps = {
+      loadConfig: async () => ({ ...DEFAULT_CONFIG }),
+      recipients: async () => ["111"],
+      claim: async (d) => (claimed.has(d) ? false : (claimed.add(d), true)),
+      release: async (d) => void claimed.delete(d),
+      build: async (d) => `x ${d}`,
+      send: async (c) => (sent.push(c), true), // mock: haqiqiy Telegram yo'q
+      now: () => at(nowIso),
+    };
+    return { deps, sent, claimed };
+  }
+  it("bir kunda ikki tik = bitta yuborish", async () => {
+    const { resetDailyReportTick, dailyReportTick } = await import("@/lib/daily-report");
+    resetDailyReportTick();
+    const m = mk("2026-12-19T16:30:00Z");
+    expect((await dailyReportTick(m.deps))?.status).toBe("sent");
+    expect(await dailyReportTick(m.deps)).toBeNull();
+    expect(m.sent).toHaveLength(1);
+  });
+  it("restart (xotira tozalandi) yoki ikkinchi replika: bazadagi belgi dublikatni to'xtatadi", async () => {
+    const { resetDailyReportTick, dailyReportTick } = await import("@/lib/daily-report");
+    resetDailyReportTick();
+    const shared = new Set<string>();
+    const a = mk("2026-12-19T16:30:00Z", shared);
+    const b = mk("2026-12-19T16:35:00Z", shared);
+    await dailyReportTick(a.deps);
+    resetDailyReportTick(); // restart
+    expect((await dailyReportTick(b.deps))?.status).toBe("already");
+    expect(a.sent.length + b.sent.length).toBe(1);
+  });
+  it("soatdan oldin tik yubormaydi va keyin yuboradi; ertasi kuni yana", async () => {
+    const { resetDailyReportTick, dailyReportTick } = await import("@/lib/daily-report");
+    resetDailyReportTick();
+    const shared = new Set<string>();
+    expect((await dailyReportTick(mk("2026-12-19T10:00:00Z", shared).deps))?.status).toBe("skipped");
+    expect((await dailyReportTick(mk("2026-12-19T16:10:00Z", shared).deps))?.status).toBe("sent");
+    expect((await dailyReportTick(mk("2026-12-20T16:10:00Z", shared).deps))?.status).toBe("sent");
+  });
+  it("yuborib bo'lmasa (failed) xotira belgilanmaydi: keyingi tik qayta urinadi", async () => {
+    const { resetDailyReportTick, dailyReportTick } = await import("@/lib/daily-report");
+    resetDailyReportTick();
+    const m = mk("2026-12-19T16:30:00Z");
+    let ok = false;
+    m.deps.send = async () => ok;
+    expect((await dailyReportTick(m.deps))?.status).toBe("failed");
+    ok = true;
+    expect((await dailyReportTick(m.deps))?.status).toBe("sent");
+  });
+});

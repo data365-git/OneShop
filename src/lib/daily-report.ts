@@ -194,6 +194,25 @@ export async function runDailyReportJob(opts: { force?: boolean; resend?: boolea
   }
 }
 
+let doneDay: string | null = null;
+/** Testlar uchun: xotiradagi "bugun tayyor" belgisini tozalash */
+export function resetDailyReportTick() {
+  doneDay = null;
+}
+
+/**
+ * Ichki rejalovchi (jobs/scheduler.ts) har 5 daqiqada shuni chaqiradi. Sozlangan soatdan keyin kuniga bir marta
+ * yuboradi. Dublikatdan himoya: bazadagi kun belgisi (claimDay) - restart yoki ikki replika bo'lsa ham bitta yuborish.
+ * Xotiradagi belgi faqat ortiqcha DB so'rovlarni kamaytiradi.
+ */
+export async function dailyReportTick(deps: JobDeps = defaultDeps): Promise<JobResult | null> {
+  const day = tashkentToday(deps.now());
+  if (doneDay === day) return null;
+  const r = await runDailyReportJob({}, deps);
+  if (r.status === "sent" || r.status === "already") doneDay = day;
+  return r;
+}
+
 const defaultDeps: JobDeps = {
   loadConfig,
   recipients: async () => {

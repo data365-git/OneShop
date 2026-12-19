@@ -36,6 +36,7 @@ export default function ClientDebtPayButton(p: ClientDebtPayButtonProps) {
           kind: "IN",
           compact: true,
           oldestOrder: true,
+          showReceipt: true,
           lockKind: true,
           counterpartyId: p.clientId,
           counterpartyType: "CLIENT",

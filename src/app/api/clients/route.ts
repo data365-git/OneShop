@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { handleError, jsonOk, requireApiSession } from "@/lib/api";
+import { counterpartyIdsByPhone } from "@/lib/phone-search";
 import { hasPermission } from "@/lib/auth";
 
 // Mijoz tanlagichlar (Kassa, Yangi buyurtma) uchun serverda qidiruv:
@@ -16,7 +17,7 @@ export async function GET(req: Request) {
     const q = (url.searchParams.get("q") ?? "").trim().slice(0, 100);
     const takeRaw = Number(url.searchParams.get("take") ?? 20);
     const take = Math.min(50, Math.max(1, Number.isFinite(takeRaw) ? Math.floor(takeRaw) : 20));
-    const digits = q.replace(/\D/g, "");
+    const phoneIds = q ? await counterpartyIdsByPhone(q) : [];
     const clients = await prisma.counterparty.findMany({
       where: {
         type: "CLIENT",
@@ -25,8 +26,8 @@ export async function GET(req: Request) {
           ? {
               OR: [
                 { name: { contains: q, mode: "insensitive" as const } },
-                ...(digits.length >= 2 ? [{ phone: { contains: digits } }] : []),
                 { phone: { contains: q } },
+                ...(phoneIds.length ? [{ id: { in: phoneIds } }] : []),
               ],
             }
           : {}),

@@ -95,15 +95,7 @@ export default function TransactionsTable({
     return () => window.removeEventListener("keydown", onKey);
   }, [selected.length, editing, batchOpen, receipt]);
 
-  // "Holat" jadvalning o'ng chetida kesilib qolmasin: Summadan oldin ko'rsatiladi
-  const shownColumns = useMemo(() => {
-    const si = columns.indexOf("status");
-    const ai = columns.indexOf("amount");
-    if (si < 0 || ai < 0 || si < ai) return columns;
-    const next: ColumnKey[] = columns.filter((k) => k !== "status");
-    next.splice(next.indexOf("amount"), 0, "status");
-    return next;
-  }, [columns]);
+  const shownColumns = columns;
 
   const selectedRows = useMemo(() => rows.filter((r) => selected.includes(r.id)), [rows, selected]);
   const totals = useMemo(() => {

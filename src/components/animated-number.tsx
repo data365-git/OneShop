@@ -17,6 +17,8 @@ interface Props {
   /** percent uchun kasr xonalari (default 1) */
   decimals?: number;
   className?: string;
+  /** Katta so'm summasi (1 mln dan) qisqa ko'rinadi: "100,1 mln so'm"; to'liq summa sichqoncha ustida (title) */
+  rounded?: boolean;
 }
 
 // Qisqa: raqam kun davomida ko'p marta ko'riladi, foydalanuvchi uni darhol o'qiy olishi kerak
@@ -52,6 +54,7 @@ export default function AnimatedNumber({
   currency = "UZS",
   decimals = 1,
   className,
+  rounded = false,
 }: Props) {
   const [display, setDisplay] = useState(value);
   // Birinchi ko'rinishda yakuniy qiymat darhol chiqadi (0 dan sanalmaydi):
@@ -93,9 +96,11 @@ export default function AnimatedNumber({
     };
   }, [value]);
 
+  // Faqat kartalar uchun (jadvalda doim to'liq summa)
+  const short = rounded && kind === "money" && currency === "UZS" && Math.abs(display) >= 1e6 ? `${compactNumber(display)} so'm` : "";
   return (
-    <span className={className} style={{ fontVariantNumeric: "tabular-nums" }}>
-      {format(display, kind, currency, decimals)}
+    <span className={className} style={{ fontVariantNumeric: "tabular-nums" }} title={short ? formatMoney(Math.round(display), currency) : undefined}>
+      {short ? short : format(display, kind, currency, decimals)}
     </span>
   );
 }

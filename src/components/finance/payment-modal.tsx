@@ -16,7 +16,9 @@ import {
   Split,
   X,
   AlertTriangle,
+  UserPlus,
 } from "lucide-react";
+import { NewClientModal } from "@/app/(app)/mijozlar/add-client-button";
 import { cn, formatMoney } from "@/lib/utils";
 import { toast } from "@/components/toast";
 import { blobToWav } from "@/lib/audio-to-wav";
@@ -27,6 +29,8 @@ import SearchSelect from "@/components/search-select";
 import { paymentMethodLabel } from "@/lib/labels";
 import { recurrenceLabel, RECURRENCE_INTERVALS, nextRecurrenceDate, round2, tashkentToday, toTashkentParts } from "@/lib/finance-core";
 import type { FinanceOptions } from "@/lib/finance-options";
+import type { PaymentRow } from "@/lib/finance";
+import { ReceiptModal } from "./modals";
 import { Field, inputClass, categoryOptions, splitCategoryValue, postJson, fileToBase64 } from "./ui";
 
 export type PaymentKind = "IN" | "OUT" | "TRANSFER";
@@ -62,6 +66,8 @@ export interface PaymentPreset {
   compact?: boolean;
   /** Mijozning eng eski ochiq buyurtmasi avtomatik tanlanadi (summa = uning qoldig'i) */
   oldestOrder?: boolean;
+  /** Saqlangach chek oynasi ochiladi (chop etish mumkin) - qarz to'lovi uchun */
+  showReceipt?: boolean;
 }
 
 type ErrField = "account" | "target" | "amount" | "targetAmount" | "parts" | "order" | "file";
@@ -106,8 +112,22 @@ export default function PaymentModal({
   defaultKind?: PaymentKind;
   preset?: PaymentPreset | null;
 }) {
-  if (!open) return null;
-  return <PaymentForm onClose={onClose} options={options} defaultKind={preset?.kind ?? defaultKind} preset={preset ?? null} />;
+  // Chek holati shu yerda: to'lov oynasi yopilgandan keyin ham chek ko'rinib turadi
+  const [receipt, setReceipt] = useState<PaymentRow | null>(null);
+  return (
+    <>
+      {open && (
+        <PaymentForm
+          onClose={onClose}
+          options={options}
+          defaultKind={preset?.kind ?? defaultKind}
+          preset={preset ?? null}
+          onReceipt={setReceipt}
+        />
+      )}
+      {receipt && <ReceiptModal payment={receipt} onClose={() => setReceipt(null)} />}
+    </>
+  );
 }
 
 function PaymentForm({
@@ -115,7 +135,9 @@ function PaymentForm({
   options,
   defaultKind,
   preset,
+  onReceipt,
 }: {
+  onReceipt: (p: PaymentRow) => void;
   onClose: () => void;
   options: FinanceOptions;
   defaultKind: PaymentKind;
@@ -143,6 +165,9 @@ function PaymentForm({
   ]);
   const [counterpartyId, setCounterpartyId] = useState(preset?.counterpartyId ?? "");
   const [counterpartyName, setCounterpartyName] = useState(preset?.counterpartyName ?? "");
+  // Shu oynada yaratilgan yangi mijozlar (ro'yxat qayta yuklanguncha)
+  const [extraClients, setExtraClients] = useState<{ id: string; name: string; type: string; phone?: string | null }[]>([]);
+  const [newClientOpen, setNewClientOpen] = useState(false);
   const [orderId, setOrderId] = useState(preset?.orderId ?? "");
   const [openOrders, setOpenOrders] = useState<OpenOrder[]>([]);
   const [overpayOk, setOverpayOk] = useState(false);
@@ -203,7 +228,7 @@ function PaymentForm({
   );
   // Ro'yxat 1000 tadan oshganda ham, oldindan tanlangan kontragent yo'qolmasin
   const cpOptions = useMemo(() => {
-    const list = options.counterparties;
+    const list = [...extraClients, ...options.counterparties];
     if (preset?.counterpartyId && !list.some((c) => c.id === preset.counterpartyId)) {
       return [
         { id: preset.counterpartyId, name: preset.counterpartyName ?? "Kontragent", type: preset.counterpartyType ?? "CLIENT" },
@@ -211,7 +236,7 @@ function PaymentForm({
       ];
     }
     return list;
-  }, [options.counterparties, preset]);
+  }, [options.counterparties, extraClients, preset]);
   const counterparty = cpOptions.find((c) => c.id === counterpartyId);
   const showOrders = kind === "IN" && counterparty?.type === "CLIENT" && openOrders.length > 0;
   // Buyurtma valyutasi hisob valyutasiga teng bo'lishi shart
@@ -246,7 +271,6 @@ function PaymentForm({
   // Mijozning ochiq buyurtmalari (to'lovni buyurtmaga bog'lash uchun)
   const clientId = kind === "IN" && counterparty?.type === "CLIENT" ? counterparty.id : null;
   const oldestOrder = !!preset?.oldestOrder;
-  const presetCurrency = preset?.currency;
   useEffect(() => {
     if (!clientId) return;
     let cancelled = false;
@@ -256,21 +280,26 @@ function PaymentForm({
         if (cancelled) return;
         const list: OpenOrder[] = d.ok ? d.data.orders : [];
         setOpenOrders(list);
-        // Eng eski buyurtma tanlanganda - summa bo'sh bo'lsa uning qoldig'i qo'yiladi
-        if (oldestOrder) {
-          const first = list.find((o) => !presetCurrency || o.orderCurrency === presetCurrency);
-          if (first) {
-            const v = String(Math.max(0, round2(first.agreedAmount - first.paidAmount)));
-            setAutoAmount(v);
-            setAmount((cur) => cur || v);
-          }
-        }
       })
       .catch(() => !cancelled && setOpenOrders([]));
     return () => {
       cancelled = true;
     };
-  }, [clientId, oldestOrder, presetCurrency]);
+  }, [clientId]);
+
+  // Eng eski buyurtma qoldig'i: hisob valyutasiga qarab (UZS/USD) summa o'zi to'ladi.
+  // Foydalanuvchi qo'lda o'zgartirgan summaga tegilmaydi.
+  const autoAmountRef = useRef("");
+  useEffect(() => {
+    if (!oldestOrder || openOrders.length === 0) return;
+    const first = openOrders.find((o) => o.orderCurrency === currency);
+    const v = first ? String(Math.max(0, round2(first.agreedAmount - first.paidAmount))) : "";
+    const prev = autoAmountRef.current;
+    autoAmountRef.current = v;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- valyuta o'zgarganda avto-summani moslash
+    setAutoAmount(v);
+    setAmount((cur) => (cur === "" || cur === prev ? v : cur));
+  }, [openOrders, currency, oldestOrder]);
 
   function changeKind(k: PaymentKind) {
     setKind(k);
@@ -436,7 +465,7 @@ function PaymentForm({
       if (Number(commission) > 0) body.commission = Number(commission);
       if (file) body.attachment = { name: file.name, data: await fileToBase64(file) };
       if (recurring) body.recurrence = { interval, mode: recMode, nextOn: nextOn || undefined };
-      const res = await postJson<{ warnings?: string[] }>("/api/moliya/tranzaksiya", body);
+      const res = await postJson<{ warnings?: string[]; receipt?: PaymentRow }>("/api/moliya/tranzaksiya", body);
       router.refresh();
       toast.success(
         kind === "TRANSFER"
@@ -449,6 +478,7 @@ function PaymentForm({
       } else {
         onClose();
       }
+      if (preset?.showReceipt && res?.receipt) onReceipt(res.receipt);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Xatolik yuz berdi");
     } finally {
@@ -895,7 +925,7 @@ function PaymentForm({
                 setCounterpartyId(v);
                 if (v) setCounterpartyName("");
               }}
-              options={cpOptions.map((c) => ({ value: c.id, label: c.name }))}
+              options={cpOptions.map((c) => ({ value: c.id, label: c.name, hint: c.phone ?? undefined }))}
               placeholder="- tanlanmagan -"
               allowFreeText
               onFreeText={setCounterpartyName}
@@ -903,6 +933,27 @@ function PaymentForm({
               clearable
               ariaLabel="Kontragent"
             />
+            {kind === "IN" && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setNewClientOpen(true)}
+                  className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+                >
+                  <UserPlus size={13} aria-hidden /> Yangi mijoz
+                </button>
+                <NewClientModal
+                  open={newClientOpen}
+                  onClose={() => setNewClientOpen(false)}
+                  onCreated={(c) => {
+                    setExtraClients((prev) => [{ id: c.id, name: c.name, type: "CLIENT", phone: c.phone }, ...prev]);
+                    setCounterpartyId(c.id);
+                    setCounterpartyName("");
+                    setNewClientOpen(false);
+                  }}
+                />
+              </>
+            )}
           </Field>
 
           {!ordersOnTop && ordersField}
