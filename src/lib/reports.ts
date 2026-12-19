@@ -213,15 +213,28 @@ export async function topProductsByRevenue(range: Range, limit = 10) {
   `;
 }
 
-/** Filiallar (ombor) bo'yicha savdo: Order.warehouseId; tushum kattadan kichikka. Filialsiz buyurtmalar kirmaydi */
+/**
+ * Filiallar (ombor) bo'yicha savdo. Buyurtmada ombor ustuni yo'q, shuning uchun filial -
+ * buyurtmadan chiqqan tovar (StockMovement OUT) eng ko'p olingan ombor. Ombor harakati
+ * yo'q buyurtmalar id=null ("Ombor aniqlanmagan") qatoriga tushadi.
+ */
 export async function salesByBranch(range: Range) {
   const fx = await currentUsdRate();
-  return prisma.$queryRaw<{ id: string; name: string; n: number; s: number }[]>`
+  return prisma.$queryRaw<{ id: string | null; name: string | null; n: number; s: number }[]>`
+    WITH wh AS (
+      SELECT DISTINCT ON (m."orderId") m."orderId", m."warehouseId"
+      FROM "StockMovement" m
+      WHERE m.type = 'OUT' AND m."orderId" IS NOT NULL
+      GROUP BY m."orderId", m."warehouseId"
+      ORDER BY m."orderId", SUM(m.qty) DESC
+    )
     SELECT w.id, w.name, COUNT(*)::int AS n, COALESCE(SUM(${agreedUzs(fx)}), 0)::float AS s
-    FROM "Order" JOIN "Warehouse" w ON w.id = "Order"."warehouseId"
+    FROM "Order"
+    LEFT JOIN wh ON wh."orderId" = "Order".id
+    LEFT JOIN "Warehouse" w ON w.id = wh."warehouseId"
     WHERE "Order".status <> 'CANCELLED' AND ${rangeSql('"Order"."createdAt"', range)}
     GROUP BY w.id, w.name
-    ORDER BY s DESC, n DESC
+    ORDER BY (w.id IS NULL), s DESC, n DESC
   `;
 }
 

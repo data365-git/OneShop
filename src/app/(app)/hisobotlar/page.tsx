@@ -77,6 +77,7 @@ export default async function ReportsPage({
     .sort((a, b) => (sort === "name" ? a.name.localeCompare(b.name, "uz") : sort === "count" ? b.qty - a.qty : b.revenue - a.revenue))
     .slice(0, size);
 
+  const bestBranch = branches.find((w) => w.id);
   const currencies = Object.keys(flow) as Currency[];
   const uzs = flow.UZS ?? { income: 0, expense: 0 };
   // So'mdan boshqa valyutalar (masalan dollar) alohida qator bo'lib chiqadi - qo'shilmaydi
@@ -177,7 +178,7 @@ export default async function ReportsPage({
       {/* Eng yaxshilar: filial, sotuvchi, mahsulot */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4" data-testid="best-cards">
         {[
-          { label: "Eng yaxshi filial", name: branches[0]?.name, value: branches[0] ? formatMoney(branches[0].s, "UZS") : "", sub: branches[0] ? `${branches[0].n} ta buyurtma` : "", href: undefined as string | undefined },
+          { label: "Eng yaxshi filial", name: bestBranch?.name ?? undefined, value: bestBranch ? formatMoney(bestBranch.s, "UZS") : "", sub: bestBranch ? `${bestBranch.n} ta buyurtma` : "", href: undefined as string | undefined },
           { label: "Eng yaxshi sotuvchi", name: sellerRows[0] ? sellerName.get(sellerRows[0].sellerId) : undefined, value: sellerRows[0] ? formatMoney(sellerRows[0].s, "UZS") : "", sub: sellerRows[0] ? `${sellerRows[0].n} ta buyurtma` : "", href: sellerRows[0] ? `/xodimlar/${sellerRows[0].sellerId}` : undefined },
           { label: "Eng ko'p sotilgan mahsulot", name: productRows[0] ? productInfo.get(productRows[0].id)?.displayName || productInfo.get(productRows[0].id)?.name : undefined, value: productRows[0] ? formatMoney(productRows[0].revenue, "UZS") : "", sub: productRows[0] ? `${+productRows[0].qty.toFixed(2)} ${unitTypeLabel[productRows[0].unit]}` : "", href: productRows[0] ? `/katalog/${productRows[0].id}` : undefined },
         ].map((c) => (
@@ -213,8 +214,8 @@ export default async function ReportsPage({
               </thead>
               <tbody>
                 {branches.map((w, i) => (
-                  <tr key={w.id} className="border-b border-border last:border-0 hover:bg-panel-2">
-                    <td className="px-5 py-2.5"><span className="flex items-center gap-2.5 min-w-0">{rank(i)}<span className="truncate font-semibold">{w.name}</span></span></td>
+                  <tr key={w.id ?? "none"} className="border-b border-border last:border-0 hover:bg-panel-2">
+                    <td className="px-5 py-2.5"><span className="flex items-center gap-2.5 min-w-0">{rank(i)}<span className="truncate font-semibold">{w.name ?? "Ombor aniqlanmagan"}</span></span></td>
                     <td className="px-5 py-2.5 text-right tabular-nums text-ink-soft">{w.n} ta</td>
                     <td className="px-5 py-2.5 text-right font-bold tabular-nums whitespace-nowrap">{formatMoney(w.s, "UZS")}</td>
                   </tr>

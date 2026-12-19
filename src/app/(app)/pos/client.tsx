@@ -24,7 +24,7 @@ import { useDialog } from "@/components/use-dialog";
 import MoneyInput from "@/components/money-input";
 import { toast } from "@/components/toast";
 import Select from "@/components/select";
-import { MAX_POS_PAYMENTS, posTotals, splitPayments, type PosDiscountMode } from "@/lib/pos-calc";
+import { MAX_POS_PAYMENTS, isBelowMin, minPriceUzs, posTotals, splitPayments, type PosDiscountMode } from "@/lib/pos-calc";
 import ReceiptModal, { type PosReceipt } from "./receipt";
 
 interface Product {
@@ -117,12 +117,8 @@ function priceUzs(p: Product, usdRate: number | null): number | null {
   return null;
 }
 
-/** Minimal narx so'mda; kurs yo'q bo'lsa (dollar minimal narx) null */
 function minUzs(p: Product, usdRate: number | null): number | null {
-  if (!p.minPrice || p.minPrice <= 0) return null;
-  if (p.minPriceCurrency === "UZS") return p.minPrice;
-  if (p.minPriceCurrency === "USD" && usdRate) return Math.round(p.minPrice * usdRate);
-  return null;
+  return minPriceUzs(p.minPrice, p.minPriceCurrency, usdRate);
 }
 
 /** Miqdor maydoni: yozayotganda matn o'z holatida turadi (fokus yo'qolmaydi), Enter/blur'da qo'llanadi */
@@ -488,7 +484,7 @@ export default function PosClient({
       alert("Kassaga tushadigan hisobni tanlang. So'mlik faol hisob yo'q bo'lsa, Moliya -> Hisoblar bo'limida yarating.");
       return;
     }
-    const cheap = lines.filter((l) => l.min !== null && l.price < l.min);
+    const cheap = lines.filter((l) => isBelowMin(l.price, l.min));
     if (cheap.length > 0) {
       const ok = await confirm(
         `${cheap.map((l) => l.name).join(", ")}: narx minimal narxdan past. Baribir sotilsinmi?`,
@@ -654,7 +650,7 @@ export default function PosClient({
         </div>
 
         {lines.length === 0 && !query && (debtors.length > 0 || openOrders.length > 0) && (
-          <div className="mb-4 grid grid-cols-1 xl:grid-cols-2 gap-3" data-testid="pos-empty-panels">
+          <div className="mb-4 grid grid-cols-1 gap-3" data-testid="pos-empty-panels">
             {debtors.length > 0 && (
               <section aria-label="Qarzdorlar" className="rounded-xl border border-border p-2.5">
                 <div className="flex items-center justify-between mb-1.5">
@@ -1013,7 +1009,7 @@ export default function PosClient({
                     {lineErr[l.id]}
                   </p>
                 )}
-                {l.min !== null && l.price > 0 && l.price < l.min && (
+                {isBelowMin(l.price, l.min) && (
                   <p role="status" className="mt-1 text-xs font-semibold text-warning">
                     Narx minimaldan past: eng kami {formatMoney(l.min, "UZS")}
                   </p>

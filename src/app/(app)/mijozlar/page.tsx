@@ -17,7 +17,6 @@ import { clientDebts, debtInUzs, formatDebt, hasDebt, type ClientDebt } from "@/
 import { latestUsdRate } from "@/lib/finance";
 import { PARTY_TABS } from "./tabs";
 import type { Prisma } from "@prisma/client";
-import { cn } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
