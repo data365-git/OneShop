@@ -466,6 +466,7 @@ model CatalogProduct {
   stockMovements StockMovement[]
   orderItems     OrderItem[]
   priceHistory   ProductPriceHistory[]
+  prices         ProductPrice[]
   recipes        Recipe[]
   usedInRecipes  RecipeIngredient[]    @relation("RecipeMaterial")
   transferItems  StockTransferItem[]
@@ -1688,4 +1689,50 @@ model PurchaseOrderItem {
   lots InventoryLot[]
 
   @@index([purchaseOrderId])
+}
+
+// Narx turlari (sozlanadigan ro'yxat). Sukut: DONA, ULGURJI, KOCHA, TANISH, MINIMAL.
+// DONA <-> CatalogProduct.basePrice, MINIMAL <-> CatalogProduct.minPrice sinxron.
+model PriceType {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  name      String
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  isSystem  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  prices ProductPrice[]
+}
+
+model ProductPrice {
+  id               String         @id @default(cuid())
+  catalogProductId String
+  catalogProduct   CatalogProduct @relation(fields: [catalogProductId], references: [id], onDelete: Cascade)
+  priceTypeId      String
+  priceType        PriceType      @relation(fields: [priceTypeId], references: [id])
+  price            Float
+  currency         Currency       @default(UZS)
+  updatedBy        String?
+  updatedAt        DateTime       @updatedAt
+
+  @@unique([catalogProductId, priceTypeId])
+  @@index([priceTypeId])
+}
+
+// Excel/CSV import urinishi (katalog + qoldiq). Idempotentlik va bekor qilish uchun.
+model ImportBatch {
+  id        String    @id @default(cuid())
+  kind      String    @default("catalog")
+  fileName  String
+  fileHash  String
+  status    String    @default("APPLIED")
+  summary   Json
+  details   Json
+  createdBy String?
+  createdAt DateTime  @default(now())
+  undoneAt  DateTime?
+
+  @@index([fileHash])
+  @@index([createdAt])
 }

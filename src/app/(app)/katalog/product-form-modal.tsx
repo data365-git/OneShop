@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Currency, UnitType } from "@prisma/client";
 import Modal from "@/components/modal";
@@ -9,6 +9,7 @@ import MoneyInput from "@/components/money-input";
 import { toast } from "@/components/toast";
 import { DecimalInput, FormFooter } from "../omborxona/fields";
 import { parseDecimal } from "../omborxona/helpers";
+import { validatePrices } from "@/lib/product-prices-core";
 
 export interface ProductFormProduct {
   id: string;
@@ -49,6 +50,14 @@ const CURRENCIES = [
   { value: "EUR", label: "€" },
   { value: "RUB", label: "₽" },
 ];
+
+interface PriceTypeRow {
+  id: string;
+  key: string;
+  name: string;
+  isActive: boolean;
+  isSystem: boolean;
+}
 
 interface Draft {
   sku: string;
@@ -120,6 +129,69 @@ function ProductForm({ open, onClose, product, categories, defaultCategoryId, wa
   const [thrEdited, setThrEdited] = useState(false);
   const [extraCats, setExtraCats] = useState<{ id: string; name: string }[]>([]);
   const [newCat, setNewCat] = useState<string | null>(null);
+  // Narx turlari (Dona, Ulgurji, Ko'cha, Tanish, Minimal...) - forma ochilganda yuklanadi
+  const [types, setTypes] = useState<PriceTypeRow[] | null>(null);
+  const [typesFailed, setTypesFailed] = useState(false);
+  const [canEditPrices, setCanEditPrices] = useState(false);
+  const [prices, setPrices] = useState<Record<string, string>>({});
+  const [initialPrices, setInitialPrices] = useState<Record<string, string>>({});
+  const [newType, setNewType] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    fetch(`/api/price-types${product ? `?productId=${product.id}` : ""}`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (!alive) return;
+        if (!d.ok) return setTypesFailed(true);
+        const cur: Record<string, string> = {};
+        for (const [k, v] of Object.entries(d.data.prices as Record<string, number>)) cur[k] = String(v);
+        // Eski mahsulotda Dona narxi hali ProductPrice'da bo'lmasa - basePrice
+        if (cur.DONA === undefined && product?.basePrice) cur.DONA = String(product.basePrice);
+        setTypes(d.data.types);
+        setCanEditPrices(d.data.canEdit);
+        setPrices(cur);
+        setInitialPrices(cur);
+      })
+      .catch(() => alive && setTypesFailed(true));
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function addType() {
+    const name = (newType ?? "").trim();
+    if (!name) return;
+    const res = await fetch("/api/price-types", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
+    });
+    const d = await res.json();
+    if (!d.ok) return setErr(d.error?.message ?? "Narx turi yaratilmadi");
+    setTypes((t) => [...(t ?? []), d.data.type]);
+    setNewType(null);
+  }
+
+  async function hideType(t: PriceTypeRow) {
+    const res = await fetch(`/api/price-types/${t.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ isActive: false }),
+    });
+    const d = await res.json();
+    if (!d.ok) return setErr(d.error?.message ?? "O'chirib bo'lmadi");
+    setTypes((all) => (all ?? []).map((x) => (x.id === t.id ? { ...x, isActive: false } : x)));
+    setPrices((p) => {
+      const n = { ...p };
+      delete n[t.key];
+      return n;
+    });
+  }
+
+  const activeTypes = (types ?? []).filter((t) => t.isActive);
+  const usePriceTypes = !!types && !typesFailed;
 
   const allCats = [...categories, ...extraCats.filter((e) => !categories.some((c) => c.id === e.id))];
   const editing = !!product;
@@ -146,7 +218,9 @@ function ProductForm({ open, onClose, product, categories, defaultCategoryId, wa
   }
 
   const [initialDraft] = useState(draft);
-  const dirty = (Object.keys(draft) as (keyof Draft)[]).some((k) => draft[k] !== initialDraft[k]);
+  const dirty =
+    (Object.keys(draft) as (keyof Draft)[]).some((k) => draft[k] !== initialDraft[k]) ||
+    JSON.stringify(prices) !== JSON.stringify(initialPrices);
 
   async function save() {
     if (inflight.current) return;
@@ -156,6 +230,18 @@ function ProductForm({ open, onClose, product, categories, defaultCategoryId, wa
     const price = parseDecimal(draft.basePrice);
     const thr = parseDecimal(draft.lowStockThreshold);
     if (cost === "bad" || price === "bad" || thr === "bad") return setErr("Tannarx, narx va chegara manfiy bo'lmagan son bo'lsin");
+    // Narx turlari: har tur uchun son; Minimal boshqalardan baland bo'lmasin
+    const priceMap: Record<string, number | null> = {};
+    if (usePriceTypes && canEditPrices) {
+      for (const t of activeTypes) {
+        const v = parseDecimal(prices[t.key] ?? "");
+        if (v === "bad") return setErr(`"${t.name}" narxi manfiy bo'lmagan son bo'lsin`);
+        priceMap[t.key] = v || null;
+      }
+      const names = Object.fromEntries(activeTypes.map((t) => [t.key, t.name]));
+      const bad = validatePrices(priceMap, names);
+      if (bad) return setErr(bad);
+    }
     const initQty = parseDecimal(draft.initialQty);
     if (initQty === "bad") return setErr("Boshlang'ich qoldiq noto'g'ri");
     if (!editing && initQty && !draft.initialWarehouseId) return setErr("Boshlang'ich qoldiq uchun omborni tanlang");
@@ -170,12 +256,17 @@ function ProductForm({ open, onClose, product, categories, defaultCategoryId, wa
         categoryId: draft.categoryId || null,
         unitType: draft.unitType,
         baseCost: cost,
-        basePrice: price,
         baseCurrency: draft.baseCurrency,
         color: draft.color.trim() || null,
         lowStockThreshold: thr ?? 0,
         isSellable: draft.isSellable,
       };
+      if (usePriceTypes) {
+        // Narxni faqat ruxsati borlar yuboradi (server ham tekshiradi)
+        if (canEditPrices) payload.prices = priceMap;
+      } else if (canEditPrices || !typesFailed) {
+        payload.basePrice = price;
+      }
       if (!editing && initQty) {
         payload.initialQty = initQty;
         payload.initialWarehouseId = draft.initialWarehouseId;
@@ -315,16 +406,18 @@ function ProductForm({ open, onClose, product, categories, defaultCategoryId, wa
               className={INPUT}
             />
           </div>
-          <div>
-            <label className={LABEL}>Narx</label>
-            <MoneyInput
-              value={draft.basePrice}
-              onChange={(v) => setDraft({ ...draft, basePrice: v })}
-              currency={draft.baseCurrency}
-              ariaLabel="Narx"
-              className={INPUT}
-            />
-          </div>
+          {!usePriceTypes && (
+            <div>
+              <label className={LABEL}>Narx</label>
+              <MoneyInput
+                value={draft.basePrice}
+                onChange={(v) => setDraft({ ...draft, basePrice: v })}
+                currency={draft.baseCurrency}
+                ariaLabel="Narx"
+                className={INPUT}
+              />
+            </div>
+          )}
           <div className="col-span-2 sm:col-span-1">
             <label className={LABEL}>Valyuta (tannarx va narx)</label>
             <Select
@@ -335,6 +428,75 @@ function ProductForm({ open, onClose, product, categories, defaultCategoryId, wa
             />
           </div>
         </div>
+        {usePriceTypes && (
+          <div className="rounded-xl border border-border p-3 space-y-2" data-testid="price-types">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-ink">Sotuv narxlari</span>
+              {canEditPrices && newType === null && (
+                <button type="button" className="text-xs text-primary font-semibold" onClick={() => setNewType("")}>
+                  + Narx turi
+                </button>
+              )}
+            </div>
+            {!canEditPrices && (
+              <p className="text-[11px] text-ink-soft">Narxni faqat rahbar o&apos;zgartira oladi (ruxsat: Katalog - narx o&apos;zgartirish). Siz ko&apos;ra olasiz.</p>
+            )}
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {activeTypes.map((t) => (
+                <div key={t.id}>
+                  <label className={`${LABEL} flex items-center justify-between`}>
+                    <span>{t.name}</span>
+                    {canEditPrices && !t.isSystem && (
+                      <button
+                        type="button"
+                        className="text-[11px] text-ink-soft hover:text-danger"
+                        aria-label={`${t.name} narx turini o'chirish`}
+                        onClick={() => void hideType(t)}
+                      >
+                        o&apos;chirish
+                      </button>
+                    )}
+                  </label>
+                  <MoneyInput
+                    value={prices[t.key] ?? ""}
+                    onChange={(v) => setPrices((p) => ({ ...p, [t.key]: v }))}
+                    currency={draft.baseCurrency}
+                    ariaLabel={`${t.name} narxi`}
+                    className={`${INPUT} ${canEditPrices ? "" : "opacity-60"}`}
+                    disabled={!canEditPrices}
+                  />
+                </div>
+              ))}
+            </div>
+            {newType !== null && (
+              <div className="flex gap-2">
+                <input
+                  value={newType}
+                  onChange={(e) => setNewType(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      void addType();
+                    }
+                  }}
+                  className={INPUT}
+                  placeholder="Masalan: VIP"
+                  aria-label="Yangi narx turi nomi"
+                  autoFocus
+                />
+                <button type="button" className="btn-soft shrink-0" onClick={addType}>
+                  Qo&apos;shish
+                </button>
+                <button type="button" className="btn-soft shrink-0" onClick={() => setNewType(null)}>
+                  Bekor
+                </button>
+              </div>
+            )}
+            <p className="text-[11px] text-ink-soft">
+              Minimal - eng past narx: sotuvchi undan pastga sota olmaydi (faqat rahbar ruxsati bilan). Dona narxi katalog ro&apos;yxatida ko&apos;rinadi.
+            </p>
+          </div>
+        )}
         {currencyChanged && (
           <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
             Valyuta o&apos;zgarsa tannarx va narx birdaniga shu valyutada saqlanadi - summalar avtomatik konvertatsiya qilinmaydi, ularni qo&apos;lda tekshiring.

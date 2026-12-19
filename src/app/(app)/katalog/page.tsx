@@ -89,7 +89,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
       orderBy: ORDER[sp.sort ?? "name"] ?? ORDER.name,
       skip: (pageNum - 1) * pageSize,
       take: pageSize,
-      include: { category: true },
+      include: { category: true, prices: { include: { priceType: { select: { key: true, name: true } } } } },
     }),
     prisma.catalogProduct.count({ where: productWhere }),
     prisma.catalogProduct.groupBy({
@@ -227,6 +227,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
                 baseCostCurrency: p.baseCostCurrency,
                 basePrice: p.basePrice,
                 basePriceCurrency: p.basePriceCurrency,
+                priceLines: p.prices.map((r) => ({ key: r.priceType.key, name: r.priceType.name, price: r.price, currency: r.currency as string })),
                 color: p.color,
                 lowStockThreshold: p.lowStockThreshold,
                 isSellable: p.isSellable,
