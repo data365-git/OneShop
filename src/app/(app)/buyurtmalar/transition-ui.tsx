@@ -5,7 +5,7 @@ import type { Currency, OrderStatus, OrderType } from "@prisma/client";
 import Modal from "@/components/modal";
 import { useDialog } from "@/components/use-dialog";
 import { orderStatusLabel } from "@/lib/labels";
-import { canTransition, paymentBlock } from "@/lib/state-machine";
+import { canTransition, debtConfirmText, debtToAcknowledge } from "@/lib/state-machine";
 import { useDeliveryPrompt } from "./delivery-modal";
 import { formatMoney } from "@/lib/utils";
 import { toast } from "@/components/toast";
@@ -45,7 +45,7 @@ export function useOrderTransition() {
 
   /** Foydalanuvchidan tasdiq oladi. null - rad etdi; aks holda {reason?} */
   const ask = useCallback(
-    async (o: TransitionTarget, to: OrderStatus): Promise<{ reason?: string } | null> => {
+    async (o: TransitionTarget, to: OrderStatus): Promise<{ reason?: string; acknowledgeDebt?: boolean } | null> => {
       if (to === "CANCELLED") {
         const r = await new Promise<string | null>((resolve) => {
           setReason("");
@@ -62,12 +62,16 @@ export function useOrderTransition() {
         );
         return ok ? {} : null;
       }
-      // OS-182: to'lov va bosqich zid bo'lsa - darrov aniq rad (server ham tekshiradi)
+      // OS-182: "Yakunlandi"da to'lanmagan qoldiq bo'lsa - aniq tasdiq (server ham talab qiladi)
       if (o.total !== undefined) {
-        const block = paymentBlock(o.type, to, { total: o.total, paid: o.paidAmount });
-        if (block) {
-          await alert(block, "To'lov va bosqich mos emas");
-          return null;
+        const debt = debtToAcknowledge(o.type, to, { total: o.total, paid: o.paidAmount });
+        if (debt > 0) {
+          const ok = await confirm(debtConfirmText(debt, o.currency === "UZS" ? "so'm" : o.currency), {
+            danger: false,
+            title: "To'lanmagan qoldiq bor",
+            confirmLabel: "Baribir yakunlayman",
+          });
+          return ok ? { acknowledgeDebt: true } : null;
         }
       }
       // OS-181: yetkazishga o'tishda haydovchi/manzil/yo'l kira oynasi
@@ -81,7 +85,7 @@ export function useOrderTransition() {
       );
       return ok ? {} : null;
     },
-    [confirm, alert, askDelivery]
+    [confirm, askDelivery]
   );
 
   /**
@@ -96,14 +100,16 @@ export function useOrderTransition() {
       why?: string,
       undo?: { from: OrderStatus; fromStageId?: string | null; type: OrderType; onUndone?: () => void },
       /** Kanban ustuni (tizim ustuni bo'lsa null/berilmaydi) */
-      stageId?: string | null
+      stageId?: string | null,
+      /** OS-182: to'lanmagan qoldiq bilan yakunlash tasdiqlangan */
+      acknowledgeDebt?: boolean
     ): Promise<boolean> => {
       const post = async (target: OrderStatus, reasonText?: string, toStage?: string | null): Promise<boolean> => {
         try {
           const res = await fetch(`/api/orders/${id}/transition`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ to: target, reason: reasonText, stageId: toStage ?? undefined }),
+            body: JSON.stringify({ to: target, reason: reasonText, stageId: toStage ?? undefined, acknowledgeDebt: acknowledgeDebt || undefined }),
           });
           const data = await res.json().catch(() => null);
           if (!data?.ok) {

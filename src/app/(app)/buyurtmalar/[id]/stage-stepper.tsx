@@ -78,7 +78,7 @@ export default function StageStepper({
         from: currentStatus,
         type,
         onUndone: () => startRefresh(() => router.refresh()),
-      });
+      }, undefined, answer.acknowledgeDebt);
       if (ok) startRefresh(() => router.refresh());
     } finally {
       setSending(false);

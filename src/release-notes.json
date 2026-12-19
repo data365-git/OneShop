@@ -11,7 +11,7 @@
     "date": "2026-12-20",
     "area": "savdo",
     "where": "Buyurtmalar",
-    "text": "\"Yakunlandi\" va \"Yetkazildi\" bosqichiga faqat to'liq to'langan buyurtma o'tadi: qarz qolgan bo'lsa aniq ogohlantirish chiqadi (server ham rad etadi). To'liq to'langan, lekin hali tayyorlashga o'tmagan buyurtmada kartada va buyurtma sahifasida \"Tayyorlashga o'tkazish\" tugmasi chiqadi (o'zi avtomatik o'tmaydi). Buyurtma sahifasida \"Keyingi: ...\" tugmasi olib tashlandi: keyingi bosqichning nomini bosish kifoya."
+    "text": "\"Yakunlandi\"ga o'tishda to'lanmagan qoldiq bo'lsa aniq tasdiq oynasi chiqadi (\"To'lanmagan qoldiq: X so'm. Baribir yakunlaysizmi?\"); tasdiqlansa qoldiq mijoz qarzida qoladi va tarixga yoziladi. Yetkazish bosqichlari to'lovga bog'liq emas. To'liq to'langan, lekin hali tayyorlashga o'tmagan buyurtmada \"Tayyorlashga o'tkazish\" tugmasi chiqadi (o'zi avtomatik o'tmaydi). Buyurtma sahifasida \"Keyingi: ...\" tugmasi olib tashlandi: keyingi bosqichning nomini bosish kifoya."
   },
   {
     "id": "2026-12-20-yetkazib-berish-oynasi",

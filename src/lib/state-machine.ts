@@ -126,18 +126,20 @@ export const LEGACY_HIDDEN_STATUSES: OrderStatus[] = [
 
 // ---------------------------------------------------------------------------
 // To'lov holati va bosqich (OS-182, OS-209). Ikki alohida o'q: to'lov va bosqich.
+// Buyurtma yetkaziladi va YAKUNLANADI, qolgan qarz mijoz kartochkasi va qarzdorlar
+// ro'yxatida yuradi (mijoz uchrashuvi). Shuning uchun qoida TAQIQ emas, OGOHLANTIRISH:
 //
-//  | to'lov holati        | tayyorlashga | yo'lda/yetkazish | Yakunlandi/Yetkazildi |
-//  |----------------------|--------------|------------------|-----------------------|
-//  | to'lanmagan / qarz   | ha           | ha               | YO'Q (qarz qoldi)     |
-//  | qisman (avans)       | ha           | ha               | YO'Q (qarz qoldi)     |
-//  | to'liq to'langan     | ha (taklif)  | ha               | ha                    |
+//  | o'tish                        | to'lanmagan qoldiq bor            |
+//  |-------------------------------|-----------------------------------|
+//  | tayyorlash, yo'lda, Yetkazildi| tekshirilmaydi (o'tadi)           |
+//  | Yakunlandi                    | tasdiq kerak (acknowledgeDebt)    |
+//  | qoldiq nol                    | tasdiq so'ralmaydi                |
+//  | Kassa (POS) bir martalik sotuv| o'zgarishsiz, tekshirilmaydi      |
 //
-// Kassa (POS) sotuvi bir martalik: to'lov va yakunlash bir vaqtda, qoida tekshirilmaydi.
+// Telegram haydovchi "Yetkazdim" tugmasi ham to'lovni tekshirmaydi.
 // ---------------------------------------------------------------------------
 
 const EPS = 0.009;
-const FINAL_STATUSES: OrderStatus[] = ["YAKUNLANDI", "DELIVERED"];
 
 export interface PaymentFacts {
   /** Kelishilgan jami summa (agreedAmount); yo'q bo'lsa 0 */
@@ -155,20 +157,32 @@ export function isFullyPaid(f: PaymentFacts): boolean {
 }
 
 /**
- * Bosqichga o'tishni to'lov holatiga qarab tekshiradi (server ham, UI ham).
- * null - ruxsat; matn - rad etish sababi. Summasi 0 bo'lgan buyurtmada qarz yo'q.
+ * "Yakunlandi"ga o'tishda to'lanmagan qoldiq (tasdiq kerak bo'ladigan summa).
+ * 0 - tasdiq kerak emas (qoldiq yo'q, boshqa bosqich yoki kassa sotuvi).
  */
-export function paymentBlock(
-  type: OrderType,
-  to: OrderStatus,
-  f: PaymentFacts
-): string | null {
-  if (type === "POS" || !FINAL_STATUSES.includes(to)) return null;
+export function debtToAcknowledge(type: OrderType, to: OrderStatus, f: PaymentFacts): number {
+  if (type === "POS" || to !== "YAKUNLANDI") return 0;
   const debt = debtOf(f);
-  if (debt > EPS) {
-    return `"Yakunlandi" faqat to'liq to'langan buyurtmaga qo'yiladi. Qarz qoldi: ${Math.round(debt).toLocaleString("ru-RU")}. Avval to'lovni qabul qiling.`;
-  }
-  return null;
+  return debt > EPS ? debt : 0;
+}
+
+function fmtDebt(n: number): string {
+  return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+}
+
+/** Tasdiq oynasi matni (UI) - `unit`: valyuta belgisi ("so'm", "$") */
+export function debtConfirmText(debt: number, unit = "so'm"): string {
+  return `To'lanmagan qoldiq: ${fmtDebt(debt)} ${unit}. Baribir yakunlaysizmi? Qoldiq mijoz qarzida qoladi.`;
+}
+
+/** Server xabari (409 DEBT_NOT_ACKNOWLEDGED) */
+export function debtNotAcknowledgedText(debt: number, unit = "so'm"): string {
+  return `${debtConfirmText(debt, unit)} Davom etish uchun tasdiqlang (acknowledgeDebt).`;
+}
+
+/** Tarix/audit yozuvi */
+export function debtHistoryNote(debt: number, unit = "so'm"): string {
+  return `qarz bilan yakunlandi, qoldiq ${fmtDebt(debt)} ${unit}`;
 }
 
 /**

@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { clientDebt, formatDebt, hasDebt, orderDebt } from "@/lib/debts";
 import { EFFECTIVE_PAYMENT_WHERE, directionOf } from "@/lib/finance-core";
 import { orderStatusLabel } from "@/lib/labels";
-import { canTransition, stagesFor } from "@/lib/state-machine";
+import { canTransition, debtHistoryNote, debtToAcknowledge, stagesFor } from "@/lib/state-machine";
 import { applyOrderStockEffects } from "@/lib/order-stock";
 import { formatDate, formatMoney, formatPhone } from "@/lib/utils";
 import { answerCallbackQuery, editOrSend, escape, notifyGroup, sendMessage, type InlineMarkup } from "@/lib/telegram";
@@ -273,6 +273,8 @@ export async function handleDeliverTap(tap: Tap, p: Person | null, op: string, o
   const to = flow[flow.indexOf(o.status) + 1];
   if (!to || !canTransition(o.type, o.status, to)) return answerCallbackQuery(tap.id, "Bu buyurtmani hozir yopib bo'lmaydi", true);
   // Holat shu orada o'zgargan bo'lsa (ikki marta bosish, ofisdagi o'zgarish) - hech narsa yozilmaydi
+  // OS-182: haydovchi tugmasi to'lovni tekshirmaydi (yetkazish to'lovga bog'liq emas); qoldiq mijoz qarzida qoladi va tarixga yoziladi
+  const botDebt = debtToAcknowledge(o.type, to, { total: o.agreedAmount ?? 0, paid: o.paidAmount });
   let stockErr: string | null = null;
   const done = await prisma.$transaction(async (tx) => {
     const upd = await tx.order.updateMany({ where: { id: o.id, status: o.status }, data: { status: to, deliveredAt: new Date() } });
@@ -280,7 +282,7 @@ export async function handleDeliverTap(tap: Tap, p: Person | null, op: string, o
     // Ombor: vebdagi holat o'zgarishi bilan bir xil (tayyor mahsulot/tovar chiqadi)
     await applyOrderStockEffects(tx, o, o.status, to);
     await tx.orderStatusHistory.create({
-      data: { orderId: o.id, fromStatus: o.status, toStatus: to, changedById: `telegram:${p.party.id}`, reason: "Haydovchi botda «Yetkazdim» tugmasini bosdi" },
+      data: { orderId: o.id, fromStatus: o.status, toStatus: to, changedById: `telegram:${p.party.id}`, reason: botDebt > 0 ? `Haydovchi botda «Yetkazdim» tugmasini bosdi. ${debtHistoryNote(botDebt, o.orderCurrency === "UZS" ? "so'm" : o.orderCurrency)}` : "Haydovchi botda «Yetkazdim» tugmasini bosdi" },
     });
     await tx.log.create({
       data: {

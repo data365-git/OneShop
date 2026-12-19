@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { ApiError, handleError, jsonErr, jsonOk, requireApiPermission } from "@/lib/api";
-import { canTransition, paymentBlock } from "@/lib/state-machine";
+import { canTransition, debtHistoryNote, debtNotAcknowledgedText, debtToAcknowledge } from "@/lib/state-machine";
 import { orderStatusLabel } from "@/lib/labels";
 import { sellerScope } from "../../helpers";
 import { applyPaymentChange } from "@/lib/finance";
@@ -38,6 +38,8 @@ const Body = z.object({
   reason: z.string().optional(),
   /** Kanban ustuni (OrderStage.id) - berilmasa holatning tizim ustuni */
   stageId: z.string().min(1).nullish(),
+  /** OS-182: to'lanmagan qoldiq bilan "Yakunlandi"ga o'tishni foydalanuvchi tasdiqlagan */
+  acknowledgeDebt: z.boolean().optional(),
 });
 
 export async function POST(
@@ -47,7 +49,7 @@ export async function POST(
   try {
     const session = await requireApiPermission("orders.write");
     const { id } = await params;
-    const { to, reason, stageId } = Body.parse(await req.json());
+    const { to, reason, stageId, acknowledgeDebt } = Body.parse(await req.json());
 
     const order = await prisma.order.findFirst({
       where: { id, ...sellerScope(session) },
@@ -92,17 +94,21 @@ export async function POST(
     let lowStockHits: LowStockHit[] = [];
 
     await prisma.$transaction(async (tx) => {
-      // OS-182: to'lov va bosqich zid bo'lmasin - "Yakunlandi" faqat to'liq to'langan
-      // buyurtmaga. Eng yangi to'langan summa tranzaksiya ichida o'qiladi.
+      // OS-182: "Yakunlandi"da to'lanmagan qoldiq bo'lsa - rad emas, tasdiq talab qilinadi
+      // (qoldiq mijoz qarzida qoladi). Eng yangi summa tranzaksiya ichida o'qiladi.
       const fresh = await tx.order.findUnique({
         where: { id },
         select: { agreedAmount: true, paidAmount: true },
       });
-      const blocked = paymentBlock(order.type, to, {
+      const debt = debtToAcknowledge(order.type, to, {
         total: fresh?.agreedAmount ?? 0,
         paid: fresh?.paidAmount ?? 0,
       });
-      if (blocked) throw new ApiError(blocked, 422, "PAYMENT_STAGE_MISMATCH");
+      const unit = order.orderCurrency === "UZS" ? "so'm" : order.orderCurrency;
+      if (debt > 0 && !acknowledgeDebt) {
+        throw new ApiError(debtNotAcknowledgedText(debt, unit), 409, "DEBT_NOT_ACKNOWLEDGED");
+      }
+      const debtNote = debt > 0 ? debtHistoryNote(debt, unit) : null;
 
       // Holat shu orada o'zgarmagan bo'lsagina yoziladi (ikki marta bosish,
       // bir vaqtda ikki foydalanuvchi) - aks holda hech narsa o'zgarmaydi.
@@ -134,7 +140,7 @@ export async function POST(
             ? cancelReason
             : order.status === "CANCELLED"
               ? "Bekor qilingan buyurtma qayta tiklandi"
-              : reason,
+              : [reason, debtNote].filter(Boolean).join(". ") || reason,
         },
       });
       await tx.log.create({
@@ -142,7 +148,7 @@ export async function POST(
           userId: session.id,
           screen: `/buyurtmalar/${id}`,
           action: "TRANSITION",
-          description: `${order.orderNumber}: ${orderStatusLabel[order.status]} -> ${orderStatusLabel[to]}${cancelling ? ` (sabab: ${cancelReason})` : ""}`,
+          description: `${order.orderNumber}: ${orderStatusLabel[order.status]} -> ${orderStatusLabel[to]}${cancelling ? ` (sabab: ${cancelReason})` : ""}${debtNote ? ` (${debtNote})` : ""}`,
         },
       });
 

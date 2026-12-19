@@ -358,7 +358,8 @@ export default function OrdersKanban({
               startTransition(() => router.refresh());
             },
           },
-          targetStageId
+          targetStageId,
+          answer.acknowledgeDebt
         )
       ) {
         startTransition(() => router.refresh());

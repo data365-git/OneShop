@@ -6,7 +6,10 @@ import {
   allowedTransitions,
   canTransition,
   isFullyPaid,
-  paymentBlock,
+  debtConfirmText,
+  debtHistoryNote,
+  debtNotAcknowledgedText,
+  debtToAcknowledge,
   stagesFor,
   suggestPrepare,
 } from "@/lib/state-machine";
@@ -28,32 +31,32 @@ describe("OS-162: Taklif va CRM bosqichlari oqimda yo'q", () => {
   });
 });
 
-describe("OS-182: to'lov holati va bosqich", () => {
-  it("to'lanmagan buyurtma Yakunlandi'ga o'tmaydi", () => {
-    expect(paymentBlock("RETAIL", "YAKUNLANDI", { total: 100000, paid: 0 })).toMatch(/to'liq to'langan/);
+describe("OS-182: qarz bilan yakunlash - ogohlantirish (taqiq emas)", () => {
+  it("to'lanmagan buyurtma Yakunlandi'da tasdiq talab qiladi, summa qoldiq", () => {
+    expect(debtToAcknowledge("RETAIL", "YAKUNLANDI", { total: 100000, paid: 0 })).toBe(100000);
   });
-  it("qisman (avans) to'langan ham o'tmaydi, qarz summasi aytiladi", () => {
-    expect(paymentBlock("RETAIL", "YAKUNLANDI", { total: 100000, paid: 40000 })).toContain("60");
+  it("qisman (avans) to'langan: faqat qoldiq", () => {
+    expect(debtToAcknowledge("RETAIL", "YAKUNLANDI", { total: 100000, paid: 40000 })).toBe(60000);
   });
-  it("to'liq to'langan o'tadi", () => {
-    expect(paymentBlock("RETAIL", "YAKUNLANDI", { total: 100000, paid: 100000 })).toBeNull();
+  it("to'liq to'langan - tasdiq so'ralmaydi", () => {
+    expect(debtToAcknowledge("RETAIL", "YAKUNLANDI", { total: 100000, paid: 100000 })).toBe(0);
   });
-  it("ishlab chiqarishda Yetkazildi (yakuniy) ham to'liq to'lovni talab qiladi", () => {
-    expect(paymentBlock("MANUFACTURING", "DELIVERED", { total: 5, paid: 1 })).not.toBeNull();
-    expect(paymentBlock("MANUFACTURING", "DELIVERED", { total: 5, paid: 5 })).toBeNull();
+  it("Yetkazilmoqda va Yetkazildi o'tishida to'lov tekshirilmaydi", () => {
+    expect(debtToAcknowledge("RETAIL", "YETKAZILMOQDA", { total: 100, paid: 0 })).toBe(0);
+    expect(debtToAcknowledge("MANUFACTURING", "DELIVERED", { total: 5, paid: 1 })).toBe(0);
+    expect(debtToAcknowledge("MANUFACTURING", "PROCESSING", { total: 100, paid: 0 })).toBe(0);
   });
-  it("oraliq bosqichlar (tayyorlash, yo'lda) qarz bilan ham mumkin", () => {
-    expect(paymentBlock("RETAIL", "YETKAZILMOQDA", { total: 100, paid: 0 })).toBeNull();
-    expect(paymentBlock("MANUFACTURING", "PROCESSING", { total: 100, paid: 0 })).toBeNull();
+  it("kassa (bir martalik) sotuvda tekshirilmaydi", () => {
+    expect(debtToAcknowledge("POS", "YAKUNLANDI", { total: 100, paid: 0 })).toBe(0);
   });
-  it("kassa (bir martalik) sotuvda qoida tekshirilmaydi", () => {
-    expect(paymentBlock("POS", "YAKUNLANDI", { total: 100, paid: 0 })).toBeNull();
+  it("summasi 0 buyurtmada qoldiq yo'q; kasr farqi (0.005) qarz emas", () => {
+    expect(debtToAcknowledge("RETAIL", "YAKUNLANDI", { total: 0, paid: 0 })).toBe(0);
+    expect(debtToAcknowledge("RETAIL", "YAKUNLANDI", { total: 100.005, paid: 100 })).toBe(0);
   });
-  it("summasi 0 buyurtmada qarz yo'q", () => {
-    expect(paymentBlock("RETAIL", "YAKUNLANDI", { total: 0, paid: 0 })).toBeNull();
-  });
-  it("kasr farqi (0.005) qarz hisoblanmaydi", () => {
-    expect(paymentBlock("RETAIL", "YAKUNLANDI", { total: 100.005, paid: 100 })).toBeNull();
+  it("matnlar: tasdiq oynasi, server 409 xabari, tarix yozuvi", () => {
+    expect(debtConfirmText(465000)).toBe("To'lanmagan qoldiq: 465 000 so'm. Baribir yakunlaysizmi? Qoldiq mijoz qarzida qoladi.");
+    expect(debtNotAcknowledgedText(465000)).toContain("acknowledgeDebt");
+    expect(debtHistoryNote(465000)).toBe("qarz bilan yakunlandi, qoldiq 465 000 so'm");
   });
   it("isFullyPaid: summa 0 bo'lsa to'langan emas", () => {
     expect(isFullyPaid({ total: 0, paid: 0 })).toBe(false);
