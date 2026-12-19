@@ -143,7 +143,16 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
             ? `${activeCategory.name} - ${matchingCount} ta mahsulot`
             : `${totalCount} ta mahsulot - ${categories.length} ta kategoriya${archived ? " (arxivda)" : archivedCount ? ` - ${archivedCount} ta arxivda` : ""}`
         }
-        actions={canWrite ? <NewProductButton /> : undefined}
+        actions={
+          canWrite ? (
+            <>
+              <Link href="/katalog/import" className="btn-soft">
+                Import (Excel/CSV)
+              </Link>
+              <NewProductButton />
+            </>
+          ) : undefined
+        }
       />
 
       <SectionTabs tabs={WAREHOUSE_TABS} />

@@ -74,3 +74,18 @@ describe("convertPrice / diffPrices / history", () => {
     expect(historyFieldLabel("baseCost")).toBe("Tannarx");
   });
 });
+
+import { defaultPermissionsForRole, expandPermissions, isKnownPermission } from "@/lib/permissions-core";
+
+describe("catalog.price_edit ruxsati", () => {
+  it("katalogda mavjud va ma'lum ruxsat", () => {
+    expect(isKnownPermission("catalog.price_edit")).toBe(true);
+  });
+  it("rahbar va admin narx o'zgartira oladi, sotuvchi/omborchi/sex mudiri yo'q", () => {
+    expect(expandPermissions(defaultPermissionsForRole("RAHBAR"))).toEqual(["*"]);
+    expect(expandPermissions(defaultPermissionsForRole("ADMIN"))).toContain("catalog.price_edit");
+    for (const r of ["SOTUVCHI", "OMBORCHI", "SEX_MUDIRI", "BUXGALTER"] as const) {
+      expect(expandPermissions(defaultPermissionsForRole(r))).not.toContain("catalog.price_edit");
+    }
+  });
+});
