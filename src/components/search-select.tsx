@@ -35,6 +35,10 @@ interface Props {
   id?: string;
   /** Xato maydon: qizil chegara va aria-invalid */
   invalid?: boolean;
+  /** Hech narsa topilmasa pastida "+ Yangi ..." tugmasi chiqadi; yozilgan matn beriladi */
+  onCreate?: (text: string) => void;
+  /** onCreate tugmasi matni (sukut: "Yangi qo'shish") */
+  createLabel?: string;
 }
 
 // Uzun ro'yxatlar (kontragent, kategoriya) uchun qidiruvli tanlov.
@@ -51,6 +55,8 @@ export default function SearchSelect({
   ariaLabel,
   id,
   invalid,
+  onCreate,
+  createLabel = "Yangi qo'shish",
 }: Props) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
@@ -284,6 +290,21 @@ export default function SearchSelect({
             )}
             {filtered.length === 0 && !(allowFreeText && q.trim()) && (
               <p className="px-3 py-2 text-sm text-ink-soft">Topilmadi</p>
+            )}
+            {onCreate && filtered.length === 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  const text = q.trim();
+                  setOpen(false);
+                  setQ("");
+                  onCreate(text);
+                }}
+                className="w-full px-3 py-2 text-sm text-left font-semibold text-primary hover:bg-panel-2 border-t border-border"
+              >
+                + {createLabel}
+                {q.trim() ? `: "${q.trim()}"` : ""}
+              </button>
             )}
             {visible.map((o, i) => {
               const header = o.group && o.group !== visible[i - 1]?.group ? o.group : null;

@@ -2,6 +2,7 @@ import { assertStockAvailable } from "@/lib/stock-guard";
 import type { UnitType } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { assertMinPrices } from "@/lib/product-prices";
 import { ApiError, handleError, jsonErr, jsonOk, requireApiPermission } from "@/lib/api";
 import { driverChanged, orderTouched } from "@/lib/bot/notify";
 import { EFFECTIVE_PAYMENT_WHERE, directionOf } from "@/lib/finance-core";
@@ -163,6 +164,11 @@ export async function PATCH(
 
       // Tarkib (mahsulotlar) o'zgarsa - ombor allaqachon tegilgan bo'lmasligi kerak
       if (body.items) {
+        // Faqat yangi yoki narxi o'zgargan qatorlar tekshiriladi (eski buyurtmani tahrirlash buzilmasin)
+        const changed = body.items.filter(
+          (it) => !current.items.some((c) => c.catalogProductId === it.catalogProductId && c.unitPrice === it.unitPrice)
+        );
+        await assertMinPrices(tx, session, changed, current.orderCurrency, current.exchangeRateSnapshot ?? 0);
         const consumed =
           (await hasOpenConsumption(tx, id, "SALE")) || (await hasOpenConsumption(tx, id, "BOM"));
         if (consumed) {

@@ -2,6 +2,8 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { handleError, jsonErr, jsonOk, requireApiPermission } from "@/lib/api";
 import { receiveLot } from "@/lib/stock";
+import { requirePriceEdit, savePrices } from "@/lib/product-prices";
+import type { PriceMap } from "@/lib/product-prices-core";
 
 const money = z.number().min(0, "Manfiy bo'lishi mumkin emas");
 
@@ -12,6 +14,8 @@ const Create = z.object({
   unitType: z.enum(["DONA", "METR", "M2", "MM", "KG", "LITR"]).default("DONA"),
   baseCost: money.nullish(),
   basePrice: money.nullish(),
+  // Narx turlari: { DONA, ULGURJI, KOCHA, TANISH, MINIMAL, ... } (kalit = PriceType.key)
+  prices: z.record(z.string(), money.nullable()).optional(),
   baseCurrency: z.enum(["UZS", "USD", "EUR", "RUB"]).default("UZS"),
   color: z.string().nullish(),
   lowStockThreshold: z.number().min(0, "Chegara manfiy bo'lishi mumkin emas").default(0),
@@ -33,6 +37,12 @@ export async function POST(req: Request) {
       return jsonErr("Boshlang'ich qoldiq uchun omborni tanlang", 422, "VALIDATION");
     }
 
+    // Narxlar: eski basePrice = Dona narxi. 0/bo'sh = narx yo'q
+    const priceMap: PriceMap = { ...(body.prices ?? {}) };
+    if (priceMap.DONA === undefined && body.basePrice != null) priceMap.DONA = body.basePrice;
+    for (const k of Object.keys(priceMap)) if (!priceMap[k]) priceMap[k] = null;
+    if (Object.values(priceMap).some((v) => v != null)) requirePriceEdit(session);
+
     const product = await prisma.$transaction(async (tx) => {
       const p = await tx.catalogProduct.create({
         data: {
@@ -42,13 +52,16 @@ export async function POST(req: Request) {
           unitType: body.unitType,
           baseCost: body.baseCost ?? null,
           baseCostCurrency: body.baseCurrency,
-          basePrice: body.basePrice ?? null,
+          basePrice: null, // savePrices Dona narxi bilan sinxronlaydi
           basePriceCurrency: body.baseCurrency,
           color: body.color || null,
           lowStockThreshold: body.lowStockThreshold,
           isSellable: body.isSellable,
         },
       });
+      if (Object.values(priceMap).some((v) => v != null)) {
+        await savePrices(tx, { productId: p.id, next: priceMap, currency: body.baseCurrency, userId: session.id });
+      }
       if (body.initialQty && body.initialQty > 0 && body.initialWarehouseId) {
         await receiveLot(
           tx,

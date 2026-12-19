@@ -14,6 +14,27 @@
     "text": "Tranzaksiyalar jadvalida Sana, Summa va Tur birinchi turadi, Raqam va Holat sukut yashirin (⚙ orqali yoqiladi). Kursi kiritilmagan operatsiyalar ogohlantirishi hamma moliya sahifasida ko'rinadi. Kassada: mijozni shu yerda yaratish, savat qatori yonida stok xabari, minimal narxdan past narxga ogohlantirish, bo'sh kassada Qarzdorlar va Ochiq buyurtmalar. Qarz to'lovi saqlangach chek ochiladi; dollar qarzida summa o'zi to'ladi. Telefon qidiruvi probel, tire va +998 ga qaramaydi. Kartalarda katta summa mln/mlrd ko'rinishida (ustiga olib borsangiz to'liq). Hisobotlarda Eng yaxshi filial, sotuvchi, mahsulot va kechikuvchi xodimlar. Mijozlarda alohida Qarzdorlar tugmasi olib tashlandi, filtr ichida qoldi."
   },
   {
+    "id": "2026-12-19-narx-turlari",
+    "date": "2026-12-19",
+    "area": "katalog",
+    "where": "Katalog, Omborxona, mahsulot sahifasi",
+    "text": "Mahsulotga bir nechta narx qo'yish mumkin: Dona, Ulgurji (optom), Ko'cha, Tanish va Minimal. Yangi narx turini o'zi qo'shish ham mumkin. Narxlar mahsulot sahifasida va katalog ro'yxatida ko'rinadi, o'zgarishlar narx tarixida saqlanadi. Narxni faqat rahbar o'zgartiradi (Ruxsatlar: Katalog - narx o'zgartirish)."
+  },
+  {
+    "id": "2026-12-19-sotuvchiga-narx-korinishi",
+    "date": "2026-12-19",
+    "area": "savdo",
+    "where": "Buyurtmalar - Yangi buyurtma, Kassa",
+    "text": "Mahsulot tanlanganda yonida Ulgurji, Dona va Minimal narx ko'rinadi. Narx minimaldan past kiritilsa qizil ogohlantirish chiqadi va faqat rahbar ruxsat bergandagina saqlanadi."
+  },
+  {
+    "id": "2026-12-19-excel-import",
+    "date": "2026-12-19",
+    "area": "katalog",
+    "where": "Katalog - Import, Omborxona",
+    "text": "Mahsulot, narx va qoldiqlarni Excel yoki CSV fayldan bir martada yuklash mumkin: shablon yuklab olinadi, fayl oldindan tekshiriladi (xato qatorlar sababi bilan ko'rinadi), qayta yuklash xavfsiz, qoldiqlar kirim sifatida yoziladi, oxirgi importni qaytarish mumkin."
+  },
+  {
     "id": "2026-12-18-qoldiqdan-kop-sotib-bolmaydi",
     "date": "2026-12-18",
     "area": "savdo",
@@ -1006,5 +1027,47 @@
     "area": "sozlamalar",
     "where": "Sozlamalar → Ruxsatlar",
     "text": "Rollar bo'yicha ruxsatlar jadvali, xodimga alohida istisno va maxsus rollar."
+  },
+  {
+    "id": "2026-12-20-buyurtma-bosqichlari-chizigi",
+    "date": "2026-12-20",
+    "area": "savdo",
+    "where": "Buyurtmalar",
+    "text": "Buyurtmalar tepasida bosqichlar chizig'i paydo bo'ldi: har bosqich o'z rangida va nechta buyurtma borligi bilan ko'rinadi, bosilsa shu bosqich bo'yicha filtr yoqiladi. Kanban ustunlari ham rangliroq. Bosqich nomi yonidagi menyudan nom, rang, tavsif o'zgartiriladi va bo'sh bosqich o'chiriladi (ichida buyurtma bor bosqichni o'chirib bo'lmaydi). Sozlamalarda ham tavsif bor."
+  },
+  {
+    "id": "2026-12-20-tolov-va-bosqich",
+    "date": "2026-12-20",
+    "area": "savdo",
+    "where": "Buyurtmalar",
+    "text": "\"Yakunlandi\"ga o'tishda to'lanmagan qoldiq bo'lsa aniq tasdiq oynasi chiqadi (\"To'lanmagan qoldiq: X so'm. Baribir yakunlaysizmi?\"); tasdiqlansa qoldiq mijoz qarzida qoladi va tarixga yoziladi. Yetkazish bosqichlari to'lovga bog'liq emas. To'liq to'langan, lekin hali tayyorlashga o'tmagan buyurtmada \"Tayyorlashga o'tkazish\" tugmasi chiqadi (o'zi avtomatik o'tmaydi). Buyurtma sahifasida \"Keyingi: ...\" tugmasi olib tashlandi: keyingi bosqichning nomini bosish kifoya."
+  },
+  {
+    "id": "2026-12-20-yetkazib-berish-oynasi",
+    "date": "2026-12-20",
+    "area": "savdo",
+    "where": "Buyurtmalar",
+    "text": "Buyurtmani \"Yetkazilmoqda\" (ishlab chiqarishda \"Yetkazildi\") bosqichiga o'tkazishda \"Yetkazib berish\" oynasi ochiladi: manzil, haydovchi, telefon, mashina raqami va yo'l kira. Ma'lumot allaqachon to'liq bo'lsa oyna chiqmaydi."
+  },
+  {
+    "id": "2026-12-20-taklif-va-crm-yashirildi",
+    "date": "2026-12-20",
+    "area": "savdo",
+    "where": "Buyurtmalar, Sozlamalar",
+    "text": "Ishlab chiqarish oqimidan \"Taklif\" bosqichi, savdo doskasidan eski \"Yangi so'rov\", \"Maslahat berildi\", \"Narx kelishildi\" ustunlari yashirildi (ma'lumot o'chmadi, Sozlamalar - Buyurtma bosqichlaridan qayta ko'rsatish mumkin). Yangi ishlab chiqarish buyurtmasi \"Yangi\" bosqichidan boshlanadi."
+  },
+  {
+    "id": "2026-12-19-kirim-qoralama-xarajat-tolov",
+    "date": "2026-12-19",
+    "area": "ombor",
+    "where": "Ombor - Kirim, Zakazlar",
+    "text": "Kirim oynasida: tugma endi \"Mahsulot qo'shish\", \"Saqlash va yana qo'shish\" olib tashlandi (kirim qilingach forma tozalanib, birinchi maydonga fokus qaytadi). Yangi \"Qoralama\" tugmasi: qoralama omborga va moliyaga tegmaydi, ro'yxat tepasida \"Qoralamalar\" blokida turadi va \"Kirim qilish\" bilan tasdiqlanadi. Qo'shimcha xarajat (logistika, bojxona) kiritilsa, mahsulot qiymatiga qarab tannarxga taqsimlanadi va oldindan ko'rinadi. To'langan summa kiritilsa Moliyada chiqim yoziladi, qolgani yetkazib beruvchi qarzi bo'ladi (oddiy kirimda ham, zakaz bo'yicha kirimda ham). Mahsulot qidiruvda topilmasa shu yerning o'zida \"Yangi mahsulot qo'shish\" chiqadi."
+  },
+  {
+    "id": "2026-12-19-zakaz-manba-holat",
+    "date": "2026-12-19",
+    "area": "ombor",
+    "where": "Ombor - Zakazlar, Ombor bosh sahifasi",
+    "text": "Zakazga manba maydoni (Xitoy, Dubay, Mahalliy do'kon, Boshqa) va manba bo'yicha filtr qo'shildi. Yangi zakaz holati \"Kutilmoqda\" o'rniga \"Buyurtma berildi\" deb ko'rinadi. Ombor bosh sahifasida oxirgi 30 kun uchun \"Eng ko'p sotilayotgan\", \"Sust (kam sotilayotgan)\" va \"Ko'p kirim bo'layotgan\" mahsulotlar xulosasi chiqdi."
   }
 ]

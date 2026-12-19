@@ -1,6 +1,7 @@
 import { assertStockAvailable } from "@/lib/stock-guard";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { assertMinPrices } from "@/lib/product-prices";
 import { ApiError, handleError, jsonErr, jsonOk, requireApiPermission } from "@/lib/api";
 import { generateOrderNumber } from "@/lib/utils";
 import { notifyGroup, escape } from "@/lib/telegram";
@@ -147,13 +148,16 @@ export async function POST(req: Request) {
       }
     }
 
+    // Minimal narxdan past narx faqat rahbar (catalog.price_edit) ruxsati bilan
+    await assertMinPrices(prisma, session, body.items, body.orderCurrency, exchangeRate ?? 0);
+
     // Chakana/ulgurji pipeline endi "Buyurtma olindi"dan boshlanadi —
     // so'rov/maslahat/narx bosqichlari CRM-lead darajasida hisoblanadi,
     // tizimga kiritilgan buyurtma allaqachon qabul qilingan hisoblanadi.
     // POS o'zining eski 2-bosqichli oqimini saqlab qoladi.
     const initialStatus =
       body.type === "MANUFACTURING"
-        ? "PROPOSAL"
+        ? "NEW"
         : body.type === "POS"
           ? "YANGI_SOROV"
           : "BUYURTMA_OLINDI";

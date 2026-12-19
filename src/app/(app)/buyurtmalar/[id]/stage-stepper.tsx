@@ -3,9 +3,9 @@
 import { useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import type { Currency, OrderStatus, OrderType } from "@prisma/client";
-import { allowedTransitions, stagesFor } from "@/lib/state-machine";
+import { allowedTransitions, stagesFor, suggestPrepare } from "@/lib/state-machine";
 import { orderStatusLabel } from "@/lib/labels";
-import { ArrowRight, ChevronRight, RotateCcw, XCircle } from "lucide-react";
+import { ChevronRight, PackageCheck, RotateCcw, XCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useOrderTransition } from "../transition-ui";
 
@@ -16,6 +16,8 @@ interface Props {
   type: OrderType;
   paidAmount: number;
   currency: Currency;
+  /** Kelishilgan jami summa: to'lov-bosqich qoidasi va "Tayyorlashga o'tkazish" taklifi uchun */
+  total?: number;
   /** orders.write bo'lmasa - faqat ko'rish */
   canWrite?: boolean;
   /** Qatorning o'ng chetidagi amallar (masalan Nakladnoy) */
@@ -33,6 +35,7 @@ export default function StageStepper({
   type,
   paidAmount,
   currency,
+  total,
   canWrite = true,
   actions,
 }: Props) {
@@ -56,13 +59,16 @@ export default function StageStepper({
   const allowed = canWrite ? allowedTransitions(type, currentStatus) : [];
   const canCancel = allowed.includes("CANCELLED") && currentStatus !== "CANCELLED";
   const flowIndex = flow.indexOf(currentStatus);
+  // OS-175: "Keyingi: ..." tugmasi yo'q - keyingi bosqichning o'zi bosiladi; u zanjirda ajralib turadi
   const nextStep =
     currentStatus === "CANCELLED"
       ? undefined
       : flow.slice(flowIndex + 1).find((st) => allowed.includes(st));
+  // OS-209: to'liq to'langan, lekin hali tayyorlashga o'tmagan buyurtma - taklif tugmasi
+  const prepareTo = canWrite ? suggestPrepare(type, currentStatus, { total: total ?? 0, paid: paidAmount }) : null;
 
   async function transition(to: OrderStatus) {
-    const target = { id: orderId, orderNumber, status: currentStatus, type, paidAmount, currency };
+    const target = { id: orderId, orderNumber, status: currentStatus, type, paidAmount, currency, total };
     const answer = await ask(target, to);
     if (!answer) return;
     if (sending) return;
@@ -72,7 +78,7 @@ export default function StageStepper({
         from: currentStatus,
         type,
         onUndone: () => startRefresh(() => router.refresh()),
-      });
+      }, undefined, answer.acknowledgeDebt);
       if (ok) startRefresh(() => router.refresh());
     } finally {
       setSending(false);
@@ -106,7 +112,9 @@ export default function StageStepper({
                     : isCancel
                       ? "bg-panel border-rose-200 text-rose-600"
                       : "bg-panel border-border text-ink-soft",
-                isClickable && !isCurrent && "cursor-pointer hover:border-primary hover:text-primary",
+                isClickable && !isCurrent && !isCancel && "cursor-pointer border-primary/60 text-primary hover:bg-primary/5",
+                isClickable && !isCurrent && step === nextStep && "ring-2 ring-primary/30 font-extrabold",
+                isClickable && !isCurrent && isCancel && "cursor-pointer hover:border-rose-400",
                 !isClickable && !isCurrent && "cursor-default"
               )}
               title={
@@ -131,17 +139,18 @@ export default function StageStepper({
         );
       })}
       </div>
-      {(nextStep || canCancel || actions) && (
+      {(prepareTo || canCancel || actions) && (
         <div className="shrink-0 flex flex-wrap items-center gap-2 pt-3 border-t sm:pt-0 sm:pl-3 sm:border-t-0 sm:border-l border-border">
-          {nextStep && (
+          {prepareTo && (
             <button
               type="button"
               className="btn-primary h-9 px-3 text-[13px]"
               aria-busy={loading}
               disabled={loading}
-              onClick={() => void transition(nextStep)}
+              title="Buyurtma to'liq to'langan - tayyorlashga o'tkazish mumkin"
+              onClick={() => void transition(prepareTo)}
             >
-              Keyingi: {orderStatusLabel[nextStep]} <ArrowRight size={14} aria-hidden />
+              <PackageCheck size={14} aria-hidden /> Tayyorlashga o&apos;tkazish
             </button>
           )}
           {canCancel && (
