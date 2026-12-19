@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { formatQty } from "@/lib/utils";
 import { prisma } from "@/lib/prisma";
 import { ApiError, handleError, jsonErr, jsonOk, requireApiPermission } from "@/lib/api";
 import { canTransition } from "@/lib/state-machine";
@@ -15,7 +16,7 @@ import { REFUND_PREFIX, isRefundDescription, resolveCancelReason } from "@/lib/o
 function itemsSummary(items: { productNameSnapshot: string; quantity: number }[]): string {
   if (items.length === 0) return "-";
   return items
-    .map((it) => `${it.quantity}× ${it.productNameSnapshot}`)
+    .map((it) => `${formatQty(it.quantity)}× ${it.productNameSnapshot}`)
     .join(", ");
 }
 

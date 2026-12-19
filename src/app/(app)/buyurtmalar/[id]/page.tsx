@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import PageHeader from "@/components/page-header";
-import { formatMoney, formatDateTime } from "@/lib/utils";
+import { formatMoney, formatDateTime, formatQty } from "@/lib/utils";
 import {
   orderTypeLabel,
   paymentTxLabel,
@@ -227,7 +227,7 @@ export default async function OrderDetailPage({
                   )}
                 </td>
                 <td className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap">
-                  {it.quantity} {unitTypeLabel[it.unitType as keyof typeof unitTypeLabel] ?? it.unitType.toLowerCase()}
+                  {formatQty(it.quantity)} {unitTypeLabel[it.unitType as keyof typeof unitTypeLabel] ?? it.unitType.toLowerCase()}
                 </td>
                 <td className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap text-ink-soft hidden sm:table-cell">{formatMoney(it.unitPrice, it.currency)}</td>
                 <td className="px-5 py-2.5 text-right tabular-nums whitespace-nowrap font-semibold">

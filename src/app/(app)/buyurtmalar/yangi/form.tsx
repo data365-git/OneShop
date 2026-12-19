@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEven
 import PhoneInput from "@/components/phone-input";
 import { useRouter } from "next/navigation";
 import { Trash2, Plus, UserPlus, Minus, Search, User, X, Phone, Car, Tag, Package, Save } from "lucide-react";
-import { formatMoney } from "@/lib/utils";
+import { formatMoney, formatQty } from "@/lib/utils";
 import AddCounterpartyButton from "../../kontragentlar/add-counterparty-button";
 import MoneyInput from "@/components/money-input";
 import AnimatedNumber from "@/components/animated-number";
@@ -900,7 +900,7 @@ export default function NewOrderForm({
                           : "text-ink-soft"
                       }`}
                     >
-                      Omborda: {stock[l.catalogProductId] ?? 0}
+                      Omborda: {formatQty(stock[l.catalogProductId] ?? 0)}
                       {limitsStock && l.quantity > (stock[l.catalogProductId] ?? 0) ? " - yetmaydi, kamaytiring" : ""}
                     </span>
                   </div>

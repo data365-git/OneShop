@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getSession, hasPermission } from "@/lib/auth";
 import PageHeader from "@/components/page-header";
 import { BreadcrumbLabel } from "@/components/breadcrumbs";
-import { formatDate, formatDateTime, formatMoney, formatNumber } from "@/lib/utils";
+import { formatDate, formatDateTime, formatMoney, formatNumber, formatQty } from "@/lib/utils";
 import { orderStatusColor, orderStatusLabel, rollStatusLabel, unitTypeLabel } from "@/lib/labels";
 import { consumptionEvents, dailySeries, daysLeftText, loadForecast, runoutChip, runoutLabel, stockLevel } from "@/lib/forecast";
 import type { Currency } from "@prisma/client";
@@ -33,7 +33,7 @@ function Spark({ data }: { data: { date: string; qty: number }[] }) {
         const bh = d.qty > 0 ? Math.max(2, (d.qty / max) * h) : 1;
         return (
           <rect key={d.date} x={i * (w + gap)} y={h - bh} width={w} height={bh} rx={1} className={d.qty > 0 ? "fill-primary" : "fill-slate-200"}>
-            <title>{`${d.date}: ${+d.qty.toFixed(2)}`}</title>
+            <title>{`${d.date}: ${formatQty(d.qty, 2)}`}</title>
           </rect>
         );
       })}
@@ -349,7 +349,7 @@ export default async function ProductDetailPage({
               </p>
               <p className="text-xs text-ink-soft mt-1.5">
                 {row.dailyRate > 0
-                  ? `Kuniga ~${+row.dailyRate.toFixed(2)} ${unit}${row.runOutDate && row.status !== "out" ? ` - ${formatDate(row.runOutDate)} atrofida tugaydi` : ""}`
+                  ? `Kuniga ~${formatQty(row.dailyRate, 2)} ${unit}${row.runOutDate && row.status !== "out" ? ` - ${formatDate(row.runOutDate)} atrofida tugaydi` : ""}`
                   : "Oxirgi 30 kunda iste'mol yozilmagan"}
               </p>
               {row.mixedUnits && <p className="text-[11px] text-warning mt-1">Boshqa birlikdagi buyurtmalar hisobga olinmadi</p>}
@@ -457,7 +457,7 @@ export default async function ProductDetailPage({
                       {r.rollNumber ? `Rulon ${r.rollNumber}` : "Rulon"} - {r.totalWidthMm} mm
                     </span>
                     <span className="block text-xs text-ink-soft truncate">
-                      {r.warehouse?.name ?? "-"} - qolgan {(r.remainingLengthMm / 1000).toFixed(1)} / {(r.totalLengthMm / 1000).toFixed(1)} m
+                      {r.warehouse?.name ?? "-"} - qolgan {formatQty(r.remainingLengthMm / 1000, 1)} / {formatQty(r.totalLengthMm / 1000, 1)} m
                     </span>
                   </span>
                   <span

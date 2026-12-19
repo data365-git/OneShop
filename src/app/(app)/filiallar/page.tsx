@@ -8,7 +8,7 @@ import EmptyState from "@/components/empty-state";
 import ListToolbar from "@/components/list-toolbar";
 import Pagination from "@/components/pagination";
 import SectionTabs from "@/components/section-tabs";
-import { formatDate } from "@/lib/utils";
+import { formatDate, formatQty } from "@/lib/utils";
 import { Building2, ArrowRightLeft } from "lucide-react";
 import type { Currency, Prisma } from "@prisma/client";
 import TransferButton, { DeleteTransferButton, type StockRow } from "./transfer-button";
@@ -232,7 +232,7 @@ export default async function BranchesPage({ searchParams }: { searchParams: Pro
                               <Link href={`/katalog/${it.catalogProduct.id}`} className="hover:text-primary">
                                 {it.catalogProduct.name}
                               </Link>
-                              <span className="text-ink-soft"> x{it.quantity}</span>
+                              <span className="text-ink-soft"> x{formatQty(it.quantity)}</span>
                             </span>
                           ))}
                           {t.items.length > 2 && <span className="text-ink-soft"> +{t.items.length - 2} ta</span>}

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { formatMoney } from "@/lib/utils";
+import { formatMoney, formatQty } from "@/lib/utils";
 import AnimatedNumber from "@/components/animated-number";
 import { caretToEnd, typeaheadChar, useClientSearch } from "@/components/use-client-search";
 import {
@@ -284,7 +284,7 @@ export default function PosClient({
     }
     const inCart = lines.find((l) => l.id === p.id)?.quantity ?? 0;
     if (inCart + 1 > p.stockQty) {
-      toast.error(`"${p.name}" omborda faqat ${p.stockQty} ${p.unitType.toLowerCase()} bor.`);
+      toast.error(`"${p.name}" omborda faqat ${formatQty(p.stockQty)} ${p.unitType.toLowerCase()} bor.`);
       return;
     }
     if (!idemKey.current) idemKey.current = newKey();
@@ -637,7 +637,7 @@ export default function PosClient({
                     {outOfStock ? (
                       <span className="text-danger font-semibold">Tugagan</span>
                     ) : (
-                      `${p.stockQty} ${p.unitType.toLowerCase()}`
+                      `${formatQty(p.stockQty)} ${p.unitType.toLowerCase()}`
                     )}
                   </p>
                 </div>
@@ -839,7 +839,7 @@ export default function PosClient({
                     className="w-24 px-1.5 py-1 rounded-md border border-border bg-panel text-xs text-right"
                   />
                   <span className="text-xs text-ink-soft">
-                    &times; {l.quantity} ={" "}
+                    &times; {formatQty(l.quantity)} ={" "}
                     <AnimatedNumber
                       value={l.price * l.quantity}
                       kind="money"

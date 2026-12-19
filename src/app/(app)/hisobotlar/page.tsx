@@ -6,7 +6,7 @@ import PageHeader from "@/components/page-header";
 import PageSettings from "@/components/page-settings";
 import LinkPending from "@/components/link-pending";
 import EmptyState from "@/components/empty-state";
-import { cn, formatMoney } from "@/lib/utils";
+import { cn, formatMoney, formatQty } from "@/lib/utils";
 import { orderStatusLabel, unitTypeLabel } from "@/lib/labels";
 import {
   REPORT_PERIODS,
@@ -269,7 +269,7 @@ export default async function ReportsPage({
                       </td>
                       <td className="px-5 py-2.5 text-ink-soft">{p.sku}</td>
                       <td className="px-5 py-2.5 text-right font-bold tabular-nums whitespace-nowrap">
-                        {+p.qty.toFixed(2)} {unitTypeLabel[p.unit]}
+                        {formatQty(p.qty, 2)} {unitTypeLabel[p.unit]}
                       </td>
                       <td className="px-5 py-2.5 text-right tabular-nums whitespace-nowrap">{formatMoney(p.revenue, "UZS")}</td>
                     </tr>
