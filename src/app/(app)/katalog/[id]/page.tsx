@@ -12,6 +12,8 @@ import { OpenLot, OpenRoll, StockHost, type LotData, type RollData } from "../..
 import { STOCK_CHIP, moveLabel, moveSign, qtyText, rollRemaining, rollValueOf, valueText } from "../../omborxona/helpers";
 import ProductDetailActions from "./detail-actions";
 import RemnantsSection from "./remnants-section";
+import { sortPriceLines } from "@/components/price-lines";
+import { historyFieldLabel } from "@/lib/product-prices-core";
 
 export const dynamic = "force-dynamic";
 
@@ -69,6 +71,17 @@ export default async function ProductDetailPage({
     include: { category: { select: { id: true, name: true } } },
   });
   if (!product) notFound();
+
+  // Narx turlari: shu mahsulot narxlari (Dona, Ulgurji, Ko'cha, Tanish, Minimal...)
+  const priceRows = await prisma.productPrice.findMany({
+    where: { catalogProductId: id },
+    include: { priceType: { select: { key: true, name: true, sortOrder: true } } },
+  });
+  const allTypes = await prisma.priceType.findMany({ select: { key: true, name: true } });
+  const typeNames = Object.fromEntries(allTypes.map((t) => [t.key, t.name]));
+  const priceLines = sortPriceLines(
+    priceRows.map((r) => ({ key: r.priceType.key, name: r.priceType.name, price: r.price, currency: r.currency as string }))
+  );
 
   const [lots, rolls, remnants, movements, priceHistory, orderItems, recipes, usedIn, warehouses, suppliers, categories, allProducts, fc] =
     await Promise.all([
@@ -313,6 +326,26 @@ export default async function ProductDetailPage({
         </div>
       )}
 
+      {/* Sotuv narxlari: sotuvchi optom/dona/minimal narxni shu yerdan ko'radi */}
+      <div className="panel px-4 py-3 mb-4" data-testid="product-prices">
+        <p className="text-xs text-ink-soft mb-2">Sotuv narxlari</p>
+        {priceLines.length === 0 ? (
+          <p className="text-sm text-ink-soft">Narx belgilanmagan</p>
+        ) : (
+          <div className="flex flex-wrap gap-x-6 gap-y-2">
+            {priceLines.map((l) => (
+              <div key={l.key}>
+                <p className={`text-[11px] ${l.key === "MINIMAL" ? "text-danger font-semibold" : "text-ink-soft"}`}>
+                  {l.name}
+                  {l.key === "MINIMAL" ? " (eng past)" : ""}
+                </p>
+                <p className="font-extrabold text-lg tabular-nums">{formatMoney(l.price, l.currency)}</p>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
       {/* Ko'rsatkichlar */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 mb-4">
         <div className="panel px-4 py-3">
@@ -326,8 +359,7 @@ export default async function ProductDetailPage({
           <p className="text-xs text-ink-soft">Qoldiq qiymati (tannarx)</p>
           <p className="font-extrabold text-xl tabular-nums">{valueText(value)}</p>
           <p className="text-xs text-ink-soft mt-0.5">
-            Narx: {product.basePrice != null ? formatMoney(product.basePrice, product.basePriceCurrency) : "-"} - Tannarx:{" "}
-            {product.baseCost != null ? formatMoney(product.baseCost, product.baseCostCurrency) : "-"}
+            Tannarx: {product.baseCost != null ? formatMoney(product.baseCost, product.baseCostCurrency) : "-"}
           </p>
         </div>
         <div className="panel px-4 py-3">
@@ -593,7 +625,7 @@ export default async function ProductDetailPage({
                 {priceHistory.map((h) => (
                   <tr key={h.id} className="border-b border-border last:border-0">
                     <td className="px-4 py-2.5 whitespace-nowrap text-ink-soft">{formatDateTime(h.changedAt)}</td>
-                    <td className="px-4 py-2.5">{h.field === "basePrice" ? "Narx" : h.field === "baseCost" ? "Tannarx" : h.field}</td>
+                    <td className="px-4 py-2.5">{historyFieldLabel(h.field, typeNames)}</td>
                     <td className="px-4 py-2.5 text-right tabular-nums text-ink-soft">{h.oldValue != null ? formatMoney(h.oldValue, h.currency) : "-"}</td>
                     <td className="px-4 py-2.5 text-right tabular-nums font-semibold">{formatMoney(h.newValue, h.currency)}</td>
                     <td className="px-4 py-2.5 text-ink-soft">{h.changedBy ? (userName.get(h.changedBy) ?? "-") : "-"}</td>

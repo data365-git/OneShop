@@ -1,5 +1,7 @@
 "use client";
 
+import PriceLines, { type PriceLine } from "@/components/price-lines";
+import { checkMinimum } from "@/lib/product-prices-core";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import PhoneInput from "@/components/phone-input";
 import { useRouter } from "next/navigation";
@@ -50,6 +52,7 @@ interface CatalogOpt {
   basePriceCurrency: string;
   unitType: string;
   categoryId: string | null;
+  priceLines?: PriceLine[];
 }
 
 function newKey(): string {
@@ -922,6 +925,7 @@ export default function NewOrderForm({
                             SKU {p.sku} ·{" "}
                             {formatMoney(p.basePrice ?? 0, p.basePriceCurrency)}
                           </span>
+                          <PriceLines lines={p.priceLines ?? []} only={["ULGURJI", "DONA", "MINIMAL"]} className="mt-0.5" />
                         </span>
                       </button>
                       <input
@@ -1040,6 +1044,21 @@ export default function NewOrderForm({
                     <AnimatedNumber value={l.quantity * l.unitPrice} kind="money" currency={currency} />
                   </div>
                 </div>
+                {(() => {
+                  const prod = catalog.find((c) => c.id === l.catalogProductId);
+                  const m = prod?.priceLines?.find((x) => x.key === "MINIMAL");
+                  const chk = checkMinimum(l.unitPrice, currency, m ? { price: m.price, currency: m.currency } : null, exchangeRate);
+                  return (
+                    <>
+                      {prod && <PriceLines lines={prod.priceLines ?? []} only={["ULGURJI", "DONA", "MINIMAL"]} />}
+                      {chk.below && chk.min != null && l.unitPrice > 0 && (
+                        <p role="alert" className="text-xs font-semibold text-danger bg-danger/10 rounded-lg px-2 py-1" data-testid="min-price-warning">
+                          Minimal narxdan past: {formatMoney(chk.min, currency)}. Rahbar ruxsat bergandagina saqlanadi.
+                        </p>
+                      )}
+                    </>
+                  );
+                })()}
                 {needsRecipeChoice && (
                   <div id={`f-recipe-${l.catalogProductId}`} className="flex items-center gap-2">
                     <label className="text-xs font-medium text-ink-soft shrink-0">

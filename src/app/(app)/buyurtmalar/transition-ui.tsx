@@ -5,7 +5,8 @@ import type { Currency, OrderStatus, OrderType } from "@prisma/client";
 import Modal from "@/components/modal";
 import { useDialog } from "@/components/use-dialog";
 import { orderStatusLabel } from "@/lib/labels";
-import { canTransition } from "@/lib/state-machine";
+import { canTransition, debtConfirmText, debtToAcknowledge } from "@/lib/state-machine";
+import { useDeliveryPrompt } from "./delivery-modal";
 import { formatMoney } from "@/lib/utils";
 import { toast } from "@/components/toast";
 import { CANCEL_REASON_OTHER } from "@/lib/order-cancel";
@@ -29,11 +30,17 @@ export interface TransitionTarget {
   type: OrderType;
   paidAmount: number;
   currency: Currency;
+  /** Kelishilgan jami summa (to'lov-bosqich qoidasi uchun) */
+  total?: number;
 }
+
+// Yetkazish oynasi chiqadigan bosqichlar (OS-181)
+const DELIVERY_STAGES: OrderStatus[] = ["YETKAZILMOQDA", "DELIVERED"];
 
 /** Bosqich o'zgartirish: tasdiq (bekor qilishda sabab bilan), so'rov, ogohlantirish. */
 export function useOrderTransition() {
   const { confirm, alert, Dialog } = useDialog();
+  const { askDelivery, DeliveryDialog } = useDeliveryPrompt();
   const [cancel, setCancel] = useState<TransitionTarget | null>(null);
   const [reasonCode, setReasonCode] = useState("");
   const [note, setNote] = useState("");
@@ -70,7 +77,7 @@ export function useOrderTransition() {
 
   /** Foydalanuvchidan tasdiq oladi. null - rad etdi; aks holda {reason?} */
   const ask = useCallback(
-    async (o: TransitionTarget, to: OrderStatus): Promise<{ reason?: string } | null> => {
+    async (o: TransitionTarget, to: OrderStatus): Promise<{ reason?: string; acknowledgeDebt?: boolean } | null> => {
       if (to === "CANCELLED") {
         const r = await new Promise<string | null>((resolve) => {
           setReasonCode("");
@@ -90,6 +97,22 @@ export function useOrderTransition() {
         );
         return ok ? {} : null;
       }
+      // OS-182: "Yakunlandi"da to'lanmagan qoldiq bo'lsa - aniq tasdiq (server ham talab qiladi)
+      if (o.total !== undefined) {
+        const debt = debtToAcknowledge(o.type, to, { total: o.total, paid: o.paidAmount });
+        if (debt > 0) {
+          const ok = await confirm(debtConfirmText(debt, o.currency === "UZS" ? "so'm" : o.currency), {
+            danger: false,
+            title: "To'lanmagan qoldiq bor",
+            confirmLabel: "Baribir yakunlayman",
+          });
+          return ok ? { acknowledgeDebt: true } : null;
+        }
+      }
+      // OS-181: yetkazishga o'tishda haydovchi/manzil/yo'l kira oynasi
+      if (o.type !== "POS" && DELIVERY_STAGES.includes(to)) {
+        if (!(await askDelivery(o.id, o.orderNumber))) return null;
+      }
       if (!FINAL_STAGES.includes(to)) return {};
       const ok = await confirm(
         `"${o.orderNumber}" buyurtmasi "${orderStatusLabel[to]}" bosqichiga o'tkazilsinmi?`,
@@ -97,7 +120,7 @@ export function useOrderTransition() {
       );
       return ok ? {} : null;
     },
-    [confirm]
+    [confirm, askDelivery]
   );
 
   /**
@@ -112,7 +135,9 @@ export function useOrderTransition() {
       why?: string,
       undo?: { from: OrderStatus; fromStageId?: string | null; type: OrderType; onUndone?: () => void },
       /** Kanban ustuni (tizim ustuni bo'lsa null/berilmaydi) */
-      stageId?: string | null
+      stageId?: string | null,
+      /** OS-182: to'lanmagan qoldiq bilan yakunlash tasdiqlangan */
+      acknowledgeDebt?: boolean
     ): Promise<boolean> => {
       const post = async (target: OrderStatus, reasonText?: string, toStage?: string | null): Promise<boolean> => {
         try {
@@ -123,6 +148,7 @@ export function useOrderTransition() {
               to: target,
               reason: reasonText,
               stageId: toStage ?? undefined,
+              acknowledgeDebt: acknowledgeDebt || undefined,
               ...(target === "CANCELLED" && lastCancel.current
                 ? { reasonCode: lastCancel.current.reasonCode, reasonNote: lastCancel.current.reasonNote || undefined }
                 : {}),
@@ -182,6 +208,7 @@ export function useOrderTransition() {
   const Dialogs = (
     <>
       {Dialog}
+      {DeliveryDialog}
       <Modal
         open={!!cancel}
         onClose={() => closeCancel(null)}

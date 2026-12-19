@@ -11,6 +11,7 @@ const Create = z.object({
   ]),
   name: z.string().trim().min(1, "Bosqich nomini kiriting").max(60, "Nom 60 belgidan oshmasin"),
   color: z.enum(ORDER_STAGE_COLORS).default("blue"),
+  description: z.string().trim().max(200, "Tavsif 200 belgidan oshmasin").optional(),
 });
 
 // Bosqichlar ro'yxati (arxivdagilari ham) + har bir bosqichdagi buyurtmalar soni
@@ -35,6 +36,7 @@ export async function GET() {
         isSystem: s.isSystem,
         name: s.name,
         color: s.color,
+        description: s.description,
         sortOrder: s.sortOrder,
         hidden: s.hidden,
         archivedAt: s.archivedAt?.toISOString() ?? null,
@@ -58,7 +60,7 @@ export async function POST(req: Request) {
     const sortOrder = sameStatus.reduce((m, s) => Math.max(m, s.sortOrder), 0) + 1;
     const stage = await prisma.$transaction(async (tx) => {
       const created = await tx.orderStage.create({
-        data: { status: body.status, isSystem: false, name: body.name, color: body.color, sortOrder },
+        data: { status: body.status, isSystem: false, name: body.name, color: body.color, description: body.description || null, sortOrder },
       });
       await normalizeOrderStageOrder(tx);
       await tx.log.create({

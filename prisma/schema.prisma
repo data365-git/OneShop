@@ -468,6 +468,7 @@ model CatalogProduct {
   stockMovements StockMovement[]
   orderItems     OrderItem[]
   priceHistory   ProductPriceHistory[]
+  prices         ProductPrice[]
   recipes        Recipe[]
   usedInRecipes  RecipeIngredient[]    @relation("RecipeMaterial")
   transferItems  StockTransferItem[]
@@ -523,6 +524,10 @@ model InventoryLot {
 
   purchaseOrderItemId String?
   purchaseOrderItem   PurchaseOrderItem? @relation(fields: [purchaseOrderItemId], references: [id])
+
+  // Kirimda qo'shimcha xarajat (logistika, bojxona) taqsimlangan: cost = baseCost + extraCostPerUnit
+  baseCost         Float?
+  extraCostPerUnit Float?
 
   stockMovements StockMovement[]
 
@@ -739,6 +744,8 @@ model OrderStage {
   isSystem   Boolean     @default(false)
   name       String
   color      String      @default("slate")
+  /// Bosqich tavsifi (kanban ustun sarlavhasida tooltip, Sozlamalarda ko'rinadi)
+  description String?
   sortOrder  Int         @default(0)
   hidden     Boolean     @default(false)
   archivedAt DateTime?
@@ -1707,6 +1714,8 @@ model PurchaseOrder {
   receivedAt   DateTime?
   cancelledAt  DateTime?
   cancelReason String?
+  // Manba: CHINA | DUBAI | LOCAL | OTHER
+  source       String?
 
   items PurchaseOrderItem[]
 
@@ -1729,4 +1738,94 @@ model PurchaseOrderItem {
   lots InventoryLot[]
 
   @@index([purchaseOrderId])
+}
+
+/// Kunlik hisobot (OS-126): xodim (bozor/sex) Telegramda kun oxirida yuboradi. Bir xodim - bir kun - bitta yozuv
+/// (qayta yuborsa yangilanadi: takroriy xabar ikki yozuv yaratmaydi). Summalar xodim aytgan qiymat, jurnal emas.
+model DailyReport {
+  id         String   @id @default(cuid())
+  userId     String
+  /// Toshkent kuni (faqat sana)
+  reportDate DateTime @db.Date
+  /// bozor / sex / ofis (aytilgan bo'lsa)
+  place      String?
+  currency   String   @default("UZS")
+  /// Kunlik savdo summasi
+  salesTotal Float?
+  cash       Float?
+  minus      Float?
+  debt       Float?
+  remainder  Float?
+  note       String?
+  /// "text" | "voice"
+  source     String   @default("text")
+  rawText    String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([userId, reportDate])
+  @@index([reportDate])
+  @@map("daily_reports")
+}
+
+// Narx turlari (sozlanadigan ro'yxat). Sukut: DONA, ULGURJI, KOCHA, TANISH, MINIMAL.
+// DONA <-> CatalogProduct.basePrice, MINIMAL <-> CatalogProduct.minPrice sinxron.
+model PriceType {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  name      String
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  isSystem  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  prices ProductPrice[]
+}
+
+model ProductPrice {
+  id               String         @id @default(cuid())
+  catalogProductId String
+  catalogProduct   CatalogProduct @relation(fields: [catalogProductId], references: [id], onDelete: Cascade)
+  priceTypeId      String
+  priceType        PriceType      @relation(fields: [priceTypeId], references: [id])
+  price            Float
+  currency         Currency       @default(UZS)
+  updatedBy        String?
+  updatedAt        DateTime       @updatedAt
+
+  @@unique([catalogProductId, priceTypeId])
+  @@index([priceTypeId])
+}
+
+// Excel/CSV import urinishi (katalog + qoldiq). Idempotentlik va bekor qilish uchun.
+model ImportBatch {
+  id        String    @id @default(cuid())
+  kind      String    @default("catalog")
+  fileName  String
+  fileHash  String
+  status    String    @default("APPLIED")
+  summary   Json
+  details   Json
+  createdBy String?
+  createdAt DateTime  @default(now())
+  undoneAt  DateTime?
+
+  @@index([fileHash])
+  @@index([createdAt])
+}
+
+// Kirim hujjati: qoralama (DRAFT) ombor va moliyaga ta'sir qilmaydi; tasdiqlangach POSTED
+model StockReceipt {
+  id          String    @id @default(cuid())
+  number      String    @unique
+  status      String    @default("DRAFT")
+  warehouseId String?
+  supplierId  String?
+  payload     Json
+  createdById String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  postedAt    DateTime?
+
+  @@index([status])
 }

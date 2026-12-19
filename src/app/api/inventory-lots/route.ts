@@ -1,8 +1,7 @@
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { handleError, jsonErr, jsonOk, requireApiPermission } from "@/lib/api";
-import { receiveLot } from "@/lib/stock";
-import { addSupplierLotDebt } from "@/lib/finance";
+import { ExtraSchema, PaymentSchema, postReceipt } from "@/lib/receipt";
 import { goodsReceived } from "@/lib/bot/notify";
 import { UNIT_LABEL } from "@/lib/telegram-client-order";
 
@@ -18,6 +17,9 @@ const Receive = z.object({
   supplierId: z.string().nullish(),
   invoiceNo: z.string().trim().max(60).nullish(),
   purchaseDate: z.string().nullish(),
+  /** Qo'shimcha xarajatlar (tannarxga taqsimlanadi) va kassadan to'lov */
+  extras: z.array(ExtraSchema).max(10).default([]),
+  payment: PaymentSchema.nullish(),
 });
 
 /** Kirim: yangi partiya + IN harakati (bitta tranzaksiyada) */
@@ -48,39 +50,36 @@ export async function POST(req: Request) {
       if (Number.isNaN(purchaseDate.getTime())) return jsonErr("Sana noto'g'ri", 422, "VALIDATION");
     }
 
-    let debtWarning: string | null = null;
-    const lot = await prisma.$transaction(async (tx) => {
-      const l = await receiveLot(
+    if (body.payment && (body.payment.amount > 0 || body.payment.extrasPaid)) await requireApiPermission("finance.write");
+    const res = await prisma.$transaction(async (tx) => {
+      const r = await postReceipt(
         tx,
         {
-          catalogProductId: product.id,
           warehouseId: warehouse.id,
-          qty: body.qty,
-          unitType: product.unitType,
-          cost: body.cost ?? null,
-          costCurrency: body.costCurrency,
           supplierId: body.supplierId || null,
           invoiceNo: body.invoiceNo || null,
           purchaseDate,
+          lines: [
+            {
+              catalogProductId: product.id,
+              qty: body.qty,
+              cost: body.cost ?? null,
+              costCurrency: body.costCurrency,
+              price: body.price ?? null,
+            },
+          ],
+          extras: body.extras,
+          payment: body.payment ?? null,
+          docLabel: `${product.name} +${body.qty}${body.invoiceNo ? `, ${body.invoiceNo}` : ""}`,
+          sourceId: product.id,
         },
         session.id
       );
-      if (body.price != null) {
-        await tx.inventoryLot.update({ where: { id: l.id }, data: { price: body.price } });
-      }
-      // Ta'minotchidan kirim - unga qarzimiz oshadi (miqdor x tannarx)
-      if (supplier && body.cost && body.cost > 0) {
-        debtWarning = await addSupplierLotDebt(tx, {
-          supplierId: supplier.id,
-          lotId: l.id,
-          amount: body.qty * body.cost,
-          currency: body.costCurrency,
-          userId: session.id,
-          label: `${product.name} +${body.qty}${body.invoiceNo ? `, ${body.invoiceNo}` : ""}`,
-        });
-      }
-      return l;
+      const l = await tx.inventoryLot.findUniqueOrThrow({ where: { id: r.lots[0]!.id } });
+      return { lot: l, warnings: r.warnings };
     });
+    const lot = res.lot;
+    const debtWarning = res.warnings.length ? res.warnings.join("; ") : null;
 
     await prisma.log.create({
       data: {

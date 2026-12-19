@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import PriceLines, { type PriceLine } from "@/components/price-lines";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatMoney, formatQty } from "@/lib/utils";
@@ -35,6 +36,7 @@ interface Product {
   basePriceCurrency: string;
   unitType: string;
   categoryId: string | null;
+  priceLines?: PriceLine[];
   stockQty: number;
   minPrice: number | null;
   minPriceCurrency: string;
@@ -774,6 +776,7 @@ export default function PosClient({
                       `${formatQty(p.stockQty)} ${p.unitType.toLowerCase()}`
                     )}
                   </p>
+                  <PriceLines lines={p.priceLines ?? []} only={["ULGURJI", "DONA", "MINIMAL"]} />
                 </div>
                 <p className="text-[13px] font-bold whitespace-nowrap tabular-nums text-right">
                   {formatMoney(priceUzs(p, usdRate) ?? p.basePrice ?? 0, priceUzs(p, usdRate) === null ? p.basePriceCurrency : "UZS")}
